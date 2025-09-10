@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import clsx from "clsx";
@@ -51,10 +51,9 @@ async function loginStub(payload: LoginPayload, apiBaseUrl?: string): Promise<Lo
   }
 }
 
-const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
-  ({ className, ...props }, ref) => (
+function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
     <input
-      ref={ref}
       className={clsx(
         "w-full rounded-2xl border border-gray-200 bg-white/70 px-4 py-3",
         "text-gray-900 placeholder:text-gray-400 shadow-sm outline-none",
@@ -64,39 +63,42 @@ const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLI
       )}
       {...props}
     />
-  )
-);
-Input.displayName = "Input";
+  );
+}
 
-const Label: React.FC<React.LabelHTMLAttributes<HTMLLabelElement>> = ({ className, ...props }) => (
-  <label className={clsx("mb-2 block text-sm font-medium text-gray-700 dark:text-gray-200", className)} {...props} />
-);
+function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
+  return <label className={clsx("mb-2 block text-sm font-medium text-gray-700 dark:text-gray-200", className)} {...props} />;
+}
 
-const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> = ({ className, children, ...props }) => (
-  <button
-    className={clsx(
-      "w-full inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3",
-      "bg-indigo-600 text-white font-semibold shadow-sm",
-      "hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500",
-      "disabled:opacity-50 disabled:cursor-not-allowed",
-      className
-    )}
-    {...props}
-  >
-    {children}
-  </button>
-);
+function Button({ className, children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      className={clsx(
+        "w-full inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3",
+        "bg-indigo-600 text-white font-semibold shadow-sm",
+        "hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500",
+        "disabled:opacity-50 disabled:cursor-not-allowed",
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}
 
-const Card: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ className, ...props }) => (
-  <div
-    className={clsx(
-      "w-full max-w-md rounded-3xl border border-gray-200 bg-white/60 p-6",
-      "shadow-xl backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/60",
-      className
-    )}
-    {...props}
-  />
-);
+function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={clsx(
+        "w-full max-w-md rounded-3xl border border-gray-200 bg-white/60 p-6",
+        "shadow-xl backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/60",
+        className
+      )}
+      {...props}
+    />
+  );
+}
 
 
 export default function LoginPage({
@@ -106,11 +108,11 @@ export default function LoginPage({
   subtitle = "Sign in to your account",
   apiBaseUrl,
 }: LoginPageProps) {
-  // Force dark theme while on the login page, restoring previous theme on unmount.
+  // Force dark theme while on login (one-time)
   const { theme, setTheme } = useTheme();
   useEffect(() => {
-    const previous = theme;
     if (theme !== "dark") setTheme("dark");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -119,9 +121,9 @@ export default function LoginPage({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  console.log(apiBaseUrl);
+  // apiBaseUrl available for custom endpoint if provided
 
-  const disabled = useMemo(() => !isValidEmail(email) || password.length < 6 || submitting, [email, password, submitting]);
+  const disabled = !isValidEmail(email) || password.length < 6 || submitting;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

@@ -14,11 +14,9 @@ import YouTubeAssets from "./pages/YouTubeAssets";
 import Login from "./pages/Login"; // your existing login page
 import { ThemeProvider } from "./theme/ThemeProvider";
 
-const gcURL = "https://dev-cms-matter-781883759589.us-central1.run.app";
-
 const PrivateRoutes = () => {
   // Replace with your actual authentication logic (e.g., checking a token in local storage, context, or Redux)
-  let isAuthenticated = true; // Example: Set to true for authenticated user, false otherwise
+  let isAuthenticated = false; // Example: Set to true for authenticated user, false otherwise
 
   return isAuthenticated ? <Outlet /> : <Navigate to="/login" />;
 };
