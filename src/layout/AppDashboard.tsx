@@ -160,7 +160,7 @@ function NavItem({ item, expanded }: { item: any; expanded: boolean }) {
         className={({ isActive }) =>
           [
             "group/nav flex items-center rounded-xl px-3 py-3 ring-1 ring-transparent",
-            isActive ? "bg-slate-800/80 ring-slate-700" : "hover:bg-slate-800/60 hover:ring-slate-800",
+            isActive ? "bg-slate-300/80 ring-slate-300 dark:bg-slate-800/80 dark:ring-slate-800" : "hover:bg-slate-200/60 hover:ring-slate-200 dark:hover:bg-slate-600/60 dark:hover:ring-slate-600",
           ].join(" ")
         }
       >
