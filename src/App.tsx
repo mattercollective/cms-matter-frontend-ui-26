@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, Outlet } from "react-router-dom";
 import AppDashboard from "./layout/AppDashboard";
 //import RequireAuth from "./routes/RequireAuth"; // from your login setup
 
@@ -16,6 +16,13 @@ import { ThemeProvider } from "./theme/ThemeProvider";
 
 const gcURL = "https://dev-cms-matter-781883759589.us-central1.run.app";
 
+const PrivateRoutes = () => {
+  // Replace with your actual authentication logic (e.g., checking a token in local storage, context, or Redux)
+  let isAuthenticated = true; // Example: Set to true for authenticated user, false otherwise
+
+  return isAuthenticated ? <Outlet /> : <Navigate to="/login" />;
+};
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -24,19 +31,22 @@ export default function App() {
         <Route path="/login" element={<Login />} />
 
         {/* Protect everything under /app with your auth guard */}
-        <Route path="/" element={<AppDashboard />}>
-          <Route index element={<DashboardHome />} />
-          <Route path="content" element={<ContentLibrary />} />
-          <Route path="upload" element={<UploadAsset />} />
-          <Route path="contracts" element={<Contracts />} />
-          <Route path="royalties" element={<Royalties />} />
+        <Route element={<PrivateRoutes />}>
+          <Route path="/" element={<AppDashboard />}>
+            <Route index element={<DashboardHome />} />
+            <Route path="content" element={<ContentLibrary />} />
+            <Route path="upload" element={<UploadAsset />} />
+            <Route path="contracts" element={<Contracts />} />
+            <Route path="royalties" element={<Royalties />} />
+          </Route>
+          <Route path="/admin" element={<AppDashboard />}>
+            <Route path="orgs" element={<Orgs />} />
+            <Route path="channels" element={<Channels />} />
+            <Route path="users" element={<Users />} />
+            <Route path="youtube" element={<YouTubeAssets />} />
+          </Route>
         </Route>
-        <Route path="/admin" element={<AppDashboard />}>
-          <Route path="orgs" element={<Orgs />} />
-          <Route path="channels" element={<Channels />} />
-          <Route path="users" element={<Users />} />
-          <Route path="youtube" element={<YouTubeAssets />} />
-        </Route>
+
 
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />

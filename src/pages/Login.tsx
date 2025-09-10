@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import clsx from "clsx";
+import { useTheme } from "../theme/ThemeProvider";
 
 export type LoginPayload = {
   email: string;
@@ -97,17 +98,6 @@ const Card: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ className, ...pr
   />
 );
 
-const HelperText: React.FC<{ intent?: "error" | "success" | "muted"; children?: React.ReactNode }> = ({ intent = "muted", children }) => (
-  <p
-    className={clsx("mt-2 text-sm", {
-      "text-red-600 dark:text-red-400": intent === "error",
-      "text-emerald-600 dark:text-emerald-400": intent === "success",
-      "text-gray-500 dark:text-gray-400": intent === "muted",
-    })}
-  >
-    {children}
-  </p>
-);
 
 export default function LoginPage({
   onLogin,
@@ -116,6 +106,12 @@ export default function LoginPage({
   subtitle = "Sign in to your account",
   apiBaseUrl,
 }: LoginPageProps) {
+  // Force dark theme while on the login page, restoring previous theme on unmount.
+  const { theme, setTheme } = useTheme();
+  useEffect(() => {
+    const previous = theme;
+    if (theme !== "dark") setTheme("dark");
+  }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);

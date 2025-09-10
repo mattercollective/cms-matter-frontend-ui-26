@@ -1,5 +1,7 @@
 import { motion } from "framer-motion";
 import React from "react";
+import { Files } from 'lucide-react';
+import clsx from "clsx";
 
 // Utility component for a label/value pair
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
@@ -7,6 +9,59 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
     <div className="text-[11px] leading-snug">
       <span className="font-semibold text-slate-500 dark:text-slate-400 mr-1 uppercase tracking-wide">{label}:</span>
       <span className="text-slate-800 dark:text-slate-100 break-words">{value || <span className="text-slate-400">—</span>}</span>
+    </div>
+  );
+}
+
+// Tag list with graceful overflow handling (collapsed view shows up to `limit` tags
+// and a +N pill; clicking expands to show all). Includes a subtle gradient fade.
+function TagList({ tags, limit = 6 }: { tags: string[]; limit?: number }) {
+  const [expanded, setExpanded] = React.useState(false);
+  const visible = expanded ? tags : tags.slice(0, limit);
+  const hiddenCount = tags.length - visible.length;
+  if (tags.length === 0) {
+    return <span className="text-[11px] text-slate-400">—</span>;
+  }
+  return (
+    <div className="relative max-w-full overflow-hidden">
+      <div
+        className={clsx(
+          "flex flex-wrap gap-1 transition-all",
+          !expanded && hiddenCount > 0 && "max-h-10 overflow-hidden pr-10"
+        )}
+      >
+        {visible.map(tag => (
+          <span
+            key={tag}
+            className="rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 px-2 py-0.5 text-[10px] font-medium"
+          >
+            {tag}
+          </span>
+        ))}
+        {!expanded && hiddenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            className="rounded-full bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300 px-2 py-0.5 text-[10px] font-medium hover:bg-slate-300 dark:hover:bg-slate-600"
+            aria-label={`Show ${hiddenCount} more tags`}
+          >
+            +{hiddenCount}
+          </button>
+        )}
+        {expanded && hiddenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setExpanded(false)}
+            className="rounded-full bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300 px-2 py-0.5 text-[10px] font-medium hover:bg-slate-300 dark:hover:bg-slate-600"
+            aria-label="Collapse tags"
+          >
+            −
+          </button>
+        )}
+      </div>
+      {!expanded && hiddenCount > 0 && (
+        <div className="pointer-events-none absolute right-0 top-0 h-full w-10 bg-gradient-to-l from-white dark:from-slate-900"></div>
+      )}
     </div>
   );
 }
@@ -74,7 +129,6 @@ function OrgDropdown({ current, options, variant = 'default' }: { current: strin
 
 export default function YouTubeAssets() {
   const rows = assets.data;
-  const [query, setQuery] = React.useState("");
   // pagination state
   const [page, setPage] = React.useState(1); // 1-based
   const pageSize = 25;
@@ -84,30 +138,11 @@ export default function YouTubeAssets() {
     rows.forEach(r => { if (r.org?.name) set.add(r.org.name); });
     return Array.from(set).sort();
   }, [rows]);
-  const normalizedQuery = query.trim().toLowerCase();
-  const filtered = React.useMemo(() => {
-    if (!normalizedQuery) return rows;
-    return rows.filter(r => {
-      const fields = [
-        r.asset_id,
-        r.display_isrc,
-        r.artist,
-        r.asset_title,
-        r.album,
-        r.label,
-        r.asset_type,
-        r.asset_label,
-        r.custom_id,
-        r.org?.name
-      ].join("| ").toLowerCase();
-      return fields.includes(normalizedQuery);
-    });
-  }, [rows, normalizedQuery]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  // Pagination uses all rows (search disabled for now)
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   React.useEffect(() => { if (page > totalPages) setPage(totalPages); }, [totalPages, page]);
   const start = (page - 1) * pageSize;
-  const pageRows = filtered.slice(start, start + pageSize);
+  const pageRows = rows.slice(start, start + pageSize);
   const canPrev = page > 1;
   const canNext = page < totalPages;
   const gotoPrev = () => canPrev && setPage(p => p - 1);
@@ -124,18 +159,21 @@ export default function YouTubeAssets() {
     <div className="space-y-6">
       {/* Header / Search */}
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">YouTube Assets</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Sample listing of registered YouTube sound recording assets.</p>
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
+            <Files className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">YouTube Assets</h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Browse and manage YouTube asset metadata</p>
+          </div>
         </div>
-  <div className="w-full max-w-3xl flex flex-col gap-2">
+  <div className="w-full max-w-5xl flex flex-col gap-2">
           <div className="flex flex-col md:flex-row gap-3 md:items-end">
             <div className="flex-1 min-w-0">
               <label className="block text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">Search</label>
               <div className="relative">
                 <input
-                  value={query}
-                  onChange={e => setQuery(e.target.value)}
                   placeholder="Search asset IDs, names..."
                   className="w-full rounded-xl border border-slate-300 bg-white/70 px-10 py-2 text-sm text-slate-700 shadow-inner outline-none backdrop-blur placeholder:text-slate-400 focus:border-slate-400 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-slate-500"
                 />
@@ -143,14 +181,6 @@ export default function YouTubeAssets() {
                   <circle cx="11" cy="11" r="8" />
                   <path d="m21 21-4.35-4.35" />
                 </svg>
-                {query && (
-                  <button
-                    onClick={() => setQuery("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md bg-slate-200 px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-300 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600"
-                  >
-                    Clear
-                  </button>
-                )}
               </div>
             </div>
             <div className="flex w-full md:w-auto gap-3 md:items-end">
@@ -158,16 +188,33 @@ export default function YouTubeAssets() {
                 <label className="block text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">Organization</label>
                 <OrgDropdown current={''} options={orgOptions} variant="filter" />
               </div>
-              <div className="w-full md:w-auto">
-                <label className="block text-xs font-medium uppercase tracking-wide text-transparent mb-1 select-none">Export</label>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-200"
-                >
-                  {/* simple download icon */}
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-                  Download CSV
-                </button>
+              <div className="w-full md:w-auto flex gap-2">
+                <div className="flex-1 md:flex-none">
+                  <label className="block text-xs font-medium uppercase tracking-wide text-transparent mb-1 select-none">Export</label>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-200"
+                      onClick={() => {/* TODO: implement CSV download */}}
+                    >
+                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                      Download CSV
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-indigo-600/60 dark:bg-indigo-900/40 dark:hover:bg-indigo-900/60 dark:text-indigo-200"
+                      onClick={() => {/* TODO: implement upload logic */}}
+                    >
+                      {/* Upload icon: arrow up into tray */}
+                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 9 12 4 17 9" />
+                        <line x1="12" y1="4" x2="12" y2="16" />
+                      </svg>
+                      Upload Update
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -177,15 +224,13 @@ export default function YouTubeAssets() {
       {/* Cards container */}
       <div className="rounded-2xl border border-slate-200 bg-white/70 backdrop-blur dark:border-slate-800 dark:bg-slate-900/60 shadow-xl">
         <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-          <span>{filtered.length} result{filtered.length !== 1 && 's'} of {rows.length}</span>
+          <span>{rows.length} result{rows.length !== 1 && 's'}</span>
           <Pagination />
         </div>
 
         <div className="divide-y divide-slate-200 dark:divide-slate-800">
           {pageRows.map((row, idx) => {
             const allTags = String(row.asset_label || '').split('|').filter(Boolean);
-            const visibleTags = allTags.slice(0, 6);
-            const hiddenCount = allTags.length - visibleTags.length;
             return (
               <motion.div
                 key={row.asset_id + idx}
@@ -213,15 +258,7 @@ export default function YouTubeAssets() {
                   {/* Column 3 - Tags */}
                   <div className="space-y-1">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Asset Labels:</div>
-                    <div className="flex flex-wrap gap-1 max-w-full">
-                      {visibleTags.map(tag => (
-                        <span key={tag} className="rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 px-2 py-0.5 text-[10px] font-medium">{tag}</span>
-                      ))}
-                      {hiddenCount > 0 && (
-                        <span className="rounded-full bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300 px-2 py-0.5 text-[10px] font-medium">+{hiddenCount}</span>
-                      )}
-                      {allTags.length === 0 && <span className="text-[11px] text-slate-400">—</span>}
-                    </div>
+                    <TagList tags={allTags} />
                   </div>
                   {/* Column 4 - Embedded ID */}
                   <div className="space-y-1">
@@ -238,7 +275,7 @@ export default function YouTubeAssets() {
           })}
         </div>
         <div className="flex items-center justify-between gap-4 px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
-          <span>{filtered.length} result{filtered.length !== 1 && 's'} of {rows.length}</span>
+          <span>{rows.length} result{rows.length !== 1 && 's'}</span>
           <Pagination />
         </div>
       </div>
