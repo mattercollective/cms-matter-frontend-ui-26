@@ -128,7 +128,7 @@ export default function YouTubeAssets() {
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">YouTube Assets</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Sample listing of registered YouTube sound recording assets.</p>
         </div>
-  <div className="w-full max-w-2xl flex flex-col gap-2">
+  <div className="w-full max-w-3xl flex flex-col gap-2">
           <div className="flex flex-col md:flex-row gap-3 md:items-end">
             <div className="flex-1 min-w-0">
               <label className="block text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">Search</label>
@@ -162,9 +162,11 @@ export default function YouTubeAssets() {
                 <label className="block text-xs font-medium uppercase tracking-wide text-transparent mb-1 select-none">Export</label>
                 <button
                   type="button"
-                  className="group relative inline-flex h-9 items-center justify-center rounded-xl bg-indigo-600 px-6 text-sm font-semibold text-white shadow-md shadow-indigo-600/30 ring-1 ring-inset ring-indigo-500/20 transition hover:bg-indigo-500 hover:shadow-indigo-500/30 active:bg-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/70 dark:bg-indigo-500 dark:hover:bg-indigo-400 dark:active:bg-indigo-500 dark:shadow-indigo-900/40"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-200"
                 >
-                  Export CSV
+                  {/* simple download icon */}
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                  Download CSV
                 </button>
               </div>
             </div>

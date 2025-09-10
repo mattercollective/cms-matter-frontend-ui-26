@@ -6,7 +6,7 @@ import { motion } from "framer-motion";
 import { NavLink, Outlet } from "react-router-dom";
 import {
   LayoutDashboard, Library, Upload, FileText, BadgeDollarSign,
-  Building2, Youtube, ChevronDown, UserCircle2, Users,
+  Building2, Files, ChevronDown, UserCircle2, Users, TvMinimalPlay
 } from "lucide-react";
 import { Sun, Moon } from "lucide-react";
 import { useTheme } from "../theme/ThemeProvider"; // <-- Add this import
@@ -28,8 +28,9 @@ export default function AppDashboard() {
 
   const navAdmin = [
     { label: "Organizations", icon: Building2, to: "/admin/orgs" },
+    { label: "Channels", icon: TvMinimalPlay, to: "/admin/channels" },
     { label: "Users", icon: Users, to: "/admin/users" },
-    { label: "YouTube Assets", icon: Youtube, to: "/admin/youtube" },
+    { label: "YouTube Assets", icon: Files, to: "/admin/youtube" },
   ];
 
   const sidebarWidth = sidebarHover ? 240 : 48;

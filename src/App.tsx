@@ -8,6 +8,7 @@ import UploadAsset from "./pages/UploadAsset";
 import Contracts from "./pages/Contracts";
 import Royalties from "./pages/Royalties";
 import Orgs from "./pages/Orgs";
+import Channels from "./pages/Channels";
 import Users from "./pages/Users";
 import YouTubeAssets from "./pages/YouTubeAssets";
 import Login from "./pages/Login"; // your existing login page
@@ -32,6 +33,7 @@ export default function App() {
         </Route>
         <Route path="/admin" element={<AppDashboard />}>
           <Route path="orgs" element={<Orgs />} />
+          <Route path="channels" element={<Channels />} />
           <Route path="users" element={<Users />} />
           <Route path="youtube" element={<YouTubeAssets />} />
         </Route>
