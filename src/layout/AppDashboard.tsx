@@ -70,31 +70,33 @@ export default function AppDashboard() {
 
             {/* Footer (unchanged except labels gated by isExpanded) */}
             <div className="mt-auto space-y-2 pt-2">
-              {/* Theme toggle button */}
-              <div className="flex justify-center mb-2">
-                <button
-                  className={`rounded-xl p-2 ring-1 ring-slate-200 hover:bg-slate-100 transition flex items-center
-      ${isExpanded ? "w-full px-3 py-2 justify-start" : "justify-center"} dark:ring-slate-800 dark:hover:bg-slate-800/60`}
-                  aria-label="Toggle dark mode"
-                  onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-                >
+              {/* Theme toggle button (mirrors user item layout) */}
+              <button
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 ring-1 ring-slate-200 hover:bg-slate-100 dark:ring-slate-800 dark:hover:bg-slate-800/60"
+                aria-label="Toggle dark mode"
+                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              >
+                <div className="flex h-8 w-8 items-center justify-center rounded-full">
                   {theme === "dark" ? (
                     <Sun className="h-5 w-5 text-yellow-400" />
                   ) : (
                     <Moon className="h-5 w-5 text-slate-500" />
                   )}
-                  {isExpanded && (
-                    <motion.span
-                      initial={{ opacity: 0, x: -6 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      className="ml-2 text-xs text-slate-700 dark:text-slate-300"
-                      transition={{ type: "spring", stiffness: 300, damping: 20 }}
-                    >
-                      {theme === "dark" ? "Light" : "Dark"} mode
-                    </motion.span>
-                  )}
-                </button>
-              </div>
+                </div>
+                {isExpanded && (
+                  <motion.div
+                    initial={{ opacity: 0, x: -6 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    className="flex w-full items-center justify-between text-left"
+                  >
+                    <div className="flex items-center gap-1">
+                      <div className="text-sm font-medium text-slate-900 dark:text-slate-200">
+                        {theme === "dark" ? "Light" : "Dark"} mode
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </button>
               
               <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2 ring-1 ring-slate-200 hover:bg-slate-100 dark:ring-slate-800 dark:hover:bg-slate-800/60">
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-200 dark:bg-slate-800">

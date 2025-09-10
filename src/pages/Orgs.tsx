@@ -161,13 +161,24 @@ export default function Orgs() {
 
 	return (
 		<div className="w-full mx-auto p-6">
-			<div className="mb-5 flex items-center gap-3">
-				<div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
-					<FolderTree className="h-5 w-5" />
+			<div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+				<div className="flex items-center gap-3">
+					<div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
+						<FolderTree className="h-5 w-5" />
+					</div>
+					<div>
+						<h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">Organization Tree</h1>
+						<p className="text-xs text-slate-500 dark:text-slate-400">Explore hierarchical relationships between organizations</p>
+					</div>
 				</div>
-				<div>
-					<h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">Organization Tree</h1>
-					<p className="text-xs text-slate-500 dark:text-slate-400">Explore hierarchical relationships between organizations</p>
+				<div className="flex items-center justify-end">
+					<button
+						type="button"
+						className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/70 dark:bg-indigo-600/80 dark:hover:bg-indigo-600"
+					>
+						<Plus className="h-4 w-4" />
+						Create Organization
+					</button>
 				</div>
 			</div>
 			<div className="w-full rounded-2xl border bg-white/70 backdrop-blur px-4 py-5 shadow-xl min-h-[300px] border-slate-200 dark:border-slate-800 dark:bg-slate-950/70">
@@ -183,13 +194,6 @@ export default function Orgs() {
 								className="w-full rounded-lg bg-white border border-slate-300 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
 							/>
 						</div>
-						<button
-							type="button"
-							className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/70 dark:bg-indigo-600/80 dark:hover:bg-indigo-600"
-						>
-							<Plus className="h-4 w-4" />
-							Create Organization
-						</button>
 						<button
 							type="button"
 							className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-200"
