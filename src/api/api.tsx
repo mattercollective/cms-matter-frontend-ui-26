@@ -7,7 +7,7 @@ export type LoginPayload = {
 
 export type LoginResult = {
   ok: boolean;
-  message?: string;
+  data: any;
 };
 
 export async function login(payload: LoginPayload): Promise<LoginResult> {
@@ -22,16 +22,15 @@ export async function login(payload: LoginPayload): Promise<LoginResult> {
     });
 
     if (!res.ok) {
-      const text = await res.text();
-      return { ok: false, message: text || `Login failed with status ${res.status}` };
+      return { ok: false, data: {} };
     }
 
-    //let data: any = null;
-    //try { data = await res.json(); } catch (e) {}
+    let data: any = null;
+    try { data = await res.json(); } catch (e) {}
 
-    return { ok: true, message: "Logged in" };
+    return { ok: true, data: data };
   } catch (err: any) {
-    return { ok: false, message: "Network error" };
+    return { ok: false, data: {} };
   }
 }
 
@@ -45,14 +44,14 @@ export async function authMe(): Promise<LoginResult> {
     });
 
     if (!res.ok) {
-      return { ok: false, message: "Login failed" };
+      return { ok: false, data: {} };
     }
 
-    //let data: any = null;
-    //try { data = await res.json(); } catch (e) {}
+    let data: any = null;
+    try { data = await res.json(); } catch (e) {}
 
-    return { ok: true, message: "Logged in" };
+    return { ok: true, data: data };
   } catch (err: any) {
-    return { ok: false, message: "Network error" };
+    return { ok: false, data: {} };
   }
 }

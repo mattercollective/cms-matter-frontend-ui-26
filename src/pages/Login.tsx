@@ -4,7 +4,8 @@ import { Mail, Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertTriangle } from "l
 import clsx from "clsx";
 import { useTheme } from "@/theme/ThemeProvider";
 import type { LoginPayload } from "@/api/api";
-import { login } from "@/api/api";
+import { useAuth } from "@/context/AuthProvider";
+import { useNavigate } from 'react-router-dom';
 
 function isValidEmail(email: string) {
   return /.+@.+\..+/.test(email);
@@ -73,6 +74,8 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const { login } = useAuth();
   // apiBaseUrl available for custom endpoint if provided
 
   const disabled = !isValidEmail(email) || password.length < 6 || submitting;
@@ -93,13 +96,13 @@ export default function LoginPage() {
       password: target.password.value,
     };
 
-    // Login here
-    const result = await login(payload);
-    if (result.ok) {
-      console.log("Login successful");
-    } else {
-      console.log("Login failed");
+    const ok = await login(payload.email, payload.password);
+    if (ok) {
+      navigate("/");
+      return;
     }
+    setError("Login failure");
+    setSubmitting(false);
   }
 
   return (
