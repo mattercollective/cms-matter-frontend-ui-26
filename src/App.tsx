@@ -1,24 +1,48 @@
 import { Routes, Route, Navigate, Outlet } from "react-router-dom";
+import { useState, useEffect } from 'react';
 import AppDashboard from "./layout/AppDashboard";
 //import RequireAuth from "./routes/RequireAuth"; // from your login setup
 
-import DashboardHome from "./pages/DashboardHome";
-import ContentLibrary from "./pages/ContentLibrary";
-import UploadAsset from "./pages/UploadAsset";
-import Contracts from "./pages/Contracts";
-import Royalties from "./pages/Royalties";
-import Orgs from "./pages/Orgs";
-import Channels from "./pages/Channels";
-import Users from "./pages/Users";
-import YouTubeAssets from "./pages/YouTubeAssets";
-import Login from "./pages/Login"; // your existing login page
-import { ThemeProvider } from "./theme/ThemeProvider";
+import DashboardHome from "@/pages/DashboardHome";
+import ContentLibrary from "@/pages/ContentLibrary";
+import UploadAsset from "@/pages/UploadAsset";
+import Contracts from "@/pages/Contracts";
+import Royalties from "@/pages/Royalties";
+import Orgs from "@/pages/Orgs";
+import Channels from "@/pages/Channels";
+import Users from "@/pages/Users";
+import YouTubeAssets from "@/pages/YouTubeAssets";
+import Login from "@/pages/Login"; // your existing login page
+import { ThemeProvider } from "@/theme/ThemeProvider";
+import { authMe } from "@/api/api";
 
 const PrivateRoutes = () => {
   // Replace with your actual authentication logic (e.g., checking a token in local storage, context, or Redux)
-  let isAuthenticated = false; // Example: Set to true for authenticated user, false otherwise
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
-  return isAuthenticated ? <Outlet /> : <Navigate to="/login" />;
+  useEffect(() => {
+    const checkAuth = async () => {
+      try {
+        // Simulate an asynchronous API call to check authentication
+        const response = await authMe();
+        setIsAuthenticated(response.ok);
+      } catch (error) {
+        console.error('Authentication check failed:', error);
+        setIsAuthenticated(false);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    checkAuth();
+  }, []);
+
+  if (isLoading) {
+    return <div>Loading...</div>; // Render a loading indicator
+  }
+
+  return isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />;
 };
 
 export default function App() {

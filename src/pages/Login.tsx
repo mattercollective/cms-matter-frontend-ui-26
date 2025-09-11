@@ -2,53 +2,12 @@ import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import clsx from "clsx";
-import { useTheme } from "../theme/ThemeProvider";
-
-export type LoginPayload = {
-  email: string;
-  password: string;
-};
-
-export type LoginResult = {
-  ok: boolean;
-  message?: string;
-};
-
-export type LoginPageProps = {
-  onLogin?: (payload: LoginPayload) => Promise<LoginResult>;
-  onSuccess?: (result: LoginResult) => void;
-  title?: string;
-  subtitle?: string;
-  apiBaseUrl?: string;
-};
+import { useTheme } from "@/theme/ThemeProvider";
+import type { LoginPayload } from "@/api/api";
+import { login } from "@/api/api";
 
 function isValidEmail(email: string) {
   return /.+@.+\..+/.test(email);
-}
-
-async function loginStub(payload: LoginPayload, apiBaseUrl?: string): Promise<LoginResult> {
-  const endpoint = (apiBaseUrl?.replace(/\/$/, "") || "") + "/api/auth/login";
-
-  try {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: payload.email, password: payload.password }),
-    });
-
-    if (!res.ok) {
-      const text = await res.text();
-      return { ok: false, message: text || `Login failed with status ${res.status}` };
-    }
-
-    let data: any = null;
-    try { data = await res.json(); } catch (e) {}
-
-    return { ok: true, message: data?.message || "Logged in" };
-  } catch (err: any) {
-    return { ok: false, message: err?.message || "Network error" };
-  }
 }
 
 function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
@@ -101,18 +60,11 @@ function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
 }
 
 
-export default function LoginPage({
-  onLogin,
-  onSuccess,
-  title = "Welcome back",
-  subtitle = "Sign in to your account",
-  apiBaseUrl,
-}: LoginPageProps) {
+export default function LoginPage() {
   // Force dark theme while on login (one-time)
   const { theme, setTheme } = useTheme();
   useEffect(() => {
     if (theme !== "dark") setTheme("dark");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -131,18 +83,23 @@ export default function LoginPage({
     setSuccess(null);
     setSubmitting(true);
 
-    const login = onLogin || ((payload: LoginPayload) => loginStub(payload, apiBaseUrl));
+    const target = e.target as typeof e.target & {
+      email: { value: string },
+      password: { value: string },
+    };
 
-    const result = await login({ email, password });
-    setSubmitting(false);
+    const payload: LoginPayload = {
+      email: target.email.value,
+      password: target.password.value,
+    };
 
-    if (!result.ok) {
-      setError(result.message || "Invalid email or password");
-      return;
+    // Login here
+    const result = await login(payload);
+    if (result.ok) {
+      console.log("Login successful");
+    } else {
+      console.log("Login failed");
     }
-
-    setSuccess(result.message || "You're in!");
-    onSuccess?.(result);
   }
 
   return (
@@ -155,8 +112,8 @@ export default function LoginPage({
           className="flex w-full flex-col items-center"
         >
           <div className="mb-8 text-center">
-            <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">{title}</h1>
-            <p className="mt-1 text-gray-600 dark:text-gray-300">{subtitle}</p>
+            <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">Welcome back</h1>
+            <p className="mt-1 text-gray-600 dark:text-gray-300">Sign in to your account</p>
           </div>
 
           <Card>
