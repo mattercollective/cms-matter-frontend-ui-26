@@ -23,7 +23,7 @@ function RequireAuth() {
   const logo = theme === "dark" ? MLogoWhite : MLogoBlack;
   if (loading) {
     return (
-      <div className="min-h-svh w-full flex items-center justify-center dark:bg-gradient-to-br dark:from-gray-950 via-gray-950 dark:to-indigo-950">
+      <div className="min-h-svh w-full flex items-center justify-center dark:bg-gradient-to-br dark:from-gray-950 dark:via-gray-950 dark:to-indigo-950">
         <div className="flex flex-col items-center gap-4">
                 <img src={logo} alt="Loading" className="h-20 w-20 pulse-scale-fast" />
           <span className="sr-only">Loading…</span>
