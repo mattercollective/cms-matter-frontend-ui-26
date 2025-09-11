@@ -12,12 +12,25 @@ import Channels from "@/pages/Channels";
 import Users from "@/pages/Users";
 import YouTubeAssets from "@/pages/YouTubeAssets";
 import Login from "@/pages/Login"; // your existing login page
-import { ThemeProvider } from "@/theme/ThemeProvider";
+import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 import { useAuth } from "@/context/AuthProvider";
+import MLogoWhite from "@/assets/M_Logo_White.png";
+import MLogoBlack from "@/assets/M_Logo_Black.png";
 
 function RequireAuth() {
   const { isAuthenticated, loading } = useAuth();
-  if (loading) return null; // or a spinner component
+  const { theme } = useTheme();
+  const logo = theme === "dark" ? MLogoWhite : MLogoBlack;
+  if (loading) {
+    return (
+      <div className="min-h-svh w-full flex items-center justify-center dark:bg-gradient-to-br dark:from-gray-950 via-gray-950 dark:to-indigo-950">
+        <div className="flex flex-col items-center gap-4">
+                <img src={logo} alt="Loading" className="h-20 w-20 pulse-scale-fast" />
+          <span className="sr-only">Loading…</span>
+        </div>
+      </div>
+    );
+  }
   return isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />;
 }
 
@@ -31,17 +44,17 @@ export default function App() {
         {/* Protected app routes */}
         <Route element={<RequireAuth />}>
           <Route path="/" element={<AppDashboard />}>
-          <Route index element={<DashboardHome />} />
-          <Route path="content" element={<ContentLibrary />} />
-          <Route path="upload" element={<UploadAsset />} />
-          <Route path="contracts" element={<Contracts />} />
-          <Route path="royalties" element={<Royalties />} />
+            <Route index element={<DashboardHome />} />
+            <Route path="content" element={<ContentLibrary />} />
+            <Route path="upload" element={<UploadAsset />} />
+            <Route path="contracts" element={<Contracts />} />
+            <Route path="royalties" element={<Royalties />} />
           </Route>
           <Route path="/admin" element={<AppDashboard />}>
-          <Route path="orgs" element={<Orgs />} />
-          <Route path="channels" element={<Channels />} />
-          <Route path="users" element={<Users />} />
-          <Route path="youtube" element={<YouTubeAssets />} />
+            <Route path="orgs" element={<Orgs />} />
+            <Route path="channels" element={<Channels />} />
+            <Route path="users" element={<Users />} />
+            <Route path="youtube" element={<YouTubeAssets />} />
           </Route>
         </Route>
 
