@@ -1,30 +1,12 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
-import { authMe, login as apiLogin } from '../api/api';
-
-export interface Organization {
-    id: string;
-    name: string;
-    created_at: Date;
-    updated_at: Date;
-    parent: Organization | null;
-    children: Organization[];
-}
-
-export interface Profile {
-    id: string;
-    email: string;
-    name: string;
-    is_admin: boolean;
-    created_at: Date;
-    updated_at: Date;
-    organizations: Organization[];
-}
+import React, { createContext, useState, useContext, useEffect, useCallback, useMemo } from 'react';
+import { authMe, login as apiLogin, logout as apiLogout } from '../api/api';
+import type { Profile } from "@/api/api";
 
 export interface AuthContextType {
     profile: Profile | null;
     isAuthenticated: boolean;
     login: (email: string, password: string) => Promise<boolean>;
-    logout: () => void;
+    logout: () => Promise<void>;
     loading: boolean;
 }
 
@@ -60,7 +42,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         };
     }, []);
 
-    const handleLogin = async (email: string, password: string): Promise<boolean> => {
+    const handleLogin = useCallback(async (email: string, password: string): Promise<boolean> => {
         setLoading(true);
         try {
             const res = await apiLogin({ email, password });
@@ -81,20 +63,25 @@ export function AuthProvider({ children }: AuthProviderProps) {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
-    const handleLogout = () => {
-        // TODO: call logout API when available
-        setProfile(null);
-    };
+    const handleLogout = useCallback(async () => {
+        try {
+            await apiLogout();
+        } catch (e) {
+            // ignore errors; we still clear local state
+        } finally {
+            setProfile(null);
+        }
+    }, []);
 
-    const value: AuthContextType = {
+    const value: AuthContextType = useMemo(() => ({
         profile,
         isAuthenticated: !!profile,
         login: handleLogin,
         logout: handleLogout,
         loading,
-    };
+    }), [profile, loading, handleLogin, handleLogout]);
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

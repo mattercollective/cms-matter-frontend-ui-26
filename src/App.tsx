@@ -34,12 +34,44 @@ function RequireAuth() {
   return isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />;
 }
 
+function RequireAdmin() {
+  const { profile, loading } = useAuth();
+  const { theme } = useTheme();
+  const logo = theme === "dark" ? MLogoWhite : MLogoBlack;
+  if (loading) {
+    return (
+      <div className="min-h-svh w-full flex items-center justify-center dark:bg-gradient-to-br dark:from-gray-950 dark:via-gray-950 dark:to-indigo-950">
+        <div className="flex flex-col items-center gap-4">
+          <img src={logo} alt="Loading" className="h-20 w-20 pulse-scale-fast" />
+          <span className="sr-only">Loading…</span>
+        </div>
+      </div>
+    );
+  }
+  return profile?.is_admin ? <Outlet /> : <Navigate to="/" replace />;
+}
+
+function RedirectIfAuthed({ children }: { children: React.ReactElement }) {
+  // Important: do NOT react to transient loading state here, otherwise the Login
+  // page unmounts/remounts during a failed login attempt. We only care if the
+  // user is already authenticated; otherwise, always render children.
+  const { isAuthenticated } = useAuth();
+  return isAuthenticated ? <Navigate to="/" replace /> : children;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
       <Routes>
-        {/* Keep your existing /login route untouched */}
-        <Route path="/login" element={<Login />} />
+        {/* Redirect authenticated users away from the login page */}
+        <Route
+          path="/login"
+          element={
+            <RedirectIfAuthed>
+              <Login />
+            </RedirectIfAuthed>
+          }
+        />
 
         {/* Protected app routes */}
         <Route element={<RequireAuth />}>
@@ -50,11 +82,14 @@ export default function App() {
             <Route path="contracts" element={<Contracts />} />
             <Route path="royalties" element={<Royalties />} />
           </Route>
-          <Route path="/admin" element={<AppDashboard />}>
-            <Route path="orgs" element={<Orgs />} />
-            <Route path="channels" element={<Channels />} />
-            <Route path="users" element={<Users />} />
-            <Route path="youtube" element={<YouTubeAssets />} />
+          {/* Admin-only routes */}
+          <Route element={<RequireAdmin />}>
+            <Route path="/admin" element={<AppDashboard />}>
+              <Route path="orgs" element={<Orgs />} />
+              <Route path="channels" element={<Channels />} />
+              <Route path="users" element={<Users />} />
+              <Route path="youtube" element={<YouTubeAssets />} />
+            </Route>
           </Route>
         </Route>
 

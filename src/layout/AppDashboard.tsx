@@ -3,13 +3,14 @@ import React from "react";
 import MatterLogoBlack from "../assets/Matter_Logo_Black.png";
 import MatterLogoWhite from "../assets/Matter_Logo_White.png";
 import { motion } from "framer-motion";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Library, Upload, FileText, BadgeDollarSign,
   Building2, Files, ChevronDown, UserCircle2, Users, TvMinimalPlay
 } from "lucide-react";
 import { Sun, Moon } from "lucide-react";
 import { useTheme } from "../theme/ThemeProvider"; // <-- Add this import
+import { useAuth } from "../context/AuthProvider";
 
 export default function AppDashboard() {
   const [sidebarHover, setSidebarHover] = React.useState(false);
@@ -17,6 +18,28 @@ export default function AppDashboard() {
 
   // Use the global theme context
   const { theme, setTheme } = useTheme();
+  const { profile, logout } = useAuth();
+  const navigate = useNavigate();
+  const [userMenuOpen, setUserMenuOpen] = React.useState(false);
+  const userMenuRef = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    if (!userMenuOpen) return;
+    const onPointer = (e: MouseEvent | PointerEvent) => {
+      if (!userMenuRef.current) return;
+      if (!userMenuRef.current.contains(e.target as Node)) setUserMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onPointer);
+    window.addEventListener('pointerdown', onPointer);
+    return () => {
+      window.removeEventListener('mousedown', onPointer);
+      window.removeEventListener('pointerdown', onPointer);
+    };
+  }, [userMenuOpen]);
+
+  // Close user menu if sidebar collapses
+  React.useEffect(() => {
+    if (!isExpanded && userMenuOpen) setUserMenuOpen(false);
+  }, [isExpanded, userMenuOpen]);
 
   const navPrimary = [
     { label: "Dashboard", icon: LayoutDashboard, to: "/" },
@@ -51,8 +74,8 @@ export default function AppDashboard() {
         </div>
       </header>
 
-      {/* Body */}
-      <div className="mx-auto flex max-w-[2500px] gap-6 px-2 py-4 md:px-4">
+  {/* Body */}
+  <div className="mx-auto flex max-w-[2500px] gap-6 px-2 py-4 md:px-4">
         {/* Sidebar */}
         <motion.aside
           onMouseEnter={() => setSidebarHover(true)}
@@ -99,24 +122,52 @@ export default function AppDashboard() {
                 )}
               </button>
               
-              <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2 ring-1 ring-slate-200 hover:bg-slate-100 dark:ring-slate-800 dark:hover:bg-slate-800/60">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-200 dark:bg-slate-800">
-                  <UserCircle2 className="h-5 w-5 text-slate-500 dark:text-slate-200" />
-                </div>
-                {isExpanded && (
+              <div ref={userMenuRef} className="relative">
+                <button
+                  onClick={() => setUserMenuOpen((o) => !o)}
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 ring-1 ring-slate-200 hover:bg-slate-100 dark:ring-slate-800 dark:hover:bg-slate-800/60"
+                >
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-200 dark:bg-slate-800">
+                    <UserCircle2 className="h-5 w-5 text-slate-500 dark:text-slate-200" />
+                  </div>
+                  {isExpanded && (
+                    <motion.div
+                      initial={{ opacity: 0, x: -6 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      className="flex w-full items-center justify-between text-left"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-medium text-slate-900 dark:text-slate-200">{profile?.name ?? ""}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{profile?.is_admin ? "Admin" : "User"}</div>
+                      </div>
+                      <ChevronDown className={`h-4 w-4 text-slate-400 dark:text-slate-400 transition-transform ${userMenuOpen ? 'rotate-180' : ''}`} />
+                    </motion.div>
+                  )}
+                </button>
+
+                {/* Upward-opening dropdown */}
+                {userMenuOpen && isExpanded && (
                   <motion.div
-                    initial={{ opacity: 0, x: -6 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    className="flex w-full items-center justify-between text-left"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 6 }}
+                    className="absolute bottom-full right-0 z-20 mb-2 w-56 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-800"
                   >
-                    <div>
-                      <div className="text-sm font-medium text-slate-900 dark:text-slate-200">John Doe</div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">Admin</div>
+                    <div className="px-3 py-2">
+                      <div className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">{profile?.name ?? ''}</div>
+                      <div className="truncate text-xs text-slate-500 dark:text-slate-400">{profile?.email ?? ''}</div>
                     </div>
-                    <ChevronDown className="h-4 w-4 text-slate-400 dark:text-slate-400" />
+                    <div className="border-t border-slate-200 dark:border-slate-700" />
+                    <button
+                      onClick={async () => { setUserMenuOpen(false); await logout(); navigate('/login', { replace: true }); }}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-700/60"
+                    >
+                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                      Logout
+                    </button>
                   </motion.div>
                 )}
-              </button>
+              </div>
             </div>
             {/* ... keep your footer code ... */}
           </div>
@@ -129,6 +180,11 @@ export default function AppDashboard() {
           </div>
         </main>
       </div>
+
+  {/* Footer */}
+  <footer className="mx-auto w-full max-w-[2500px] px-4 py-4 border-t border-slate-200 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        © 2026 Matter Collective LLC
+      </footer>
     </div>
   );
 }

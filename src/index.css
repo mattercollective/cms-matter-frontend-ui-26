@@ -17,18 +17,11 @@
 	 "rubber-banding" area on macOS/iOS doesn’t flash white in dark mode. */
 html {
 	background-color: #ffffff; /* light theme */
-	/* Hint correct form controls/scrollbar theme to browsers */
-	color-scheme: light;
 }
 html.dark {
 	background-color: #020617; /* slate-950 */
-	color-scheme: dark;
 }
 
-body {
-	/* Let the html background show through; also fill viewport height */
-	min-height: 100vh;
-	background: transparent;
-}
+body { min-height: 100vh; background: transparent; }
 
 #root { min-height: 100vh; }

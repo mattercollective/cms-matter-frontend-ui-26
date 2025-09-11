@@ -5,6 +5,30 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Vite + React + TS</title>
+    <!-- Prevent theme flash: paint background before React/Tailwind load -->
+    <style>
+      html { background-color: #ffffff; }
+      html.dark { background-color: #020617; color-scheme: dark; }
+      body { background: transparent; min-height: 100vh; }
+    </style>
+    <script>
+      (function () {
+        try {
+          var persisted = localStorage.getItem('theme');
+          var isDark = persisted === 'dark' || (persisted !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var de = document.documentElement;
+          if (isDark) {
+            de.classList.add('dark');
+            de.style.backgroundColor = '#020617';
+            de.style.colorScheme = 'dark';
+          } else {
+            de.classList.remove('dark');
+            de.style.backgroundColor = '#ffffff';
+            de.style.colorScheme = 'light';
+          }
+        } catch (e) { /* no-op */ }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

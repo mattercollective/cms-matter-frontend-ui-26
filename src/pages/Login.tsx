@@ -6,6 +6,7 @@ import { useTheme } from "@/theme/ThemeProvider";
 import type { LoginPayload } from "@/api/api";
 import { useAuth } from "@/context/AuthProvider";
 import { useNavigate } from 'react-router-dom';
+import LogoWhite from "@/assets/Matter_Logo_White.png";
 
 function isValidEmail(email: string) {
   return /.+@.+\..+/.test(email);
@@ -115,7 +116,7 @@ export default function LoginPage() {
           className="flex w-full flex-col items-center"
         >
           <div className="mb-8 text-center">
-            <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">Welcome back</h1>
+            <img src={LogoWhite} alt="Matter" className="mx-auto mb-4 h-7 md:h-9" />
             <p className="mt-1 text-gray-600 dark:text-gray-300">Sign in to your account</p>
           </div>
 

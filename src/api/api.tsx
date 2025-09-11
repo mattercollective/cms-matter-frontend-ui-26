@@ -10,6 +10,26 @@ export type LoginResult = {
   data: any;
 };
 
+export interface Organization {
+    id: string;
+    name: string;
+    created_at: Date;
+    updated_at: Date;
+    parent: Organization | null;
+    children: Organization[];
+}
+
+export interface Profile {
+    id: string;
+    email: string;
+    name: string;
+    is_admin: boolean;
+    created_at: Date;
+    updated_at: Date;
+    organizations: Organization[];
+}
+
+// Login/out
 export async function login(payload: LoginPayload): Promise<LoginResult> {
   const endpoint = apiBaseUrl + "/login";
 
@@ -29,6 +49,25 @@ export async function login(payload: LoginPayload): Promise<LoginResult> {
     try { data = await res.json(); } catch (e) {}
 
     return { ok: true, data: data };
+  } catch (err: any) {
+    return { ok: false, data: {} };
+  }
+}
+
+export async function logout(): Promise<LoginResult> {
+  const endpoint = apiBaseUrl + "/logout";
+
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      credentials: "include",
+    });
+
+    if (!res.ok) {
+      return { ok: false, data: {} };
+    }
+
+    return { ok: true, data: {} };
   } catch (err: any) {
     return { ok: false, data: {} };
   }
