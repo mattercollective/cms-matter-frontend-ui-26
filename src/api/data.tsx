@@ -13,11 +13,6 @@ export interface LoginPayload {
   password: string;
 }
 
-export interface CreateOrganizationPayload {
-  name: string;
-  parent?: string;
-}
-
 // Some code (earlier iterations) imported LoginResult; re‑introduce it
 // as an alias of the generic DataResponse carrying a profile or similar.
 // This prevents build errors if legacy imports remain.

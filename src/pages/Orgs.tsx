@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { Building2, ChevronRight, ChevronDown, FolderTree, Plus, Search, RotateCw, Loader2 } from 'lucide-react';
-import { getOrganizations, downloadOrganizations, createOrganization } from '@/api/orgs';
+import { getOrganizations, downloadOrganizations, createOrganization, editOrganization, deleteOrganization } from '@/api/orgs';
 
 // NOTE: We previously had a static sample array. This component now fetches
 // organizations from the API using getOrganizations(search). The API returns
@@ -31,7 +31,7 @@ function normalize(raw: any, parentId: string = ''): OrgNode {
 }
 
 // Row component
-function OrgRow({ org, depth, collapsed, toggle }: { org: OrgNode; depth: number; collapsed: Record<string, boolean>; toggle: (id: string) => void; }) {
+function OrgRow({ org, depth, collapsed, toggle, onEdit, onDelete }: { org: OrgNode; depth: number; collapsed: Record<string, boolean>; toggle: (id: string) => void; onEdit: (org: OrgNode) => void; onDelete: (org: OrgNode) => void; }) {
 	const hasChildren = org.children && org.children.length > 0;
 	const isCollapsed = collapsed[org.id];
 	const iconClasses = depth === 0
@@ -47,10 +47,9 @@ function OrgRow({ org, depth, collapsed, toggle }: { org: OrgNode; depth: number
 		<div className="group relative">
 			<div
 				className={[
-					// Base row styles with light & dark theme
 					'flex items-center w-full rounded-lg border transition-colors',
-					'bg-white/70 border-slate-200 hover:bg-slate-50', // light
-					'dark:border-slate-800/70 dark:bg-slate-900/60 dark:hover:bg-slate-800/60', // dark
+					'bg-white/70 border-slate-200 hover:bg-slate-50',
+					'dark:border-slate-800/70 dark:bg-slate-900/60 dark:hover:bg-slate-800/60',
 					'py-2 gap-3 text-sm pr-3'
 				].join(' ')}
 				style={{ paddingLeft }}
@@ -76,7 +75,26 @@ function OrgRow({ org, depth, collapsed, toggle }: { org: OrgNode; depth: number
 						<span>{org.children.length} {org.children.length === 1 ? 'child' : 'children'}</span>
 					</span>
 				</div>
-				{/* Removed badge column; child/children now in metadata line */}
+				<div className="ml-auto flex items-center gap-2 opacity-0 group-hover:opacity-100 transition">
+					<button
+						onClick={() => onEdit(org)}
+						className={[
+							'inline-flex items-center gap-1 rounded-md border text-xs font-medium px-2.5 py-1 transition',
+							'border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-300 dark:hover:text-white'
+						].join(' ')}
+					>
+						Edit
+					</button>
+					<button
+						onClick={() => onDelete(org)}
+						className={[
+							'inline-flex items-center gap-1 rounded-md border text-xs font-medium px-2.5 py-1 transition',
+							'border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 dark:border-red-500/40 dark:bg-red-900/30 dark:text-red-300 dark:hover:bg-red-900/50'
+						].join(' ')}
+					>
+						Delete
+					</button>
+				</div>
 			</div>
 		</div>
 	);
@@ -98,6 +116,18 @@ export default function Orgs() {
 	const [newParent, setNewParent] = useState<string>('');
 	const [creating, setCreating] = useState(false);
 	const [createError, setCreateError] = useState<string | null>(null);
+	// Edit Organization modal state
+	const [showEdit, setShowEdit] = useState(false);
+	const [editTarget, setEditTarget] = useState<OrgNode | null>(null);
+	const [editName, setEditName] = useState('');
+	const [editParent, setEditParent] = useState<string>('');
+	const [savingEdit, setSavingEdit] = useState(false);
+	const [editError, setEditError] = useState<string | null>(null);
+	// Delete modal state
+	const [showDelete, setShowDelete] = useState(false);
+	const [deleteTarget, setDeleteTarget] = useState<OrgNode | null>(null);
+	const [deleting, setDeleting] = useState(false);
+	const [deleteError, setDeleteError] = useState<string | null>(null);
 	const activeRequest = useRef(0); // incrementing id to ignore stale responses
 	const hasLoadedRef = useRef(false);
 
@@ -311,6 +341,107 @@ export default function Orgs() {
 		}
 	}
 
+	function updateOrgNameInTree(list: OrgNode[], id: string, newName: string): OrgNode[] {
+		return list.map(node => {
+			if (node.id === id) {
+				return { ...node, name: newName };
+			}
+			if (node.children && node.children.length) {
+				return { ...node, children: updateOrgNameInTree(node.children, id, newName) };
+			}
+			return node;
+		});
+	}
+
+	function collectDescendantIds(node: OrgNode, set: Set<string>) {
+		set.add(node.id);
+		node.children?.forEach(c => collectDescendantIds(c, set));
+	}
+
+	function filterEditParentOptions(options: { org: OrgNode; depth: number }[], target: OrgNode | null): { org: OrgNode; depth: number }[] {
+		if (!target) return options;
+		const exclude = new Set<string>();
+		collectDescendantIds(target, exclude);
+		return options.filter(o => !exclude.has(o.org.id));
+	}
+
+	function handleEdit(org: OrgNode) {
+		// open modal with prefilled values
+		setEditTarget(org);
+		setEditName(org.name);
+		setEditParent(org.parent || '');
+		setEditError(null);
+		setShowEdit(true);
+		setTimeout(() => {
+			const el = document.getElementById('edit-org-name');
+			el?.focus();
+		}, 30);
+	}
+
+	function handleDelete(org: OrgNode) {
+		setDeleteTarget(org);
+		setDeleteError(null);
+		setShowDelete(true);
+	}
+
+
+	async function confirmDelete() {
+		if (!deleteTarget) return;
+		setDeleting(true);
+		setDeleteError(null);
+		try {
+			const res = await deleteOrganization(deleteTarget.id);
+			if (!res.ok) {
+				setDeleteError('Failed to delete organization');
+				return;
+			}
+			// Close modal first for snappier UX
+			setShowDelete(false);
+			setDeleteTarget(null);
+			// Refetch to ensure hierarchy (children reattachment etc.) reflects server rules
+			await load();
+		} catch (e: any) {
+			setDeleteError(e?.message || 'Unexpected error');
+		} finally {
+			setDeleting(false);
+		}
+	}
+
+	async function handleEditSubmit(e: React.FormEvent) {
+		e.preventDefault();
+		if (!editTarget) return;
+		if (!editName.trim()) { setEditError('Name is required'); return; }
+		// Prevent setting parent to itself or descendant (already filtered), double-check.
+		// Prevent self-parent (descendants already filtered out)
+		if (editParent && editParent === editTarget.id) { setEditError('Invalid parent selection'); return; }
+		setSavingEdit(true);
+		setEditError(null);
+		try {
+			const payload: any = { name: editName.trim() };
+			payload.parent = editParent || undefined;
+			const res = await editOrganization(editTarget.id, payload);
+			if (!res.ok) {
+				setEditError('Failed to update organization');
+				return;
+			}
+			// If parent changed, simplest is full reload; if only name changed, optimistic.
+			const parentChanged = (editTarget.parent || '') !== (editParent || '');
+			if (parentChanged) {
+				await load();
+			} else {
+				setOrgRoots(prev => prev ? updateOrgNameInTree(prev, editTarget.id, editName.trim()) : prev);
+			}
+			setShowEdit(false);
+			setEditTarget(null);
+			setEditName('');
+			setEditParent('');
+		} catch (err: any) {
+			setEditError(err?.message || 'Unexpected error');
+		} finally {
+			setSavingEdit(false);
+		}
+	}
+
 	return (
 		<div className="w-full mx-auto p-6">
 			<div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -423,7 +554,15 @@ export default function Orgs() {
 					{!initialLoading && orgRoots && orgRoots.length > 0 && (
 						<div className="space-y-2">
 							{flatTree.map(r => (
-								<OrgRow key={r.org.id} org={r.org} depth={r.depth} collapsed={collapsed} toggle={toggle} />
+								<OrgRow
+									key={r.org.id}
+									org={r.org}
+									depth={r.depth}
+									collapsed={collapsed}
+									toggle={toggle}
+									onEdit={handleEdit}
+									onDelete={handleDelete}
+								/>
 							))}
 						</div>
 					)}
@@ -476,6 +615,87 @@ export default function Orgs() {
 								</button>
 							</div>
 						</form>
+					</div>
+				</div>
+			)}
+			{showEdit && (
+				<div
+					className="fixed inset-0 z-50 flex items-center justify-center p-4"
+					role="dialog" aria-modal="true" aria-labelledby="edit-org-title"
+					onKeyDown={(e) => { if (e.key === 'Escape' && !savingEdit) setShowEdit(false); }}
+				>
+					<div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={() => !savingEdit && setShowEdit(false)} />
+					<div className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-xl p-6 flex flex-col gap-5">
+						<div className="flex items-center justify-between">
+							<h2 id="edit-org-title" className="text-base font-semibold text-slate-800 dark:text-slate-100">Edit Organization</h2>
+							<button
+								onClick={() => !savingEdit && setShowEdit(false)}
+								className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+								aria-label="Close dialog"
+							>&times;</button>
+						</div>
+						<form onSubmit={handleEditSubmit} className="space-y-4">
+							<div className="space-y-2">
+								<label htmlFor="edit-org-name" className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300">Name</label>
+								<input
+									id="edit-org-name"
+									type="text"
+									value={editName}
+									onChange={e => setEditName(e.target.value)}
+									className="w-full rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+									placeholder="Organization name"
+									required
+								/>
+							</div>
+							<div className="space-y-2">
+								<label className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300">Parent (optional)</label>
+								<HierarchySelect
+									value={editParent}
+									onChange={val => setEditParent(val)}
+									options={filterEditParentOptions(parentOptions, editTarget)}
+									placeholder="-- no parent (root organization) --"
+								/>
+							</div>
+							{editError && <p className="text-xs text-red-600 dark:text-red-400">{editError}</p>}
+							<div className="flex items-center justify-end gap-3 pt-2">
+								<button type="button" disabled={savingEdit} onClick={() => setShowEdit(false)} className="text-sm px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60">Cancel</button>
+								<button type="submit" disabled={savingEdit || !editName.trim()} className="inline-flex items-center gap-2 text-sm px-4 py-2 rounded-md bg-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-indigo-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-400/60">
+									{savingEdit && <Loader2 className="h-4 w-4 animate-spin" />}
+									Save Changes
+								</button>
+							</div>
+						</form>
+					</div>
+				</div>
+			)}
+			{showDelete && (
+				<div
+					className="fixed inset-0 z-50 flex items-center justify-center p-4"
+					role="dialog" aria-modal="true" aria-labelledby="delete-org-title"
+					onKeyDown={(e) => { if (e.key === 'Escape' && !deleting) setShowDelete(false); }}
+				>
+					<div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={() => !deleting && setShowDelete(false)} />
+					<div className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-xl p-6 flex flex-col gap-5">
+						<div className="flex items-center justify-between">
+							<h2 id="delete-org-title" className="text-base font-semibold text-slate-800 dark:text-slate-100">Delete Organization</h2>
+							<button
+								onClick={() => !deleting && setShowDelete(false)}
+								className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+								aria-label="Close dialog"
+							>&times;</button>
+						</div>
+						<div className="space-y-4 text-sm">
+							<p className="text-slate-600 dark:text-slate-300">Are you sure you want to permanently delete <span className="font-semibold">{deleteTarget?.name}</span>?</p>
+							<p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-500/30 rounded-md px-3 py-2">This action is permanent. The tree will refresh after deletion to reflect any changes to child organizations.</p>
+							{deleteError && <p className="text-xs text-red-600 dark:text-red-400">{deleteError}</p>}
+							<div className="flex items-center justify-end gap-3 pt-2">
+								<button type="button" disabled={deleting} onClick={() => setShowDelete(false)} className="text-sm px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60">Cancel</button>
+								<button type="button" disabled={deleting} onClick={confirmDelete} className="inline-flex items-center gap-2 text-sm px-4 py-2 rounded-md bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-red-700 text-white focus:outline-none focus:ring-2 focus:ring-red-400/60">
+									{deleting && <Loader2 className="h-4 w-4 animate-spin" />}
+									Delete
+								</button>
+							</div>
+						</div>
 					</div>
 				</div>
 			)}

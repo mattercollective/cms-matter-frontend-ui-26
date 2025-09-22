@@ -114,3 +114,51 @@ export async function createOrganization(payload: CreateOrganizationPayload): Pr
     return { ok: false };
   }
 }
+
+// Partial update an existing organization by id. "updates" can contain name and/or parent.
+export async function editOrganization(id: string, updates: Partial<CreateOrganizationPayload>): Promise<DataResponse<OrganizationResult>> {
+  const endpoint = apiBaseUrl + '/organizations/' + encodeURIComponent(id);
+  const csrf = getCookie('csrf');
+  try {
+    const res = await fetch(endpoint, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(csrf ? { 'X-CSRF-Token': csrf } : {})
+      },
+      body: JSON.stringify(updates)
+    });
+    if (!res.ok) {
+      return { ok: false };
+    }
+    let data: any = null;
+    try { data = await res.json(); } catch (_e) {}
+    return { ok: true, data };
+  } catch (_e) {
+    return { ok: false };
+  }
+}
+
+// Delete an organization by id. Returns ok true/false; server may return deleted object or nothing.
+export async function deleteOrganization(id: string): Promise<DataResponse<OrganizationResult | undefined>> {
+  const endpoint = apiBaseUrl + '/organizations/' + encodeURIComponent(id);
+  const csrf = getCookie('csrf');
+  try {
+    const res = await fetch(endpoint, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: {
+        ...(csrf ? { 'X-CSRF-Token': csrf } : {})
+      }
+    });
+    if (!res.ok) {
+      return { ok: false };
+    }
+    let data: any = undefined;
+    try { data = await res.json(); } catch (_e) {}
+    return { ok: true, data };
+  } catch (_e) {
+    return { ok: false };
+  }
+}
