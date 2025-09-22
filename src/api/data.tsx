@@ -1,0 +1,50 @@
+export const apiBaseUrl = "http://localhost:5173/api2";
+
+// Generic "envelope" style response used across simple endpoints.
+// When ok === true, optional data may be present (depends on endpoint).
+export interface DataResponse<T = any> {
+  ok: boolean;
+  data?: T;
+}
+
+// Auth specific payload & result helpers
+export interface LoginPayload {
+  email: string;
+  password: string;
+}
+
+export interface CreateOrganizationPayload {
+  name: string;
+  parent?: string;
+}
+
+// Some code (earlier iterations) imported LoginResult; re‑introduce it
+// as an alias of the generic DataResponse carrying a profile or similar.
+// This prevents build errors if legacy imports remain.
+export type LoginResult<T = any> = DataResponse<T>;
+
+// Organization tree node as returned by backend. Timestamps are left as string (ISO)
+// here because JSON responses will deliver them as strings; callers can new Date().
+export interface OrganizationResult {
+  id: string;
+  name: string;
+  created_at: string; // was Date – changed to string to reflect actual JSON payload shape
+  updated_at: string; // was Date – changed to string for consistency
+  parent: OrganizationResult | null;
+  children: OrganizationResult[];
+}
+
+export interface ProfileResult {
+  id: string;
+  email: string;
+  name: string;
+  is_admin: boolean;
+  created_at: string; // align with API string dates
+  updated_at: string;
+  organizations: OrganizationResult[];
+}
+
+// Re‑export a runtime type guard helper (optional future use)
+export function isDataResponse(value: any): value is DataResponse<any> {
+  return value && typeof value === 'object' && typeof value.ok === 'boolean';
+}

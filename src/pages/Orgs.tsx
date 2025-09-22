@@ -1,93 +1,34 @@
-import { useState, useMemo } from 'react';
-import { Building2, ChevronRight, ChevronDown, FolderTree, Plus, Search } from 'lucide-react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { Building2, ChevronRight, ChevronDown, FolderTree, Plus, Search, RotateCw, Loader2 } from 'lucide-react';
+import { getOrganizations, downloadOrganizations, createOrganization } from '@/api/orgs';
 
-// Sample org data (existing)
-const orgs = [
-	{
-		"id": "36375816-2f36-4f0e-b590-d2886da425bd",
-		"name": "Country Road",
-		"created_at": "2025-08-18T00:52:55.484556+00:00",
-		"updated_at": "2025-08-18T00:52:55.484556+00:00",
-		"parent": "",
-		"children": []
-	},
-	{
-		"id": "aa56d66b-f814-44b2-954b-27e5f05b86b0",
-		"name": "Disruptor Comedy",
-		"created_at": "2025-09-07T20:53:44.226735+00:00",
-		"updated_at": "2025-09-07T20:53:44.226735+00:00",
-		"parent": "",
-		"children": []
-	},
-	{
-		"id": "e4a00388-99cd-4fb8-9a7b-b7bab74ae6e0",
-		"name": "Matter Collective",
-		"created_at": "2025-08-16T04:42:04.876247+00:00",
-		"updated_at": "2025-08-16T04:42:04.876247+00:00",
-		"parent": "",
-		"children": []
-	},
-	{
-		"id": "6af53c61-c304-4a90-90fb-99f0951dd56d",
-		"name": "Rebel Creator Services",
-		"created_at": "2025-08-17T22:07:41.02645+00:00",
-		"updated_at": "2025-08-17T22:07:41.02645+00:00",
-		"parent": "",
-		"children": [
-			{
-				"id": "990af321-c689-4248-919c-0faa412669c4",
-				"name": "Another One",
-				"created_at": "2025-08-22T01:32:22.66927+00:00",
-				"updated_at": "2025-08-22T01:32:22.66927+00:00",
-				"parent": "6af53c61-c304-4a90-90fb-99f0951dd56d",
-				"children": [
-                    {
-                        "id": "6af53c61-c304-4a90-90fb-99f0951dd563",
-		                "name": "Final time",
-		                "created_at": "2025-08-17T22:07:41.02645+00:00",
-		                "updated_at": "2025-08-17T22:07:41.02645+00:00",
-		                "parent": "",
-		                "children": []
-                    }
-                ]
-			},
-			{
-				"id": "d996151a-21b8-4484-9b24-66bc373da9a8",
-				"name": "REN",
-				"created_at": "2025-08-18T01:07:07.670473+00:00",
-				"updated_at": "2025-08-18T01:07:07.670473+00:00",
-				"parent": "6af53c61-c304-4a90-90fb-99f0951dd56d",
-				"children": []
-			}
-		]
-	},
-	{
-		"id": "1ba3cee8-e9c3-429a-96be-1f4bf80ff958",
-		"name": "TBN",
-		"created_at": "2025-08-18T00:55:15.937304+00:00",
-		"updated_at": "2025-08-18T00:55:15.937304+00:00",
-		"parent": "",
-		"children": []
-	},
-	{
-		"id": "c35c489b-0710-4eed-8dc5-734759b56b56",
-		"name": "Ten2",
-		"created_at": "2025-08-18T00:53:53.140948+00:00",
-		"updated_at": "2025-08-18T00:53:53.140948+00:00",
-		"parent": "",
-		"children": []
-	}
-];
+// NOTE: We previously had a static sample array. This component now fetches
+// organizations from the API using getOrganizations(search). The API returns
+// an object: { ok: boolean, data?: any }. We normalize the nested tree into
+// the same OrgNode shape previously used.
 
 // --- Types ---
 interface OrgNode {
-	id: string; name: string; created_at: string; updated_at: string; parent: string; children: OrgNode[];
+	id: string;
+	name: string;
+	created_at: string; // keep as string for formatting
+	updated_at: string;
+	parent: string; // parent id or '' for root
+	children: OrgNode[];
 }
 
-// --- Helpers ---
-const idToOrg: Record<string, OrgNode> = Object.create(null);
-(orgs as OrgNode[]).forEach(o => { idToOrg[o.id] = o as OrgNode; });
-const roots: OrgNode[] = (orgs as OrgNode[]).filter(o => !o.parent);
+// Normalization: Accept either a single object or an array (defensive because
+// type implies single but API may evolve). Parent in API may be an object or null.
+function normalize(raw: any, parentId: string = ''): OrgNode {
+	return {
+		id: raw.id,
+		name: raw.name,
+		created_at: raw.created_at,
+		updated_at: raw.updated_at,
+		parent: parentId,
+		children: Array.isArray(raw.children) ? raw.children.map((c: any) => normalize(c, raw.id)) : []
+	};
+}
 
 // Row component
 function OrgRow({ org, depth, collapsed, toggle }: { org: OrgNode; depth: number; collapsed: Record<string, boolean>; toggle: (id: string) => void; }) {
@@ -127,16 +68,15 @@ function OrgRow({ org, depth, collapsed, toggle }: { org: OrgNode; depth: number
 				<div className={iconClasses}><Building2 className="h-5 w-5" /></div>
 				<div className="flex flex-col min-w-0">
 					<span className="font-medium text-slate-800 dark:text-slate-100 truncate">{org.name}</span>
-					<span className="text-xs flex items-center gap-2 text-slate-500 dark:text-slate-400">
+					<span className="text-xs flex flex-wrap items-center gap-2 text-slate-500 dark:text-slate-400">
 						<span>Created {new Date(org.created_at).toLocaleDateString()}</span>
 						<span className="opacity-40">•</span>
 						<span>Updated {new Date(org.updated_at).toLocaleDateString()}</span>
-						{org.parent && <><span className="opacity-40">•</span><span className="truncate">Child of {idToOrg[org.parent]?.name || org.parent}</span></>}
+						<span className="opacity-40">•</span>
+						<span>{org.children.length} {org.children.length === 1 ? 'child' : 'children'}</span>
 					</span>
 				</div>
-				{hasChildren && (
-					<span className="ml-auto text-[10px] uppercase tracking-wide rounded-full bg-slate-200 text-slate-600 dark:bg-slate-700/60 dark:text-slate-300 px-2 py-1">{org.children.length} child{org.children.length !== 1 && 'ren'}</span>
-				)}
+				{/* Removed badge column; child/children now in metadata line */}
 			</div>
 		</div>
 	);
@@ -145,8 +85,67 @@ function OrgRow({ org, depth, collapsed, toggle }: { org: OrgNode; depth: number
 // Main component
 export default function Orgs() {
 	const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-	const [search, setSearch] = useState(''); // placeholder state (no filtering yet)
+	const [search, setSearch] = useState('');
+	const [debouncedSearch, setDebouncedSearch] = useState('');
+	const [orgRoots, setOrgRoots] = useState<OrgNode[] | null>(null);
+	const [loading, setLoading] = useState(false); // background loading (keep data when true if data exists)
+	const [initialLoading, setInitialLoading] = useState(true); // only true for very first load
+	const [error, setError] = useState<string | null>(null);
+	const [downloading, setDownloading] = useState(false);
+	// Create Organization modal state
+	const [showCreate, setShowCreate] = useState(false);
+	const [newName, setNewName] = useState('');
+	const [newParent, setNewParent] = useState<string>('');
+	const [creating, setCreating] = useState(false);
+	const [createError, setCreateError] = useState<string | null>(null);
+	const activeRequest = useRef(0); // incrementing id to ignore stale responses
+	const hasLoadedRef = useRef(false);
+
+	// Debounce search input
+	useEffect(() => {
+		const handle = setTimeout(() => setDebouncedSearch(search.trim()), 350); // 350ms debounce
+		return () => clearTimeout(handle);
+	}, [search]);
+
 	const toggle = (id: string) => setCollapsed(c => ({ ...c, [id]: !c[id] }));
+
+	const load = useCallback(async (override?: string) => {
+		const q = (override ?? debouncedSearch).trim();
+		const requestId = ++activeRequest.current;
+		setError(null);
+		if (!hasLoadedRef.current) {
+			setInitialLoading(true);
+		} else {
+			setLoading(true);
+		}
+		try {
+			const res = await getOrganizations(q);
+			if (requestId !== activeRequest.current) return; // stale response ignored
+			if (!res.ok || !res.data) {
+				setError('Failed to load organizations');
+				if (!hasLoadedRef.current) setOrgRoots([]);
+				return;
+			}
+			const raw = res.data;
+			let roots: OrgNode[] = Array.isArray(raw) ? raw.map((r: any) => normalize(r)) : [normalize(raw)];
+			setOrgRoots(roots);
+			hasLoadedRef.current = true;
+		} catch (e: any) {
+			if (requestId !== activeRequest.current) return;
+			setError(e?.message || 'Unexpected error');
+		} finally {
+			if (requestId === activeRequest.current) {
+				setLoading(false);
+				setInitialLoading(false);
+			}
+		}
+	}, [debouncedSearch]);
+
+	// Trigger load on debounced search changes
+	useEffect(() => { load(); }, [load]);
+
+  // Roots list
+  const roots = useMemo(() => orgRoots || [], [orgRoots]);
 
 	const flatTree = useMemo(() => {
 		const rows: { org: OrgNode; depth: number }[] = [];
@@ -157,7 +156,160 @@ export default function Orgs() {
 		};
 		roots.forEach(r => walk(r, 0));
 		return rows;
-	}, [collapsed]);
+	}, [collapsed, roots]);
+
+	// Flattened rows already include depth; use for hierarchical dropdown display
+	const parentOptions = flatTree; // each item: { org, depth }
+
+	// Custom hierarchical select component (inline for now). Could be extracted.
+	function HierarchySelect({
+		value,
+		onChange,
+		options,
+		placeholder
+	}: {
+		value: string;
+		onChange: (val: string) => void;
+		options: { org: OrgNode; depth: number }[];
+		placeholder: string;
+	}) {
+		const [open, setOpen] = useState(false);
+		const buttonRef = useRef<HTMLButtonElement | null>(null);
+		const listRef = useRef<HTMLDivElement | null>(null);
+		const activeIndexRef = useRef<number>(-1);
+
+		const selected = options.find(o => o.org.id === value) || null;
+
+		const close = () => { setOpen(false); activeIndexRef.current = -1; buttonRef.current?.focus(); };
+
+		useEffect(() => {
+			function handleClickOutside(e: MouseEvent) {
+				if (!open) return;
+				if (listRef.current && !listRef.current.contains(e.target as Node) && !buttonRef.current?.contains(e.target as Node)) {
+					close();
+				}
+			}
+			document.addEventListener('mousedown', handleClickOutside);
+			return () => document.removeEventListener('mousedown', handleClickOutside);
+		}, [open]);
+
+		useEffect(() => {
+			if (open && listRef.current) {
+				// Focus container for key handling
+				listRef.current.focus();
+				// Set active index to selected item else first
+				const idx = value ? options.findIndex(o => o.org.id === value) : -1;
+				activeIndexRef.current = idx;
+			}
+		}, [open, value, options]);
+
+		function handleKey(e: React.KeyboardEvent) {
+			if (!open) return;
+			if (e.key === 'Escape') { e.preventDefault(); close(); }
+			else if (e.key === 'ArrowDown') {
+				e.preventDefault();
+				const next = Math.min(options.length - 1, (activeIndexRef.current < 0 ? 0 : activeIndexRef.current + 1));
+				activeIndexRef.current = next;
+				const el = listRef.current?.querySelector(`[data-index="${next}"]`) as HTMLElement | null;
+				el?.scrollIntoView({ block: 'nearest' });
+			}
+			else if (e.key === 'ArrowUp') {
+				e.preventDefault();
+				const prev = Math.max(0, (activeIndexRef.current < 0 ? 0 : activeIndexRef.current - 1));
+				activeIndexRef.current = prev;
+				const el = listRef.current?.querySelector(`[data-index="${prev}"]`) as HTMLElement | null;
+				el?.scrollIntoView({ block: 'nearest' });
+			}
+			else if (e.key === 'Enter' || e.key === ' ') {
+				e.preventDefault();
+				if (activeIndexRef.current >= 0) {
+					const picked = options[activeIndexRef.current];
+					onChange(picked.org.id);
+					close();
+				}
+			}
+		}
+
+		return (
+			<div className="relative">
+				<button
+					ref={buttonRef}
+					type="button"
+					className="w-full flex items-center justify-between rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+					aria-haspopup="listbox"
+					aria-expanded={open}
+					onClick={() => setOpen(o => !o)}
+				>
+					<span className={!selected ? 'italic text-slate-500 dark:text-slate-400' : 'text-slate-700 dark:text-slate-200 truncate'}>
+						{selected ? selected.org.name : placeholder}
+					</span>
+					<ChevronDown className={`h-4 w-4 ml-2 transition-transform ${open ? 'rotate-180' : ''}`} />
+				</button>
+				{open && (
+					<div
+						ref={listRef}
+						tabIndex={-1}
+						onKeyDown={handleKey}
+						role="listbox"
+						aria-activedescendant={activeIndexRef.current >= 0 ? `org-opt-${options[activeIndexRef.current].org.id}` : undefined}
+						className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800 shadow-lg py-1 text-sm"
+					>
+						<div
+							data-index={-1}
+							id="org-opt-root-none"
+							role="option"
+							aria-selected={value === ''}
+							onClick={() => { onChange(''); close(); }}
+							className={`cursor-pointer px-3 py-1.5 italic text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/60 ${value === '' ? 'bg-slate-100 dark:bg-slate-700/50' : ''}`}
+						>-- no parent (root organization) --</div>
+						{options.map((row, idx) => {
+							const { org, depth } = row;
+							const indent = depth > 0 ? depth * 14 : 0; // px indent
+							const selectedMatch = value === org.id;
+							return (
+								<div
+									key={org.id}
+									id={`org-opt-${org.id}`}
+									role="option"
+									data-index={idx}
+									aria-selected={selectedMatch}
+									onClick={() => { onChange(org.id); close(); }}
+									className={`cursor-pointer flex items-center gap-1 px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 ${selectedMatch ? 'bg-indigo-50 dark:bg-indigo-600/30 text-indigo-700 dark:text-white' : 'text-slate-700 dark:text-slate-200'}`}
+									style={{ paddingLeft: 12 + indent }}
+								>
+									{depth > 0 && <span className="text-slate-400 dark:text-slate-500 mr-1">↳</span>}
+									<span className="truncate">{org.name}</span>
+								</div>
+							);
+							})}
+						</div>
+					)}
+			</div>
+		);
+	}
+
+	async function handleCreateSubmit(e: React.FormEvent) {
+		e.preventDefault();
+		if (!newName.trim()) return;
+		setCreating(true);
+		setCreateError(null);
+		try {
+			const res = await createOrganization({ name: newName.trim(), parent: newParent || undefined });
+			if (!res.ok) {
+				setCreateError('Failed to create organization');
+				return;
+			}
+			// Refresh list (could optimistically insert, but simpler to reload)
+			await load();
+			setShowCreate(false);
+			setNewName('');
+			setNewParent('');
+		} catch (err: any) {
+			setCreateError(err?.message || 'Unexpected error');
+		} finally {
+			setCreating(false);
+		}
+	}
 
 	return (
 		<div className="w-full mx-auto p-6">
@@ -174,6 +326,10 @@ export default function Orgs() {
 				<div className="flex items-center justify-end">
 					<button
 						type="button"
+						onClick={() => { setShowCreate(true); setTimeout(() => {
+							const el = document.getElementById('create-org-name');
+							el?.focus();
+						}, 20); }}
 						className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/70 dark:bg-indigo-600/80 dark:hover:bg-indigo-600"
 					>
 						<Plus className="h-4 w-4" />
@@ -190,17 +346,38 @@ export default function Orgs() {
 							<input
 								value={search}
 								onChange={e => setSearch(e.target.value)}
-								placeholder="Search organizations... (UI only)"
+								placeholder="Search organizations..."
 								className="w-full rounded-lg bg-white border border-slate-300 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
 							/>
 						</div>
 						<button
 							type="button"
-							className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-200"
+							disabled={downloading}
+							className={[
+								'inline-flex items-center gap-2 rounded-lg border text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2',
+								'dark:text-slate-200',
+								downloading
+									? 'border-slate-300 bg-slate-200 text-slate-500 focus:ring-indigo-300/40 dark:border-slate-700/60 dark:bg-slate-800/60 dark:text-slate-500 cursor-wait'
+									: 'border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 focus:ring-indigo-400/40 dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70'
+							].join(' ')}
+							onClick={async () => {
+								setDownloading(true);
+								try {
+									const res = await downloadOrganizations(debouncedSearch);
+									if (!res.ok) {
+										console.error(res.error || 'Download failed');
+									}
+								} finally {
+									setDownloading(false);
+								}
+							}}
 						>
-							{/* simple download icon */}
-							<svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-							Download CSV
+							{downloading ? (
+								<svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+							) : (
+								<svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+							)}
+							{downloading ? 'Downloading…' : 'Download CSV'}
 						</button>
 					</div>
 					<div className="flex items-center gap-2 self-start md:self-auto">
@@ -208,15 +385,100 @@ export default function Orgs() {
 							onClick={() => setCollapsed({})}
 							className="text-xs text-indigo-600 hover:text-indigo-800 transition px-2 py-1 rounded-md hover:bg-indigo-100 dark:text-indigo-300 dark:hover:text-white dark:hover:bg-indigo-600/30"
 						>Reset Collapse</button>
+						<button
+							onClick={() => load()}
+							disabled={loading}
+							className={[
+								'text-xs inline-flex items-center gap-1 px-2 py-1 rounded-md transition',
+								loading ? 'bg-slate-200 text-slate-400 dark:bg-slate-700/60 dark:text-slate-500 cursor-not-allowed' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-700/60'
+							].join(' ')}
+						>
+							<RotateCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+						</button>
 					</div>
 				</div>
-				{/* Tree rows */}
-				<div className="space-y-2">
-					{flatTree.map(r => (
-						<OrgRow key={r.org.id} org={r.org} depth={r.depth} collapsed={collapsed} toggle={toggle} />
-					))}
+				{/* Content / Loading states */}
+				<div className="relative min-h-[240px]">
+					{(initialLoading || loading) && (
+						<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/60 dark:bg-slate-950/40 backdrop-blur-[1px] rounded-xl z-10" aria-busy="true">
+							<Loader2 className="h-8 w-8 animate-spin text-indigo-600 dark:text-indigo-400" />
+							<span className="text-xs font-medium text-slate-600 dark:text-slate-300 tracking-wide">{initialLoading ? 'Loading organizations…' : 'Updating…'}</span>
+						</div>
+					)}
+					{/* Error state */}
+					{!initialLoading && !loading && error && (
+						<div className="flex flex-col items-center justify-center text-center gap-3 py-10">
+							<p className="text-sm text-red-600 dark:text-red-400 font-medium">{error}</p>
+							<button
+								onClick={() => load()}
+								className="inline-flex items-center gap-2 rounded-md bg-red-600/90 hover:bg-red-600 text-white text-xs font-semibold px-3 py-1.5"
+							>Retry</button>
+						</div>
+					)}
+					{/* Empty state */}
+					{!initialLoading && !loading && !error && orgRoots && orgRoots.length === 0 && (
+						<div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">No organizations found.</div>
+					)}
+					{/* Data rows */}
+					{!initialLoading && orgRoots && orgRoots.length > 0 && (
+						<div className="space-y-2">
+							{flatTree.map(r => (
+								<OrgRow key={r.org.id} org={r.org} depth={r.depth} collapsed={collapsed} toggle={toggle} />
+							))}
+						</div>
+					)}
 				</div>
 			</div>
+			{showCreate && (
+				<div
+					className="fixed inset-0 z-50 flex items-center justify-center p-4"
+					role="dialog" aria-modal="true" aria-labelledby="create-org-title"
+					onKeyDown={(e) => { if (e.key === 'Escape') setShowCreate(false); }}
+				>
+					<div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={() => !creating && setShowCreate(false)} />
+					<div className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-xl p-6 flex flex-col gap-5">
+						<div className="flex items-center justify-between">
+							<h2 id="create-org-title" className="text-base font-semibold text-slate-800 dark:text-slate-100">Create Organization</h2>
+							<button
+								onClick={() => !creating && setShowCreate(false)}
+								className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+								aria-label="Close dialog"
+							>&times;</button>
+						</div>
+						<form onSubmit={handleCreateSubmit} className="space-y-4">
+							<div className="space-y-2">
+								<label htmlFor="create-org-name" className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300">Name</label>
+								<input
+									id="create-org-name"
+									type="text"
+									value={newName}
+									onChange={e => setNewName(e.target.value)}
+									className="w-full rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+									placeholder="e.g. Pendant Publishing"
+									required
+								/>
+							</div>
+							<div className="space-y-2">
+								<label className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300">Parent (optional)</label>
+								<HierarchySelect
+									value={newParent}
+									onChange={val => setNewParent(val)}
+									options={parentOptions}
+									placeholder="-- no parent (root organization) --"
+								/>
+							</div>
+							{createError && <p className="text-xs text-red-600 dark:text-red-400">{createError}</p>}
+							<div className="flex items-center justify-end gap-3 pt-2">
+								<button type="button" disabled={creating} onClick={() => setShowCreate(false)} className="text-sm px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60">Cancel</button>
+								<button type="submit" disabled={creating || !newName.trim()} className="inline-flex items-center gap-2 text-sm px-4 py-2 rounded-md bg-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-indigo-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-400/60">
+									{creating && <Loader2 className="h-4 w-4 animate-spin" />}
+									Create
+								</button>
+							</div>
+						</form>
+					</div>
+				</div>
+			)}
 		</div>
 	);
 }

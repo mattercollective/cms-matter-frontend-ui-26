@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import clsx from "clsx";
 import { useTheme } from "@/theme/ThemeProvider";
-import type { LoginPayload } from "@/api/api";
+import type { LoginPayload } from "@/api/login";
 import { useAuth } from "@/context/AuthProvider";
 import { useNavigate } from 'react-router-dom';
 import LogoWhite from "@/assets/Matter_Logo_White.png";

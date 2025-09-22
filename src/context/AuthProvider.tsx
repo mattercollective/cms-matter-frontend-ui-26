@@ -1,9 +1,9 @@
 import React, { createContext, useState, useContext, useEffect, useCallback, useMemo } from 'react';
-import { authMe, login as apiLogin, logout as apiLogout } from '../api/api';
-import type { Profile } from "@/api/api";
+import { authMe, login as apiLogin, logout as apiLogout } from '../api/login';
+import type { ProfileResult } from "@/api/data";
 
 export interface AuthContextType {
-    profile: Profile | null;
+    profile: ProfileResult | null;
     isAuthenticated: boolean;
     login: (email: string, password: string) => Promise<boolean>;
     logout: () => Promise<void>;
@@ -18,7 +18,7 @@ type AuthProviderProps = {
 };
 
 export function AuthProvider({ children }: AuthProviderProps) {
-    const [profile, setProfile] = useState<Profile | null>(null);
+    const [profile, setProfile] = useState<ProfileResult | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
 
     // Check existing session on mount
@@ -30,7 +30,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             if (isMounted) {
                 if (res.ok && res.data) {
                     // Assuming API returns a profile-like object in res.data
-                    setProfile(res.data as Profile);
+                    setProfile(res.data as ProfileResult);
                 } else {
                     setProfile(null);
                 }
@@ -52,7 +52,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             }
             const me = await authMe();
             if (me.ok && me.data) {
-                setProfile(me.data as Profile);
+                setProfile(me.data as ProfileResult);
                 return true;
             }
             setProfile(null);
