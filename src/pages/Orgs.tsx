@@ -686,7 +686,7 @@ export default function Orgs() {
 						</div>
 						<div className="space-y-4 text-sm">
 							<p className="text-slate-600 dark:text-slate-300">Are you sure you want to permanently delete <span className="font-semibold">{deleteTarget?.name}</span>?</p>
-							<p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-500/30 rounded-md px-3 py-2">This action is permanent. The tree will refresh after deletion to reflect any changes to child organizations.</p>
+							<p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-500/30 rounded-md px-3 py-2">This action is permanent. The tree will refresh after deletion to reflect any changes to child organizations and any YouTube assets assigned to this organization will have no owner.</p>
 							{deleteError && <p className="text-xs text-red-600 dark:text-red-400">{deleteError}</p>}
 							<div className="flex items-center justify-end gap-3 pt-2">
 								<button type="button" disabled={deleting} onClick={() => setShowDelete(false)} className="text-sm px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60">Cancel</button>

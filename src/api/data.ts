@@ -8,9 +8,13 @@ export interface DataResponse<T = any> {
 }
 
 // Auth specific payload & result helpers
+export interface OTPPayload {
+  email: string;
+}
+
 export interface LoginPayload {
   email: string;
-  password: string;
+  token: string; // one-time passcode
 }
 
 // Some code (earlier iterations) imported LoginResult; re‑introduce it

@@ -4,6 +4,7 @@ import { Mail, Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertTriangle } from "l
 import clsx from "clsx";
 import { useTheme } from "@/theme/ThemeProvider";
 import type { LoginPayload } from "@/api/login";
+import { requestOtp } from "@/api/login";
 import { useAuth } from "@/context/AuthProvider";
 import { useNavigate } from 'react-router-dom';
 import LogoWhite from "@/assets/Matter_Logo_White.png";
@@ -69,8 +70,10 @@ export default function LoginPage() {
     if (theme !== "dark") setTheme("dark");
   }, []);
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  // token represents the one-time passcode user receives via email
+  const [token, setToken] = useState("");
+  const [showToken, setShowToken] = useState(false);
+  const [otpRequested, setOtpRequested] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +82,7 @@ export default function LoginPage() {
   const { login } = useAuth();
   // apiBaseUrl available for custom endpoint if provided
 
-  const disabled = !isValidEmail(email) || password.length < 6 || submitting;
+  const disabled = !isValidEmail(email) || (otpRequested && token.length < 4) || submitting;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -87,17 +90,23 @@ export default function LoginPage() {
     setSuccess(null);
     setSubmitting(true);
 
-    const target = e.target as typeof e.target & {
-      email: { value: string },
-      password: { value: string },
-    };
+    // Step 1: request OTP
+    if (!otpRequested) {
+      const res = await requestOtp({ email });
+      if (!res.ok) {
+        setError("Error with login");
+        setSubmitting(false);
+        return;
+      }
+      setOtpRequested(true);
+      setSuccess("Code sent to your email");
+      setSubmitting(false);
+      return;
+    }
 
-    const payload: LoginPayload = {
-      email: target.email.value,
-      password: target.password.value,
-    };
-
-    const ok = await login(payload.email, payload.password);
+    // Step 2: perform login with token
+    const payload: LoginPayload = { email, token };
+    const ok = await login(payload.email, payload.token);
     if (ok) {
       navigate("/");
       return;
@@ -140,39 +149,41 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              <div>
-                <Label htmlFor="password">Password</Label>
-                <div className="relative">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><Lock size={18} /></span>
-                  <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="current-password"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="pl-10 pr-10"
-                    aria-invalid={password.length < 6}
-                    aria-describedby="password_help"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((s) => !s)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-xl p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:hover:bg-gray-800 dark:text-gray-300"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                  >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
+              {otpRequested && (
+                <div>
+                  <Label htmlFor="token">One-Time Passcode</Label>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><Lock size={18} /></span>
+                    <Input
+                      id="token"
+                      type={showToken ? "text" : "password"}
+                      autoComplete="one-time-code"
+                      placeholder="Enter code"
+                      value={token}
+                      onChange={(e) => setToken(e.target.value)}
+                      className="pl-10 pr-10"
+                      aria-invalid={token.length < 4}
+                      aria-describedby="token_help"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowToken((s) => !s)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-xl p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:hover:bg-gray-800 dark:text-gray-300"
+                      aria-label={showToken ? "Hide code" : "Show code"}
+                    >
+                      {showToken ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <Button type="submit" disabled={disabled}>
                 {submitting ? (
                   <>
-                    <Loader2 className="animate-spin" size={18} /> Signing in…
+                    <Loader2 className="animate-spin" size={18} /> {otpRequested ? "Signing in…" : "Sending…"}
                   </>
                 ) : (
-                  "Sign in"
+                  otpRequested ? "Sign in" : "Login"
                 )}
               </Button>
 

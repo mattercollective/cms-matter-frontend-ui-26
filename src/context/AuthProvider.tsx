@@ -5,7 +5,8 @@ import type { ProfileResult } from "@/api/data";
 export interface AuthContextType {
     profile: ProfileResult | null;
     isAuthenticated: boolean;
-    login: (email: string, password: string) => Promise<boolean>;
+    // OTP-based login now takes an email + token
+    login: (email: string, token: string) => Promise<boolean>;
     logout: () => Promise<void>;
     loading: boolean;
 }
@@ -42,10 +43,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
         };
     }, []);
 
-    const handleLogin = useCallback(async (email: string, password: string): Promise<boolean> => {
+    const handleLogin = useCallback(async (email: string, token: string): Promise<boolean> => {
         setLoading(true);
         try {
-            const res = await apiLogin({ email, password });
+            const res = await apiLogin({ email, token });
             if (!res.ok) {
                 setProfile(null);
                 return false;
