@@ -47,3 +47,10 @@ export interface ProfileResult {
 export function isDataResponse(value: any): value is DataResponse<any> {
   return value && typeof value === 'object' && typeof value.ok === 'boolean';
 }
+
+// Shared simple cookie reader. Not RFC exhaustive; suitable for CSRF token retrieval.
+export function getCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/[-.\\/]/g, r => '\\' + r) + '=([^;]*)'));
+  return match ? decodeURIComponent(match[1]) : null;
+}

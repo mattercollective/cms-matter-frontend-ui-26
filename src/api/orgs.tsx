@@ -1,4 +1,4 @@
-import { apiBaseUrl } from "@/api/data";
+import { apiBaseUrl, getCookie } from "@/api/data";
 import type { DataResponse, OrganizationResult } from "@/api/data";
 // NOTE: CreateOrganizationPayload should be exported from data.tsx. If TypeScript
 // path resolution fails to see it (seen in build), declare a compatible local type.
@@ -79,13 +79,6 @@ export async function downloadOrganizations(search: string) {
   } catch (e: any) {
     return { ok: false, error: e?.message || 'Unexpected error' };
   }
-}
-
-// Helper to read a cookie value (simple; not RFC exhaustive)
-function getCookie(name: string): string | null {
-  if (typeof document === 'undefined') return null;
-  const match = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/[-.\\]/g, r => '\\' + r) + '=([^;]*)'));
-  return match ? decodeURIComponent(match[1]) : null;
 }
 
 // Create a new organization. Accepts name and optional parent id.
