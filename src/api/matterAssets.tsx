@@ -104,31 +104,20 @@ export async function downloadMatterAssets(
   if (org && org.length > 0) url.searchParams.set('org', org);
   const endpoint = url.toString();
   try {
-    const res = await fetch(endpoint, { method: 'GET', credentials: 'include' });
-    if (!res.ok) {
-      return { ok: false, error: `Failed with status ${res.status}` };
-    }
-    const contentType = res.headers.get('content-type') || 'text/csv';
-    const disposition = res.headers.get('content-disposition');
-    let filename = 'matter-assets.csv';
-    if (disposition) {
-      const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition);
-      const found = match?.[1] || match?.[2];
-      if (found) {
-        try { filename = decodeURIComponent(found); } catch { filename = found; }
-      }
-    }
-    const text = await res.text();
-    const blob = new Blob([text], { type: contentType });
+    // To show progress in the browser's native Downloads UI, do NOT fetch.
+    // Instead, trigger a normal navigation download so the browser manages it.
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-      const objectUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = objectUrl;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(objectUrl);
+      // Hidden iframe approach prevents leaving the page and works with cookies.
+      const iframe = document.createElement('iframe');
+      iframe.style.display = 'none';
+      iframe.width = '0';
+      iframe.height = '0';
+      iframe.src = endpoint; // cookies are included automatically
+      document.body.appendChild(iframe);
+      // Cleanup after some time (download will continue even after removing iframe)
+      setTimeout(() => {
+        try { document.body.removeChild(iframe); } catch { /* ignore */ }
+      }, 60_000);
       return { ok: true };
     }
     return { ok: false, error: 'Not a browser environment' };

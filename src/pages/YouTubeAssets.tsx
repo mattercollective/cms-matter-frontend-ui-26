@@ -2,6 +2,9 @@ import { motion } from "framer-motion";
 import React from "react";
 import { Files } from 'lucide-react';
 import clsx from "clsx";
+import { getMatterAssets, type MatterAssetItem, downloadMatterAssets } from "@/api/matterAssets";
+import { getOrganizations } from "@/api/orgs";
+import type { OrganizationResult } from "@/api/data";
 
 // Utility component for a label/value pair
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
@@ -127,26 +130,224 @@ function OrgDropdown({ current, options, variant = 'default' }: { current: strin
   );
 }
 
+// Flatten a hierarchical org tree into a list with depth for indentation.
+interface FlattenedOrg { id: string; name: string; depth: number; }
+function flattenOrgs(nodes: OrganizationResult[], depth = 0, acc: FlattenedOrg[] = []): FlattenedOrg[] {
+  for (const n of nodes) {
+    acc.push({ id: n.id, name: n.name, depth });
+    if (Array.isArray(n.children) && n.children.length > 0) {
+      flattenOrgs(n.children, depth + 1, acc);
+    }
+  }
+  return acc;
+}
+
+// Filter-by-org dropdown using hierarchical options
+const NO_ORG_SENTINEL = "__NO_ORG__";
+const ANY_ORG_SENTINEL = "__ANY_ORG__";
+function OrgFilterDropdown({ valueId, options, onChange }: { valueId: string | null; options: FlattenedOrg[]; onChange: (id: string | null) => void; }) {
+  const [open, setOpen] = React.useState(false);
+  const rootRef = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: MouseEvent | PointerEvent) => {
+      if (!rootRef.current) return;
+      if (!rootRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener('mousedown', onPointer);
+    window.addEventListener('pointerdown', onPointer);
+    return () => {
+      window.removeEventListener('mousedown', onPointer);
+      window.removeEventListener('pointerdown', onPointer);
+    };
+  }, [open]);
+  const current = options.find(o => o.id === valueId) || null;
+  const currentLabel = valueId == null
+    ? 'All assets'
+    : (valueId === ANY_ORG_SENTINEL
+        ? 'Any organization'
+        : (valueId === NO_ORG_SENTINEL ? 'No organization' : (current?.name || 'Filter by org'))
+      );
+  return (
+    <div ref={rootRef} className="relative text-sm">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center justify-between text-left rounded-xl border border-slate-300 bg-white/70 px-3 pr-8 py-2 text-sm text-slate-700 shadow-inner backdrop-blur hover:bg-white/90 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
+      >
+        <span className="truncate">{currentLabel}</span>
+        <svg className={`pointer-events-none absolute right-3 h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7l6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-slate-300 bg-white shadow-lg ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-800">
+          <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+            <li>
+              <button
+                onClick={() => { onChange(null); setOpen(false); }}
+                className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 italic text-slate-500 dark:text-slate-400 ${valueId == null ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+              >
+                All assets
+              </button>
+            </li>
+            <li>
+              <button
+                onClick={() => { onChange(ANY_ORG_SENTINEL); setOpen(false); }}
+                className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 italic text-slate-500 dark:text-slate-400 ${valueId === ANY_ORG_SENTINEL ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+              >
+                Any organization
+              </button>
+            </li>
+            <li>
+              <button
+                onClick={() => { onChange(NO_ORG_SENTINEL); setOpen(false); }}
+                className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 italic text-slate-500 dark:text-slate-400 ${valueId === NO_ORG_SENTINEL ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+              >
+                No organization
+              </button>
+            </li>
+            {options.map(opt => (
+              <li key={opt.id}>
+                <button
+                  onClick={() => { onChange(opt.id); setOpen(false); }}
+                  className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 ${opt.id === valueId ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+                  style={{ paddingLeft: `${12 + opt.depth * 16}px` }}
+                  title={opt.name}
+                >
+                  {opt.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function YouTubeAssets() {
-  const rows = assets.data;
-  // pagination state
-  const [page, setPage] = React.useState(1); // 1-based
-  const pageSize = 25;
-  // simple local list of selectable org names (placeholder)
-  const orgOptions = React.useMemo(() => {
+  const PAGE_SIZE = 100;
+  // data state from API
+  const [rows, setRows] = React.useState<MatterAssetItem[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const [prevCursor, setPrevCursor] = React.useState<string | null>(null);
+  const [nextCursor, setNextCursor] = React.useState<string | null>(null);
+  const [totalStr, setTotalStr] = React.useState<string | null>(null);
+  const [initialTotal, setInitialTotal] = React.useState<number | null>(null);
+  const [pageNumber, setPageNumber] = React.useState(1); // 1-based page index
+  const [search, setSearch] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
+  const [selectedOrgId, setSelectedOrgId] = React.useState<string | null>(null);
+  const [orgOptionsFlat, setOrgOptionsFlat] = React.useState<FlattenedOrg[]>([]);
+  const [downloadingCSV, setDownloadingCSV] = React.useState(false);
+
+  // debounce search input
+  React.useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 400);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const fetchAssets = React.useCallback(async (dir?: 'prev' | 'next', cursor?: string) => {
+    setLoading(true);
+    setError(null);
+    const activeSearch = debouncedSearch || undefined;
+    // Map local sentinels to backend-recognized representation
+    // - Any organization -> 'ALL'
+    // - No organization -> 'NULL'
+    // - Specific org id -> that id
+    const activeOrg = selectedOrgId === ANY_ORG_SENTINEL
+      ? 'ALL'
+      : (selectedOrgId === NO_ORG_SENTINEL ? 'NULL' : (selectedOrgId || undefined));
+    const resp = await getMatterAssets(dir, cursor, activeSearch, activeOrg);
+    if (resp.ok && resp.data) {
+      const payload = resp.data as any;
+      setRows(Array.isArray(payload?.data) ? payload.data : []);
+      const prevVal = typeof payload?.prev === 'string' ? payload.prev.trim() : '';
+      const nextVal = typeof payload?.next === 'string' ? payload.next.trim() : '';
+      setPrevCursor(prevVal.length > 0 ? prevVal : null);
+      setNextCursor(nextVal.length > 0 ? nextVal : null);
+      setTotalStr(payload?.total || null);
+      // Persist the first total number we ever receive (e.g., "0-100/376532" -> 376532)
+      const totalFromServer = typeof payload?.total === 'string' ? payload.total : '';
+      const match = /\/(\d+)/.exec(totalFromServer);
+      const parsedTotal = match ? parseInt(match[1], 10) : NaN;
+      if (!Number.isNaN(parsedTotal)) {
+        setInitialTotal(prev => (prev == null ? parsedTotal : prev));
+      }
+    } else {
+      setError('Failed to load assets');
+      setRows([]);
+      setPrevCursor(null);
+      setNextCursor(null);
+      setTotalStr(null);
+    }
+    setLoading(false);
+  }, [debouncedSearch, selectedOrgId]);
+
+  React.useEffect(() => {
+    (async () => {
+      const run = async () => fetchAssets();
+      await run();
+    })();
+    return () => {};
+  }, [fetchAssets]);
+
+  // when debouncedSearch changes, reset page and totals, then fetch
+  React.useEffect(() => {
+    setPageNumber(1);
+    setInitialTotal(null);
+    setPrevCursor(null);
+    setNextCursor(null);
+    fetchAssets();
+    // fetchAssets is already dependent on debouncedSearch
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
+
+  // Load organizations once (all roots) and flatten into options
+  React.useEffect(() => {
+    (async () => {
+      const resp = await getOrganizations("");
+      if (resp.ok && resp.data) {
+        const data: any = resp.data;
+        const roots: OrganizationResult[] = Array.isArray(data) ? data : (data ? [data] : []);
+        const flat = flattenOrgs(roots);
+        setOrgOptionsFlat(flat);
+      } else {
+        setOrgOptionsFlat([]);
+      }
+    })();
+  }, []);
+
+  // when org filter changes, reset pagination and fetch
+  React.useEffect(() => {
+    setPageNumber(1);
+    setInitialTotal(null);
+    setPrevCursor(null);
+    setNextCursor(null);
+    fetchAssets();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedOrgId]);
+  // server-side pagination via cursors
+  // simple local list of selectable org names (placeholder) for per-row dropdowns
+  const rowOrgOptions = React.useMemo(() => {
     const set = new Set<string>();
     rows.forEach(r => { if (r.org?.name) set.add(r.org.name); });
     return Array.from(set).sort();
   }, [rows]);
-  // Pagination uses all rows (search disabled for now)
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
-  React.useEffect(() => { if (page > totalPages) setPage(totalPages); }, [totalPages, page]);
-  const start = (page - 1) * pageSize;
-  const pageRows = rows.slice(start, start + pageSize);
-  const canPrev = page > 1;
-  const canNext = page < totalPages;
-  const gotoPrev = () => canPrev && setPage(p => p - 1);
-  const gotoNext = () => canNext && setPage(p => p + 1);
+  const canPrev = Boolean(prevCursor);
+  const canNext = Boolean(nextCursor);
+  const gotoPrev = () => {
+    if (prevCursor) {
+      setPageNumber(p => Math.max(1, p - 1));
+      fetchAssets('prev', prevCursor);
+    }
+  };
+  const gotoNext = () => {
+    if (nextCursor) {
+      setPageNumber(p => p + 1);
+      fetchAssets('next', nextCursor);
+    }
+  };
 
   const Pagination = ({ compact = false }: { compact?: boolean }) => (
     <div className={`flex items-center gap-1 text-[11px] ${compact ? '' : 'text-xs'}`}>
@@ -165,7 +366,9 @@ export default function YouTubeAssets() {
           </div>
           <div>
             <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">YouTube Assets</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Browse and manage YouTube asset metadata</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {loading ? 'Loading…' : 'Browse and manage YouTube asset metadata'}
+            </p>
           </div>
         </div>
   <div className="w-full max-w-5xl flex flex-col gap-2">
@@ -175,6 +378,8 @@ export default function YouTubeAssets() {
               <div className="relative">
                 <input
                   placeholder="Search asset IDs, names..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
                   className="w-full rounded-xl border border-slate-300 bg-white/70 px-10 py-2 text-sm text-slate-700 shadow-inner outline-none backdrop-blur placeholder:text-slate-400 focus:border-slate-400 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-slate-500"
                 />
                 <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -186,7 +391,11 @@ export default function YouTubeAssets() {
             <div className="flex w-full md:w-auto gap-3 md:items-end">
               <div className="w-full md:w-56">
                 <label className="block text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">Organization</label>
-                <OrgDropdown current={''} options={orgOptions} variant="filter" />
+                <OrgFilterDropdown
+                  valueId={selectedOrgId}
+                  options={orgOptionsFlat}
+                  onChange={(id) => setSelectedOrgId(id)}
+                />
               </div>
               <div className="w-full md:w-auto flex gap-2">
                 <div className="flex-1 md:flex-none">
@@ -194,11 +403,34 @@ export default function YouTubeAssets() {
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-200"
-                      onClick={() => {/* TODO: implement CSV download */}}
+                      className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 disabled:opacity-50 disabled:cursor-not-allowed dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-200"
+                      disabled={downloadingCSV}
+                      onClick={async () => {
+                        try {
+                          setDownloadingCSV(true);
+                          const q = search.trim() || undefined;
+                          const orgParam = selectedOrgId === ANY_ORG_SENTINEL
+                            ? 'ALL'
+                            : (selectedOrgId === NO_ORG_SENTINEL ? 'NULL' : (selectedOrgId || undefined));
+                          const res = await downloadMatterAssets(q, orgParam);
+                          if (!res.ok) {
+                            // Optional minimal feedback; replace with a toast if available
+                            console.error(res.error || 'Failed to download CSV');
+                            if (typeof window !== 'undefined') {
+                              alert(res.error || 'Failed to download CSV');
+                            }
+                          }
+                        } finally {
+                          setDownloadingCSV(false);
+                        }
+                      }}
                     >
-                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-                      Download CSV
+                      {downloadingCSV ? (
+                        <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+                      ) : (
+                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                      )}
+                      {downloadingCSV ? 'Downloading…' : 'Download CSV'}
                     </button>
                     <button
                       type="button"
@@ -224,12 +456,33 @@ export default function YouTubeAssets() {
       {/* Cards container */}
       <div className="rounded-2xl border border-slate-200 bg-white/70 backdrop-blur dark:border-slate-800 dark:bg-slate-900/60 shadow-xl">
         <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-          <span>{rows.length} result{rows.length !== 1 && 's'}</span>
-          <Pagination />
+          <span>
+            {loading
+              ? 'Loading…'
+              : (initialTotal != null
+                  ? (() => {
+                      const startIdx = (pageNumber - 1) * PAGE_SIZE + 1;
+                      const endIdx = Math.min(startIdx + Math.max(rows.length, 1) - 1, initialTotal);
+                      return `${startIdx}-${endIdx}/${initialTotal}`;
+                    })()
+                  : (totalStr || `${rows.length} result${rows.length !== 1 ? 's' : ''}`)
+                )
+            }
+          </span>
+          {!loading && rows.length > 0 && <Pagination />}
         </div>
 
         <div className="divide-y divide-slate-200 dark:divide-slate-800">
-          {pageRows.map((row, idx) => {
+          {loading && (
+            <div className="px-4 py-6 text-sm text-slate-500 dark:text-slate-400">Loading assets…</div>
+          )}
+          {!loading && error && (
+            <div className="px-4 py-6 text-sm text-red-600 dark:text-red-400">{error}</div>
+          )}
+          {!loading && !error && rows.length === 0 && (
+            <div className="px-4 py-6 text-sm text-slate-500 dark:text-slate-400">No assets found.</div>
+          )}
+          {!loading && !error && rows.map((row, idx) => {
             const allTags = String(row.asset_label || '').split('|').filter(Boolean);
             return (
               <motion.div
@@ -267,333 +520,29 @@ export default function YouTubeAssets() {
                   {/* Column 5 - Org (interactive dropdown placeholder) */}
                   <div className="space-y-1">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Org:</div>
-                    <OrgDropdown current={row.org?.name || ''} options={orgOptions} />
+                    <OrgDropdown current={row.org?.name || ''} options={rowOrgOptions} />
                   </div>
                 </div>
               </motion.div>
             );
           })}
         </div>
-        <div className="flex items-center justify-between gap-4 px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
-          <span>{rows.length} result{rows.length !== 1 && 's'}</span>
-          <Pagination />
-        </div>
+        {!loading && rows.length > 0 && (
+          <div className="flex items-center justify-between gap-4 px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              {initialTotal != null
+                ? (() => {
+                    const startIdx = (pageNumber - 1) * PAGE_SIZE + 1;
+                    const endIdx = Math.min(startIdx + Math.max(rows.length, 1) - 1, initialTotal);
+                    return `${startIdx}-${endIdx}/${initialTotal}`;
+                  })()
+                : (totalStr || `${rows.length} result${rows.length !== 1 ? 's' : ''}`)
+              }
+            </span>
+            <Pagination />
+          </div>
+        )}
       </div>
     </div>
   );
 }
-
-// Sample data
-const assets = {
-  "data": [
-    {
-      "asset_id": "__nC_Do_e4g",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "USS1N0911115",
-      "artist": "Potluck",
-      "asset_title": "Computer Love",
-      "album": "Pipe Dreams",
-      "label": "Suburban Noize Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A742241411233242",
-      "asset_label": "CC_EXCLUSION_DISTRIBUTOR_ONLY|Sub Noize|RebelIndustries",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "_-GutsBvYbY",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "US3U80501161",
-      "artist": "Lewis Family Band",
-      "asset_title": "Joshua Fit The Battle Of Jerico",
-      "album": "Handmade Hymns",
-      "label": "Daywind Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A227838839448942",
-      "asset_label": "Matter|Daywind Records|Matter Music",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "_2PA0wTWyhw",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "USS1N0410209",
-      "artist": "OPM, Big B",
-      "asset_title": "Luffly",
-      "album": "Forthemasses",
-      "label": "Suburban Noize Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A527433557154051",
-      "asset_label": "Sub Noize|RebelIndustries|CC_EXCLUSION_DISTRIBUTOR_ONLY",
-      "org": {
-        "id": "aa56d66b-f814-44b2-954b-27e5f05b86b0",
-        "name": "Disruptor Comedy"
-      }
-    },
-    {
-      "asset_id": "_2xQGP3fm-4",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "US3U80503083",
-      "artist": "Justin Dugger",
-      "asset_title": "I Need You",
-      "album": "Exalting Him 2005:National Talent Search - The Finalists",
-      "label": "Daywind Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A611416134938384",
-      "asset_label": "Daywind Records|Matter Music|Matter",
-      "org": {
-        "id": "aa56d66b-f814-44b2-954b-27e5f05b86b0",
-        "name": "Disruptor Comedy"
-      }
-    },
-    {
-      "asset_id": "_2Y2kFFLz9Q",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "USS1N0610232",
-      "artist": "Potluck",
-      "asset_title": "The Interview (Skit)",
-      "album": "Straight Outta Humboldt",
-      "label": "Suburban Noize Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A756233950540021",
-      "asset_label": "CC_EXCLUSION_DISTRIBUTOR_ONLY|Sub Noize|RebelIndustries",
-      "org": {
-        "id": "aa56d66b-f814-44b2-954b-27e5f05b86b0",
-        "name": "Disruptor Comedy"
-      }
-    },
-    {
-      "asset_id": "_3gQ30yqBn4",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "SEWDL0363512",
-      "artist": "Jeanette MacDonald",
-      "asset_title": "Smilin Through: Smilin Through",
-      "album": "Legendary Ladies: Songs of Classic Cinema",
-      "label": "Good Time Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A755872752422600",
-      "asset_label": "Matter|Good Time Records|CC_EXCLUSION_DISTRIBUTOR_ONLY",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "_4_n9WwO4EQ",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "USS1N1019311",
-      "artist": "Eyes Set To Kill",
-      "asset_title": "Escape",
-      "album": "Broken Frames",
-      "label": "BreakSilence Recordings",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A818033233367637",
-      "asset_label": "RebelIndustries|Sub Noize|CC_EXCLUSION_DISTRIBUTOR_ONLY",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "_7Iu5zJTSyc",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "SEWDL0388711",
-      "artist": "#N/A",
-      "asset_title": "#N/A",
-      "album": "George Gershwin plays Gershwin",
-      "label": "Good Time Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A312438020699769",
-      "asset_label": "CC_EXCLUSION_DISTRIBUTOR_ONLY|Matter|Good Time Records",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "_7zFCUeX4i0",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "USS1N0916210",
-      "artist": "Paulie Nugent",
-      "asset_title": "Perfect Kind of Interlude",
-      "album": "Late Night Stereo!",
-      "label": "Skunk Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A526464307994947",
-      "asset_label": "CC_EXCLUSION_DISTRIBUTOR_ONLY|RebelIndustries|Sub Noize",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "_B_V9yq0NU0",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "6218076",
-      "display_isrc": "US2Y30624805",
-      "artist": "Sonny Blake",
-      "asset_title": "One Room Country Shack",
-      "album": "The Devil's Music: Vol. 1 - Mississippi and Memphis Bluesv",
-      "label": "Good Time Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A846592165002857",
-      "asset_label": "Matter Collective Music|Good Time Records",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "_bDFZx-YIKM",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "USS1N0410097",
-      "artist": "Mower",
-      "asset_title": "Shut Up And Skate",
-      "album": "Mower",
-      "label": "Suburban Noize Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A140372804044916",
-      "asset_label": "RebelIndustries|Sub Noize|CC_EXCLUSION_DISTRIBUTOR_ONLY",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "_bkkjLUCLb4",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "US3U80502558",
-      "artist": "Daywind",
-      "asset_title": "Hallelujah (Your Love Is Amazing)",
-      "album": "16 Great Praise \u0026 Worship Classics Volume 7",
-      "label": "Daywind Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A370876204430523",
-      "asset_label": "Daywind Records|Matter Music|Worship|Matter",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "_bl4lSLJfkE",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "SEWDL0303231",
-      "artist": "Dave Willetts",
-      "asset_title": "Come Rain Or Come Shine",
-      "album": "Show Time Vol. 3",
-      "label": "Good Time Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A117927525217155",
-      "asset_label": "Matter|Good Time Records|CC_EXCLUSION_DISTRIBUTOR_ONLY",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "_FtcwBLmyp4",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "USDMG0842607",
-      "artist": "Drew Holcomb \u0026 the Neighbors",
-      "asset_title": "Heartache Heartbreak",
-      "album": "Passenger Seat",
-      "label": "Dualtone",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A720522782654826",
-      "asset_label": "MTTR_DREWHOLC0081",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "0CxFPXUpyRM",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "USS1N0913615",
-      "artist": "Swollen Members, Krondon, Talib Kweli, Phil Da Agony, Madchild",
-      "asset_title": "Crossfire",
-      "album": "Armed to the Teeth",
-      "label": "Suburban Noize Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A954959667152620",
-      "asset_label": "RebelIndustries|CC_EXCLUSION_DISTRIBUTOR_ONLY|Sub Noize",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "0dL5rRDmOYc",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "US3U80501999",
-      "artist": "Daywind",
-      "asset_title": "Christmas Guest",
-      "album": "16 Great Christmas Classics Volume 1",
-      "label": "Daywind Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A469261002820124",
-      "asset_label": "Matter Music|Matter|Daywind Records|CC_EXCLUSION_DISTRIBUTOR_ONLY",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "0egJKb0QnW0",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "SEWDL0326004",
-      "artist": "Paul Horn",
-      "asset_title": "Here's That Rainy Day",
-      "album": "Chillin' in the Name Of...Jazz",
-      "label": "Good Time Records",
-      "constituent_asset_id": "A645073031680422 A856608644809041",
-      "embedded_asset_id": "A675860743047041",
-      "asset_label": "Matter|CC_EXCLUSION_DISTRIBUTOR_ONLY|Good Time Records",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    },
-    {
-      "asset_id": "0eZRWAlrrCs",
-      "asset_type": "SOUND_RECORDING",
-      "custom_id": "",
-      "display_isrc": "US3U80500003",
-      "artist": "Amber Nelon Thompson",
-      "asset_title": "Angels",
-      "album": "Show \u0026 Tell",
-      "label": "Daywind Records",
-      "constituent_asset_id": "",
-      "embedded_asset_id": "A742953597161037",
-      "asset_label": "Matter|Daywind Records|Matter Music",
-      "org": {
-        "id": "",
-        "name": ""
-      }
-    }
-  ],
-  "prev": "",
-  "next": "eyJhc3NldF9pZCI6IjBlWlJXQWxyckNzIn0",
-  "total": "0-100/376926"
-};
