@@ -3,13 +3,14 @@ import type { DataResponse, ProfileResult } from "@/api/data";
 
 export const ProfileAccess = { Admin: 'admin', Normal: 'normal' } as const;
 export type ProfileAccess = typeof ProfileAccess[keyof typeof ProfileAccess];
+export type ProfileOrder = 'name' | 'email';
 
 // Creation payload (password omitted; adjust fields if backend expects different ones)
 export interface CreateProfilePayload {
   email: string;
   name: string;
   is_admin: boolean;
-  organization_ids?: string[]; // optional mapping organizations to associate
+  organizations?: string[]; // optional mapping organizations to associate
 }
 
 // Update payload (partial). Keep keys optional.
@@ -17,12 +18,14 @@ export type EditProfilePayload = Partial<CreateProfilePayload>;
 
 // Fetch all profiles. Returns DataResponse holding an array of ProfileResult.
 // Mirrors the error-handling and parsing style used in orgs.tsx.
-export async function getProfiles(search: string = '', access?: ProfileAccess): Promise<DataResponse<ProfileResult[]>> {
+export async function getProfiles(search: string = '', access: ProfileAccess | undefined, order: ProfileOrder): Promise<DataResponse<ProfileResult[]>> {
   const base = apiBaseUrl + '/profiles';
   const url = new URL(base);
   const trimmed = search.trim();
   if (trimmed.length > 0) url.searchParams.set('search', trimmed);
   if (access) url.searchParams.set('access', access);
+  // required ordering constraint: 'name' | 'email'
+  url.searchParams.set('order', order);
   const endpoint = url.toString();
   try {
     const res = await fetch(endpoint, { method: 'GET', credentials: 'include', headers: { 'Content-Type': 'application/json' } });

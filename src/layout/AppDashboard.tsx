@@ -87,10 +87,13 @@ export default function AppDashboard() {
         >
           <div className="flex h-full flex-col">
             <NavSection items={navPrimary} expanded={isExpanded} />
-            <div className="mt-2 border-t border-slate-200 pt-2 dark:border-slate-800">
-              <NavLabel expanded={isExpanded}>Admin</NavLabel>
-              <NavList items={navAdmin} expanded={isExpanded} />
-            </div>
+            {profile?.is_admin && (
+              <div className="mt-2 border-t border-slate-200 pt-2 dark:border-slate-800">
+                {/* Admin-only navigation; gated by AuthContext */}
+                <NavLabel expanded={isExpanded}>Admin</NavLabel>
+                <NavList items={navAdmin} expanded={isExpanded} />
+              </div>
+            )}
 
             {/* Footer (unchanged except labels gated by isExpanded) */}
             <div className="mt-auto space-y-2 pt-2">
