@@ -1,8 +1,8 @@
 import { motion } from "framer-motion";
 import React from "react";
-import { Files } from 'lucide-react';
+import { Files, CheckCircle2, AlertTriangle, HelpCircle } from 'lucide-react';
 import clsx from "clsx";
-import { getMatterAssets, type MatterAssetItem, downloadMatterAssets, getSignedUrlForBulkMatterAssetsUpdate, editMatterAsset } from "@/api/matterAssets";
+import { getMatterAssets, type MatterAssetItem, downloadMatterAssets, getSignedUrlForBulkMatterAssetsUpdate, editMatterAsset, uploadToSignedUrlWithProgress } from "@/api/matterAssets";
 import { getOrganizations } from "@/api/orgs";
 import type { OrganizationResult } from "@/api/data";
 
@@ -71,12 +71,12 @@ function TagList({ tags, limit = 6 }: { tags: string[]; limit?: number }) {
 
 
 // Flatten a hierarchical org tree into a list with depth for indentation.
-interface FlattenedOrg { id: string; name: string; depth: number; }
-function flattenOrgs(nodes: OrganizationResult[], depth = 0, acc: FlattenedOrg[] = []): FlattenedOrg[] {
+interface FlattenedOrg { id: string; name: string; depth: number; parentId?: string | null; }
+function flattenOrgs(nodes: OrganizationResult[], depth = 0, acc: FlattenedOrg[] = [], parentId?: string | null): FlattenedOrg[] {
   for (const n of nodes) {
-    acc.push({ id: n.id, name: n.name, depth });
+    acc.push({ id: n.id, name: n.name, depth, parentId: parentId ?? null });
     if (Array.isArray(n.children) && n.children.length > 0) {
-      flattenOrgs(n.children, depth + 1, acc);
+      flattenOrgs(n.children, depth + 1, acc, n.id);
     }
   }
   return acc;
@@ -112,7 +112,19 @@ function OrgFilterDropdown({ valueId, options, onChange }: { valueId: string | n
   const filtered = React.useMemo(() => {
     const q = filter.trim().toLowerCase();
     if (!q) return options;
-    return options.filter(o => o.name.toLowerCase().includes(q));
+    const matches = new Set<string>();
+    const byId = new Map(options.map(o => [o.id, o] as const));
+    for (const o of options) {
+      if (o.name.toLowerCase().includes(q)) {
+        // add this match and all of its ancestors
+        let cur: FlattenedOrg | undefined = o;
+        while (cur) {
+          if (!matches.has(cur.id)) matches.add(cur.id);
+          cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+        }
+      }
+    }
+    return options.filter(o => matches.has(o.id));
   }, [filter, options]);
   return (
     <div ref={rootRef} className="relative text-sm">
@@ -195,6 +207,21 @@ export default function YouTubeAssets() {
   const [orgOptionsFlat, setOrgOptionsFlat] = React.useState<FlattenedOrg[]>([]);
   const [downloadingCSV, setDownloadingCSV] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
+  const [uploadProgress, setUploadProgress] = React.useState<{
+    loaded: number;
+    total: number;
+    percent: number;
+    speedBps: number;
+    etaSeconds: number;
+  } | null>(null);
+  const uploadAbortRef = React.useRef<AbortController | null>(null);
+  // Upload result dialog state
+  const [uploadDialog, setUploadDialog] = React.useState<{
+    open: boolean;
+    tone: 'success' | 'error' | 'info';
+    title: string;
+    message?: string;
+  }>({ open: false, tone: 'info', title: '' });
   const hiddenFileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Create hidden file input once for upload flow
@@ -212,10 +239,16 @@ export default function YouTubeAssets() {
   }, []);
 
   const handleUploadUpdate = React.useCallback(async () => {
-    if (uploading) return;
-    setUploading(true);
+    // If currently uploading, treat click as a cancel action
+    if (uploading) {
+      const confirmCancel = typeof window !== 'undefined' ? window.confirm('Cancel the current upload?') : true;
+      if (confirmCancel) {
+        try { uploadAbortRef.current?.abort(); } catch {}
+      }
+      return;
+    }
     try {
-      // 1) fetch signed URL
+      // 1) fetch signed URL (before prompting file so we fail fast)
       const resp = await getSignedUrlForBulkMatterAssetsUpdate();
       if (!resp.ok || !resp.data || typeof resp.data.signedURL !== 'string') {
         throw new Error('Failed to get upload URL');
@@ -254,33 +287,61 @@ export default function YouTubeAssets() {
       });
       if (!file) return; // user canceled
 
-      // 3) upload file to signed URL
-      const putRes = await fetch(signedURL, {
-        method: 'PUT',
-        body: file,
-        headers: {
-          // Always use a generic binary content type per requirement
-          'Content-Type': 'application/octet-stream',
+      // 3) upload with progress (single PUT with granular progress)
+      setUploading(true);
+      setUploadProgress({ loaded: 0, total: file.size, percent: 0, speedBps: 0, etaSeconds: 0 });
+      const controller = new AbortController();
+      uploadAbortRef.current = controller;
+
+      const res = await uploadToSignedUrlWithProgress(signedURL, file, {
+        signal: controller.signal,
+        contentType: 'application/octet-stream',
+        onProgress: (info) => {
+          setUploadProgress(info);
         },
       });
-      if (!putRes.ok) {
+
+      if (!res.ok) {
         throw new Error('Upload failed');
       }
-      // Optional: notify success; could trigger refresh or toast
-      if (typeof window !== 'undefined') {
-        // eslint-disable-next-line no-alert
-        alert('Upload started successfully. Processing may take a moment.');
-      }
+      setUploadDialog({
+        open: true,
+        tone: 'success',
+        title: 'Upload successful',
+        message: 'Your file was uploaded. Processing may take several minutes. Check back in a while to see changes reflected.'
+      });
     } catch (e: any) {
+      const isAbort = e?.name === 'AbortError';
       console.error(e);
-      if (typeof window !== 'undefined') {
-        // eslint-disable-next-line no-alert
-        alert(e?.message || 'Upload failed');
-      }
+      setUploadDialog({
+        open: true,
+        tone: isAbort ? 'info' : 'error',
+        title: isAbort ? 'Upload canceled' : 'Upload failed',
+        message: isAbort ? 'You canceled the upload.' : (e?.message || 'Something went wrong while uploading.')
+      });
     } finally {
       setUploading(false);
+      setUploadProgress(null);
+      uploadAbortRef.current = null;
     }
   }, [uploading]);
+
+  const humanFileSpeed = (bps: number) => {
+    if (!bps || bps <= 0) return '—';
+    const units = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
+    let u = 0;
+    let v = bps;
+    while (v >= 1024 && u < units.length - 1) { v /= 1024; u++; }
+    return `${v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : 2)} ${units[u]}`;
+  };
+  const humanETA = (s: number) => {
+    if (!isFinite(s) || s <= 0) return '—';
+    const sec = Math.round(s);
+    const m = Math.floor(sec / 60);
+    const r = sec % 60;
+    if (m <= 0) return `${r}s`;
+    return `${m}m ${r}s`;
+  };
 
   // debounce search input
   React.useEffect(() => {
@@ -487,7 +548,7 @@ export default function YouTubeAssets() {
   return (
     <div className="space-y-6">
       {/* Header / Search */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+  <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
             <Files className="h-5 w-5" />
@@ -499,9 +560,9 @@ export default function YouTubeAssets() {
             </p>
           </div>
         </div>
-  <div className="w-full max-w-5xl flex flex-col gap-2">
-          <div className="flex flex-col md:flex-row gap-3 md:items-end">
-            <div className="flex-1 min-w-0">
+  <div className="w-full max-w-5xl">
+          <div className="grid grid-cols-12 gap-3 items-end min-w-0">
+            <div className="col-span-12 min-w-0">
               <label className="block text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">Search</label>
               <div className="relative">
                 <input
@@ -516,22 +577,22 @@ export default function YouTubeAssets() {
                 </svg>
               </div>
             </div>
-            <div className="flex w-full md:w-auto gap-3 md:items-end">
-              <div className="w-full md:w-56">
-                <label className="block text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">Organization</label>
-                <OrgFilterDropdown
-                  valueId={selectedOrgId}
-                  options={orgOptionsFlat}
-                  onChange={(id) => setSelectedOrgId(id)}
-                />
-              </div>
-              <div className="w-full md:w-auto flex gap-2">
-                <div className="flex-1 md:flex-none">
-                  <label className="block text-xs font-medium uppercase tracking-wide text-transparent mb-1 select-none">Export</label>
-                  <div className="flex gap-2">
-                    <button
+            <div className="col-span-12">
+              <div className="flex items-end gap-3">
+                <div className="flex-1 min-w-0">
+                  <label className="block text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">Organization</label>
+                  <OrgFilterDropdown
+                    valueId={selectedOrgId}
+                    options={orgOptionsFlat}
+                    onChange={(id) => setSelectedOrgId(id)}
+                  />
+                </div>
+                <div className="flex-none">
+                  <label className="block text-xs font-medium uppercase tracking-wide text-transparent mb-1 select-none">Download</label>
+                  <button
                       type="button"
                       className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 disabled:opacity-50 disabled:cursor-not-allowed dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-200"
+                      aria-label={downloadingCSV ? 'Downloading CSV' : 'Download CSV'}
                       disabled={downloadingCSV}
                       onClick={async () => {
                         try {
@@ -565,27 +626,67 @@ export default function YouTubeAssets() {
                       ) : (
                         <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
                       )}
-                      {downloadingCSV ? 'Downloading…' : 'Download CSV'}
+                      <span>{downloadingCSV ? 'Downloading…' : 'Download CSV'}</span>
                     </button>
-                    <button
+                </div>
+                <div className="flex-none">
+                  <label className="block text-xs font-medium uppercase tracking-wide text-transparent mb-1 select-none">Upload</label>
+                  <button
                       type="button"
-                      className="inline-flex items-center gap-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-indigo-600/60 dark:bg-indigo-900/40 dark:hover:bg-indigo-900/60 dark:text-indigo-200"
-                      disabled={uploading}
                       onClick={handleUploadUpdate}
-                    >
-                      {/* Upload icon: arrow up into tray */}
-                      {uploading ? (
-                        <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
-                      ) : (
-                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                          <polyline points="7 9 12 4 17 9" />
-                          <line x1="12" y1="4" x2="12" y2="16" />
-                        </svg>
+                      title={uploading && uploadProgress ? `Speed ${humanFileSpeed(uploadProgress.speedBps)} · ETA ${humanETA(uploadProgress.etaSeconds)} (Click to cancel)` : 'Upload update file'}
+                      aria-label={uploading ? 'Uploading update' : 'Upload update'}
+                      className={clsx(
+                        'relative overflow-hidden inline-flex h-10 items-center gap-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-sm font-medium px-4 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-indigo-600/60 dark:bg-indigo-900/40 dark:hover:bg-indigo-900/60 dark:text-indigo-200',
+                        'min-w-0 lg:min-w-[12rem]',
+                        uploading && 'ring-2 ring-indigo-400/40'
                       )}
-                      {uploading ? 'Uploading…' : 'Upload Update'}
-                    </button>
-                  </div>
+                    >
+                      {/* Determinate progress background */}
+                      {uploading && uploadProgress && (
+                        <span
+                          aria-hidden
+                          className="absolute left-0 top-0 bottom-0 bg-indigo-200/50 dark:bg-indigo-700/30"
+                          style={{ width: `${Math.max(0, Math.min(100, uploadProgress.percent))}%` }}
+                        />
+                      )}
+                      <span className="relative z-10 flex items-center justify-between gap-3 w-full">
+                        <span className="inline-flex items-center gap-2">
+                          {uploading ? (
+                            <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+                          ) : (
+                            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                              <polyline points="7 9 12 4 17 9" />
+                              <line x1="12" y1="4" x2="12" y2="16" />
+                            </svg>
+                          )}
+                          <span className="truncate">
+                            {uploading && uploadProgress
+                              ? `Uploading ${Math.round(uploadProgress.percent)}% · ${humanETA(uploadProgress.etaSeconds)}`
+                              : 'Upload Update'}
+                          </span>
+                        </span>
+                        <span
+                          role="button"
+                          aria-label="More info about uploads"
+                          title="More info about uploads"
+                          className="hidden md:inline-flex items-center justify-center h-[22px] w-[22px] rounded-full text-indigo-600 hover:text-indigo-800 bg-white/70 hover:bg-white shadow-sm ring-1 ring-inset ring-indigo-200 dark:bg-white/10 dark:text-indigo-300 dark:hover:text-indigo-200 dark:ring-indigo-700/40"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setUploadDialog({
+                              open: true,
+                              tone: 'info',
+                              title: 'About Upload Updates',
+                              message: 'Select a CSV file and click Upload Update. The upload uses a secure link, shows progress with an ETA, and you can click again to cancel. After upload completes, processing happens on the server and may take a few minutes before changes appear.'
+                            });
+                          }}
+                        >
+                          <HelpCircle className="h-4 w-4" />
+                        </span>
+                      </span>
+        </button>
                 </div>
               </div>
             </div>
@@ -706,6 +807,51 @@ export default function YouTubeAssets() {
           </div>
         )}
       </div>
+      {uploadDialog.open && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog" aria-modal="true" aria-labelledby="upload-result-title"
+          onKeyDown={(e) => { if (e.key === 'Escape') setUploadDialog(d => ({ ...d, open: false })); }}
+        >
+          <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={() => setUploadDialog(d => ({ ...d, open: false }))} />
+          <div className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-xl p-6 flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+              <div className={clsx(
+                'mt-0.5 inline-flex h-9 w-9 items-center justify-center rounded-full ring-1',
+                uploadDialog.tone === 'success' && 'bg-emerald-100 text-emerald-700 ring-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:ring-emerald-700/40',
+                uploadDialog.tone === 'error' && 'bg-red-100 text-red-700 ring-red-200 dark:bg-red-900/30 dark:text-red-300 dark:ring-red-700/40',
+                uploadDialog.tone === 'info' && 'bg-indigo-100 text-indigo-700 ring-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 dark:ring-indigo-700/40'
+              )}>
+                {uploadDialog.tone === 'success' ? (
+                  <CheckCircle2 className="h-5 w-5" />
+                ) : uploadDialog.tone === 'error' ? (
+                  <AlertTriangle className="h-5 w-5" />
+                ) : (
+                  <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <h2 id="upload-result-title" className="text-base font-semibold text-slate-800 dark:text-slate-100">{uploadDialog.title}</h2>
+                {uploadDialog.message && (
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{uploadDialog.message}</p>
+                )}
+              </div>
+              <button
+                onClick={() => setUploadDialog(d => ({ ...d, open: false }))}
+                className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+                aria-label="Close dialog"
+              >&times;</button>
+            </div>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setUploadDialog(d => ({ ...d, open: false }))}
+                className="text-sm px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60"
+              >Close</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
