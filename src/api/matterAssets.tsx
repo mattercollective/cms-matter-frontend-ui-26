@@ -127,7 +127,7 @@ export async function downloadMatterAssets(
 }
 
 // Request a signed URL for bulk Matter Assets update uploads
-export async function getSignedUrlForBulkMatterAssetsUpdate(): Promise<DataResponse<any>> {
+export async function getSignedUrlForBulkMatterAssetsUpdate(): Promise<DataResponse<{ signedURL: string }>> {
   const endpoint = apiBaseUrl + '/signed-url/matter-assets';
   const csrf = getCookie('csrf');
   try {

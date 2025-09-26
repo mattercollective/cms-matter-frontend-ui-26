@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import React from "react";
 import { Files } from 'lucide-react';
 import clsx from "clsx";
-import { getMatterAssets, type MatterAssetItem, downloadMatterAssets } from "@/api/matterAssets";
+import { getMatterAssets, type MatterAssetItem, downloadMatterAssets, getSignedUrlForBulkMatterAssetsUpdate, editMatterAsset } from "@/api/matterAssets";
 import { getOrganizations } from "@/api/orgs";
 import type { OrganizationResult } from "@/api/data";
 
@@ -69,66 +69,6 @@ function TagList({ tags, limit = 6 }: { tags: string[]; limit?: number }) {
   );
 }
 
-// Lightweight dropdown (no external logic yet)
-function OrgDropdown({ current, options, variant = 'default' }: { current: string; options: string[]; variant?: 'default' | 'filter' }) {
-  const [open, setOpen] = React.useState(false);
-  const [value, setValue] = React.useState(current);
-  const toggle = () => setOpen(o => !o);
-  const handleSelect = (v: string) => { setValue(v); setOpen(false); };
-  React.useEffect(() => { setValue(current); }, [current]);
-  // close on outside click
-  const rootRef = React.useRef<HTMLDivElement | null>(null);
-  React.useEffect(() => {
-    if (!open) return;
-    const onPointer = (e: MouseEvent | PointerEvent) => {
-      if (!rootRef.current) return;
-      if (!rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onPointer);
-    window.addEventListener('pointerdown', onPointer);
-    return () => {
-      window.removeEventListener('mousedown', onPointer);
-      window.removeEventListener('pointerdown', onPointer);
-    };
-  }, [open]);
-  const baseBtn = 'w-full flex items-center justify-between text-left focus:outline-none focus:ring-2 focus:ring-indigo-400/50 transition';
-  const variantClasses = variant === 'filter'
-    ? 'rounded-xl border border-slate-300 bg-white/70 px-10 py-2 text-sm text-slate-700 shadow-inner backdrop-blur hover:bg-white/90 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70'
-    : 'rounded-md border border-slate-300 bg-white/70 px-2 py-1 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60';
-  return (
-    <div ref={rootRef} className={`relative text-[11px] ${variant === 'filter' ? 'text-sm' : ''}`}>
-      <button
-        type="button"
-        onClick={toggle}
-        className={`${baseBtn} ${variantClasses} ${variant === 'filter' ? 'pl-3 pr-8 relative' : ''}`}
-      >
-        <span className={`truncate ${!value ? 'text-slate-400 dark:text-slate-500' : ''}`}>{value || 'Filter by org'}</span>
-        <svg className={`pointer-events-none absolute ${variant === 'filter' ? 'right-3' : 'right-2'} h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7l6 6 6-6" /></svg>
-      </button>
-      {open && (
-        <div className="absolute z-20 mt-1 max-h-40 w-full overflow-auto rounded-md border border-slate-300 bg-white shadow-lg ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-800">
-          <ul className="divide-y divide-slate-200 dark:divide-slate-700">
-            {options.length === 0 && (
-              <li className="px-2 py-1 text-slate-400">No Orgs</li>
-            )}
-            {options.map(opt => (
-              <li key={opt}>
-                <button
-                  onClick={() => handleSelect(opt)}
-                  className={`w-full text-left px-2 py-1 hover:bg-indigo-50 dark:hover:bg-slate-700/60 ${opt === value ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
-                >
-                  {opt}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
 
 // Flatten a hierarchical org tree into a list with depth for indentation.
 interface FlattenedOrg { id: string; name: string; depth: number; }
@@ -147,6 +87,7 @@ const NO_ORG_SENTINEL = "__NO_ORG__";
 const ANY_ORG_SENTINEL = "__ANY_ORG__";
 function OrgFilterDropdown({ valueId, options, onChange }: { valueId: string | null; options: FlattenedOrg[]; onChange: (id: string | null) => void; }) {
   const [open, setOpen] = React.useState(false);
+  const [filter, setFilter] = React.useState('');
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   React.useEffect(() => {
     if (!open) return;
@@ -168,6 +109,11 @@ function OrgFilterDropdown({ valueId, options, onChange }: { valueId: string | n
         ? 'Any organization'
         : (valueId === NO_ORG_SENTINEL ? 'No organization' : (current?.name || 'Filter by org'))
       );
+  const filtered = React.useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter(o => o.name.toLowerCase().includes(q));
+  }, [filter, options]);
   return (
     <div ref={rootRef} className="relative text-sm">
       <button
@@ -180,6 +126,14 @@ function OrgFilterDropdown({ valueId, options, onChange }: { valueId: string | n
       </button>
       {open && (
         <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-slate-300 bg-white shadow-lg ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-800">
+          <div className="p-2 border-b border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 sticky top-0">
+            <input
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Search organizations..."
+              className="w-full rounded-md border border-slate-300 bg-white/70 px-2 py-1 text-xs text-slate-700 shadow-inner outline-none backdrop-blur placeholder:text-slate-400 focus:border-slate-400 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-slate-500"
+            />
+          </div>
           <ul className="divide-y divide-slate-200 dark:divide-slate-700">
             <li>
               <button
@@ -205,7 +159,7 @@ function OrgFilterDropdown({ valueId, options, onChange }: { valueId: string | n
                 No organization
               </button>
             </li>
-            {options.map(opt => (
+            {filtered.map(opt => (
               <li key={opt.id}>
                 <button
                   onClick={() => { onChange(opt.id); setOpen(false); }}
@@ -240,6 +194,93 @@ export default function YouTubeAssets() {
   const [selectedOrgId, setSelectedOrgId] = React.useState<string | null>(null);
   const [orgOptionsFlat, setOrgOptionsFlat] = React.useState<FlattenedOrg[]>([]);
   const [downloadingCSV, setDownloadingCSV] = React.useState(false);
+  const [uploading, setUploading] = React.useState(false);
+  const hiddenFileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  // Create hidden file input once for upload flow
+  React.useEffect(() => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'text/csv,.csv';
+    input.style.display = 'none';
+    document.body.appendChild(input);
+    hiddenFileInputRef.current = input as HTMLInputElement;
+    return () => {
+      try { document.body.removeChild(input); } catch { /* ignore */ }
+      hiddenFileInputRef.current = null;
+    };
+  }, []);
+
+  const handleUploadUpdate = React.useCallback(async () => {
+    if (uploading) return;
+    setUploading(true);
+    try {
+      // 1) fetch signed URL
+      const resp = await getSignedUrlForBulkMatterAssetsUpdate();
+      if (!resp.ok || !resp.data || typeof resp.data.signedURL !== 'string') {
+        throw new Error('Failed to get upload URL');
+      }
+      const signedURL = resp.data.signedURL;
+
+      // 2) prompt for file selection
+      const file = await new Promise<File | null>((resolve) => {
+        const picker = hiddenFileInputRef.current;
+        if (!picker) return resolve(null);
+        let resolved = false;
+        const cleanup = () => {
+          picker.removeEventListener('change', onChange as any);
+          window.removeEventListener('focus', onWindowFocus as any);
+        };
+        const onChange = () => {
+          if (resolved) return;
+          resolved = true;
+          cleanup();
+          resolve(picker.files && picker.files[0] ? picker.files[0] : null);
+          // Clear the value so selecting the same file again triggers change
+          picker.value = '';
+        };
+        const onWindowFocus = () => {
+          // If the dialog was canceled, focus returns to the window without a change event
+          setTimeout(() => {
+            if (resolved) return;
+            resolved = true;
+            cleanup();
+            resolve(null);
+          }, 300);
+        };
+        picker.addEventListener('change', onChange, { once: true } as any);
+        window.addEventListener('focus', onWindowFocus, { once: true } as any);
+        picker.click();
+      });
+      if (!file) return; // user canceled
+
+      // 3) upload file to signed URL
+      const putRes = await fetch(signedURL, {
+        method: 'PUT',
+        body: file,
+        headers: {
+          // Always use a generic binary content type per requirement
+          'Content-Type': 'application/octet-stream',
+        },
+      });
+      if (!putRes.ok) {
+        throw new Error('Upload failed');
+      }
+      // Optional: notify success; could trigger refresh or toast
+      if (typeof window !== 'undefined') {
+        // eslint-disable-next-line no-alert
+        alert('Upload started successfully. Processing may take a moment.');
+      }
+    } catch (e: any) {
+      console.error(e);
+      if (typeof window !== 'undefined') {
+        // eslint-disable-next-line no-alert
+        alert(e?.message || 'Upload failed');
+      }
+    } finally {
+      setUploading(false);
+    }
+  }, [uploading]);
 
   // debounce search input
   React.useEffect(() => {
@@ -329,11 +370,98 @@ export default function YouTubeAssets() {
   }, [selectedOrgId]);
   // server-side pagination via cursors
   // simple local list of selectable org names (placeholder) for per-row dropdowns
-  const rowOrgOptions = React.useMemo(() => {
-    const set = new Set<string>();
-    rows.forEach(r => { if (r.org?.name) set.add(r.org.name); });
-    return Array.from(set).sort();
-  }, [rows]);
+  // removed old rowOrgOptions since per-row dropdown now uses full org list
+  
+  // Track which rows are currently updating their organization
+  const [savingOrgByAsset, setSavingOrgByAsset] = React.useState<Record<string, boolean>>({});
+
+  // Row organization selection dropdown (uses full org list with IDs)
+  function RowOrgDropdown({ currentId, currentName, onChange }: { currentId: string | undefined; currentName?: string; onChange: (id: string) => void; }) {
+    const [open, setOpen] = React.useState(false);
+    const [filter, setFilter] = React.useState('');
+    const rootRef = React.useRef<HTMLDivElement | null>(null);
+    React.useEffect(() => {
+      if (!open) return;
+      const onPointer = (e: MouseEvent | PointerEvent) => {
+        if (!rootRef.current) return;
+        if (!rootRef.current.contains(e.target as Node)) setOpen(false);
+      };
+      window.addEventListener('mousedown', onPointer);
+      window.addEventListener('pointerdown', onPointer);
+      return () => {
+        window.removeEventListener('mousedown', onPointer);
+        window.removeEventListener('pointerdown', onPointer);
+      };
+    }, [open]);
+  const current = orgOptionsFlat.find(o => o.id === currentId) || null;
+  const currentLabel = current?.name || currentName || 'Select organization';
+    const filtered = React.useMemo(() => {
+      const q = filter.trim().toLowerCase();
+      if (!q) return orgOptionsFlat;
+      return orgOptionsFlat.filter(o => o.name.toLowerCase().includes(q));
+    }, [filter, orgOptionsFlat]);
+    return (
+      <div ref={rootRef} className="relative text-[11px]">
+        <button
+          type="button"
+          onClick={() => setOpen(o => !o)}
+          className="w-full flex items-center justify-between text-left rounded-md border border-slate-300 bg-white/70 px-2 py-1 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 focus:outline-none focus:ring-2 focus:ring-indigo-400/40"
+        >
+          <span className={`truncate ${!current ? 'text-slate-400 dark:text-slate-500' : ''}`}>{currentLabel}</span>
+          <svg className={`pointer-events-none h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7l6 6 6-6" /></svg>
+        </button>
+        {open && (
+          <div className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-md border border-slate-300 bg-white shadow-lg ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-800">
+            <div className="p-2 border-b border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 sticky top-0">
+              <input
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="Search organizations..."
+                className="w-full rounded-md border border-slate-300 bg-white/70 px-2 py-1 text-[11px] text-slate-700 shadow-inner outline-none backdrop-blur placeholder:text-slate-400 focus:border-slate-400 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-slate-500"
+              />
+            </div>
+            <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+              {filtered.map(opt => (
+                <li key={opt.id}>
+                  <button
+                    onClick={() => { onChange(opt.id); setOpen(false); }}
+                    className={`w-full text-left px-2 py-1 hover:bg-indigo-50 dark:hover:bg-slate-700/60 ${opt.id === currentId ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+                    style={{ paddingLeft: `${8 + opt.depth * 14}px` }}
+                    title={opt.name}
+                  >
+                    {opt.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const handleRowOrgChange = React.useCallback(async (assetId: string, newOrgId: string) => {
+    // optimistic update UI
+    const selected = orgOptionsFlat.find(o => o.id === newOrgId) || null;
+    setSavingOrgByAsset(prev => ({ ...prev, [assetId]: true }));
+    setRows(prev => prev.map(r => r.asset_id === assetId ? { ...r, org: selected ? { id: selected.id, name: selected.name } : r.org } : r));
+    try {
+      const res = await editMatterAsset(assetId, { organization: newOrgId });
+      if (!res.ok) {
+        throw new Error('Failed to update organization');
+      }
+    } catch (e: any) {
+      // revert on failure
+      console.error(e);
+      if (typeof window !== 'undefined') {
+        alert(e?.message || 'Failed to update organization');
+      }
+      // refetch current page as a simple revert strategy
+      fetchAssets();
+    } finally {
+      setSavingOrgByAsset(prev => ({ ...prev, [assetId]: false }));
+    }
+  }, [orgOptionsFlat, fetchAssets]);
   const canPrev = Boolean(prevCursor);
   const canNext = Boolean(nextCursor);
   const gotoPrev = () => {
@@ -408,6 +536,7 @@ export default function YouTubeAssets() {
                       onClick={async () => {
                         try {
                           setDownloadingCSV(true);
+                          const start = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
                           const q = search.trim() || undefined;
                           const orgParam = selectedOrgId === ANY_ORG_SENTINEL
                             ? 'ALL'
@@ -419,6 +548,12 @@ export default function YouTubeAssets() {
                             if (typeof window !== 'undefined') {
                               alert(res.error || 'Failed to download CSV');
                             }
+                          }
+                          // Ensure spinner is visible briefly so the user sees feedback
+                          const MIN_SPINNER_MS = 500;
+                          const elapsed = ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - start;
+                          if (elapsed < MIN_SPINNER_MS) {
+                            await new Promise(resolve => setTimeout(resolve, MIN_SPINNER_MS - elapsed));
                           }
                         } finally {
                           setDownloadingCSV(false);
@@ -435,15 +570,20 @@ export default function YouTubeAssets() {
                     <button
                       type="button"
                       className="inline-flex items-center gap-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-indigo-600/60 dark:bg-indigo-900/40 dark:hover:bg-indigo-900/60 dark:text-indigo-200"
-                      onClick={() => {/* TODO: implement upload logic */}}
+                      disabled={uploading}
+                      onClick={handleUploadUpdate}
                     >
                       {/* Upload icon: arrow up into tray */}
-                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="7 9 12 4 17 9" />
-                        <line x1="12" y1="4" x2="12" y2="16" />
-                      </svg>
-                      Upload Update
+                      {uploading ? (
+                        <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+                      ) : (
+                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="7 9 12 4 17 9" />
+                          <line x1="12" y1="4" x2="12" y2="16" />
+                        </svg>
+                      )}
+                      {uploading ? 'Uploading…' : 'Upload Update'}
                     </button>
                   </div>
                 </div>
@@ -463,9 +603,15 @@ export default function YouTubeAssets() {
                   ? (() => {
                       const startIdx = (pageNumber - 1) * PAGE_SIZE + 1;
                       const endIdx = Math.min(startIdx + Math.max(rows.length, 1) - 1, initialTotal);
-                      return `${startIdx}-${endIdx}/${initialTotal}`;
+                      const suffix = initialTotal === 1 ? 'estimated row' : 'estimated rows';
+                      return `${startIdx}-${endIdx}/${initialTotal} ${suffix}`;
                     })()
-                  : (totalStr || `${rows.length} result${rows.length !== 1 ? 's' : ''}`)
+                  : (totalStr ? (() => {
+                        const matches = totalStr.match(/\d+/g);
+                        const lastNum = matches && matches.length > 0 ? parseInt(matches[matches.length - 1], 10) : NaN;
+                        const suffix = lastNum === 1 ? 'estimated row' : 'estimated rows';
+                        return `${totalStr} ${suffix}`;
+                      })() : `${rows.length} result${rows.length !== 1 ? 's' : ''}`)
                 )
             }
           </span>
@@ -517,10 +663,21 @@ export default function YouTubeAssets() {
                   <div className="space-y-1">
                     <Field label="Embedded ID" value={row.embedded_asset_id || ''} />
                   </div>
-                  {/* Column 5 - Org (interactive dropdown placeholder) */}
+                  {/* Column 5 - Org (interactive assignment dropdown) */}
                   <div className="space-y-1">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Org:</div>
-                    <OrgDropdown current={row.org?.name || ''} options={rowOrgOptions} />
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 min-w-0">
+                        <RowOrgDropdown
+                          currentId={row.org?.id}
+                          currentName={row.org?.name}
+                          onChange={(orgId) => handleRowOrgChange(row.asset_id, orgId)}
+                        />
+                      </div>
+                      {savingOrgByAsset[row.asset_id] && (
+                        <svg className="h-3.5 w-3.5 animate-spin text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+                      )}
+                    </div>
                   </div>
                 </div>
               </motion.div>
@@ -534,9 +691,15 @@ export default function YouTubeAssets() {
                 ? (() => {
                     const startIdx = (pageNumber - 1) * PAGE_SIZE + 1;
                     const endIdx = Math.min(startIdx + Math.max(rows.length, 1) - 1, initialTotal);
-                    return `${startIdx}-${endIdx}/${initialTotal}`;
+                    const suffix = initialTotal === 1 ? 'estimated row' : 'estimated rows';
+                    return `${startIdx}-${endIdx}/${initialTotal} ${suffix}`;
                   })()
-                : (totalStr || `${rows.length} result${rows.length !== 1 ? 's' : ''}`)
+                : (totalStr ? (() => {
+                      const matches = totalStr.match(/\d+/g);
+                      const lastNum = matches && matches.length > 0 ? parseInt(matches[matches.length - 1], 10) : NaN;
+                      const suffix = lastNum === 1 ? 'estimated row' : 'estimated rows';
+                      return `${totalStr} ${suffix}`;
+                    })() : `${rows.length} result${rows.length !== 1 ? 's' : ''}`)
               }
             </span>
             <Pagination />
