@@ -1,4 +1,5 @@
-import { Routes, Route, Navigate, Outlet } from "react-router-dom";
+import { Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
+import React from "react";
 import AppDashboard from "./layout/AppDashboard";
 //import RequireAuth from "./routes/RequireAuth"; // from your login setup
 
@@ -60,8 +61,38 @@ function RedirectIfAuthed({ children }: { children: React.ReactElement }) {
 }
 
 export default function App() {
+  // Updates the browser tab title based on current route, using side menu names
+  function RouteTitle() {
+    const location = useLocation();
+    const base = "Matter CMS";
+    const map: Record<string, string> = {
+      "/": "Dashboard",
+      "/content": "Content Library",
+      "/upload": "Upload Asset",
+      "/contracts": "Contracts",
+      "/royalties": "Royalties",
+      "/admin/orgs": "Organizations",
+      "/admin/channels": "Channels",
+      "/admin/users": "Users",
+      "/admin/youtube": "YouTube Assets",
+      "/login": "Login",
+    };
+
+    React.useEffect(() => {
+      const path = decodeURI(location.pathname);
+      // Find exact or longest prefix match (for potential nested paths)
+      const match = Object.keys(map)
+        .filter((k) => path === k || (k !== "/" && path.startsWith(k + "/")))
+        .sort((a, b) => b.length - a.length)[0] || path;
+      const page = map[match as keyof typeof map] || map[path] || undefined;
+      document.title = page ? `${base} — ${page}` : base;
+    }, [location.pathname]);
+    return null;
+  }
+
   return (
     <ThemeProvider>
+      <RouteTitle />
       <Routes>
         {/* Redirect authenticated users away from the login page */}
         <Route

@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
+import { createPortal } from "react-dom";
 import React from "react";
-import { Files, CheckCircle2, AlertTriangle, HelpCircle } from 'lucide-react';
+import { Files, CheckCircle2, AlertTriangle, HelpCircle, Loader2 } from 'lucide-react';
 import clsx from "clsx";
 import { getMatterAssets, type MatterAssetItem, downloadMatterAssets, getSignedUrlForBulkMatterAssetsUpdate, editMatterAsset, uploadToSignedUrlWithProgress } from "@/api/matterAssets";
 import { getOrganizations } from "@/api/orgs";
@@ -223,6 +224,8 @@ export default function YouTubeAssets() {
     message?: string;
   }>({ open: false, tone: 'info', title: '' });
   const hiddenFileInputRef = React.useRef<HTMLInputElement | null>(null);
+  // Track in-flight request to avoid stale responses overwriting newer results
+  const activeRequestRef = React.useRef(0);
 
   // Create hidden file input once for upload flow
   React.useEffect(() => {
@@ -350,6 +353,7 @@ export default function YouTubeAssets() {
   }, [search]);
 
   const fetchAssets = React.useCallback(async (dir?: 'prev' | 'next', cursor?: string) => {
+    const reqId = ++activeRequestRef.current;
     setLoading(true);
     setError(null);
     const activeSearch = debouncedSearch || undefined;
@@ -361,6 +365,8 @@ export default function YouTubeAssets() {
       ? 'ALL'
       : (selectedOrgId === NO_ORG_SENTINEL ? 'NULL' : (selectedOrgId || undefined));
     const resp = await getMatterAssets(dir, cursor, activeSearch, activeOrg);
+    // Ignore if a newer request started after this one
+    if (reqId !== activeRequestRef.current) return;
     if (resp.ok && resp.data) {
       const payload = resp.data as any;
       setRows(Array.isArray(payload?.data) ? payload.data : []);
@@ -377,19 +383,20 @@ export default function YouTubeAssets() {
         setInitialTotal(prev => (prev == null ? parsedTotal : prev));
       }
     } else {
+      // Only set error state if this is still the latest request
       setError('Failed to load assets');
       setRows([]);
       setPrevCursor(null);
       setNextCursor(null);
       setTotalStr(null);
     }
-    setLoading(false);
+    // Only clear loading if this is the latest request
+    if (reqId === activeRequestRef.current) setLoading(false);
   }, [debouncedSearch, selectedOrgId]);
 
   React.useEffect(() => {
     (async () => {
-      const run = async () => fetchAssets();
-      await run();
+      await fetchAssets();
     })();
     return () => {};
   }, [fetchAssets]);
@@ -455,7 +462,8 @@ export default function YouTubeAssets() {
       };
     }, [open]);
   const current = orgOptionsFlat.find(o => o.id === currentId) || null;
-  const currentLabel = current?.name || currentName || 'Select organization';
+  const noOrgSelected = (!currentId || currentId === '') && !currentName;
+  const currentLabel = noOrgSelected ? 'No organization' : (current?.name || currentName || 'Select organization');
     const filtered = React.useMemo(() => {
       const q = filter.trim().toLowerCase();
       if (!q) return orgOptionsFlat;
@@ -482,6 +490,14 @@ export default function YouTubeAssets() {
               />
             </div>
             <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+              <li>
+                <button
+                  onClick={() => { onChange(''); setOpen(false); }}
+                  className={`w-full text-left px-2 py-1 italic text-slate-500 dark:text-slate-400 hover:bg-indigo-50 dark:hover:bg-slate-700/60 ${noOrgSelected ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+                >
+                  No organization
+                </button>
+              </li>
               {filtered.map(opt => (
                 <li key={opt.id}>
                   <button
@@ -503,9 +519,16 @@ export default function YouTubeAssets() {
 
   const handleRowOrgChange = React.useCallback(async (assetId: string, newOrgId: string) => {
     // optimistic update UI
-    const selected = orgOptionsFlat.find(o => o.id === newOrgId) || null;
+    const selected = newOrgId ? (orgOptionsFlat.find(o => o.id === newOrgId) || null) : null;
     setSavingOrgByAsset(prev => ({ ...prev, [assetId]: true }));
-    setRows(prev => prev.map(r => r.asset_id === assetId ? { ...r, org: selected ? { id: selected.id, name: selected.name } : r.org } : r));
+    setRows(prev => prev.map(r => {
+      if (r.asset_id !== assetId) return r;
+      if (!selected) {
+        // No organization selected; remove org assignment
+        return { ...r, org: undefined } as any;
+      }
+      return { ...r, org: { id: selected.id, name: selected.name } };
+    }));
     try {
       const res = await editMatterAsset(assetId, { organization: newOrgId });
       if (!res.ok) {
@@ -679,7 +702,7 @@ export default function YouTubeAssets() {
                               open: true,
                               tone: 'info',
                               title: 'About Upload Updates',
-                              message: 'Select a CSV file and click Upload Update. The upload uses a secure link, shows progress with an ETA, and you can click again to cancel. After upload completes, processing happens on the server and may take a few minutes before changes appear.'
+                              message: 'Use this option to upload a CSV to bulk update the assigned organizations of YouTube assets.<br><br>First, create the CSV file with the target Asset IDs in a column entitled <code>asset_id</code> and their corresponding organization IDs in a column entitled <code>organization_id</code>.<br><br>Downloading CSV files of YouTube Assets and of Organizations help immensely with this process.<br><br>After upload completes, processing happens on the server and may take several minutes before changes appear.'
                             });
                           }}
                         >
@@ -719,10 +742,14 @@ export default function YouTubeAssets() {
           {!loading && rows.length > 0 && <Pagination />}
         </div>
 
-        <div className="divide-y divide-slate-200 dark:divide-slate-800">
+        <div className="relative min-h-[240px]">
           {loading && (
-            <div className="px-4 py-6 text-sm text-slate-500 dark:text-slate-400">Loading assets…</div>
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/60 dark:bg-slate-950/40 backdrop-blur-[1px] rounded-none z-10" aria-busy="true">
+              <Loader2 className="h-8 w-8 animate-spin text-indigo-600 dark:text-indigo-400" />
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-300 tracking-wide">Loading assets…</span>
+            </div>
           )}
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
           {!loading && error && (
             <div className="px-4 py-6 text-sm text-red-600 dark:text-red-400">{error}</div>
           )}
@@ -784,6 +811,7 @@ export default function YouTubeAssets() {
               </motion.div>
             );
           })}
+          </div>
         </div>
         {!loading && rows.length > 0 && (
           <div className="flex items-center justify-between gap-4 px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
@@ -807,13 +835,13 @@ export default function YouTubeAssets() {
           </div>
         )}
       </div>
-      {uploadDialog.open && (
+      {uploadDialog.open && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
           role="dialog" aria-modal="true" aria-labelledby="upload-result-title"
           onKeyDown={(e) => { if (e.key === 'Escape') setUploadDialog(d => ({ ...d, open: false })); }}
         >
-          <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={() => setUploadDialog(d => ({ ...d, open: false }))} />
+          <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-md" onClick={() => setUploadDialog(d => ({ ...d, open: false }))} />
           <div className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-xl p-6 flex flex-col gap-4">
             <div className="flex items-start gap-3">
               <div className={clsx(
@@ -833,7 +861,10 @@ export default function YouTubeAssets() {
               <div className="flex-1 min-w-0">
                 <h2 id="upload-result-title" className="text-base font-semibold text-slate-800 dark:text-slate-100">{uploadDialog.title}</h2>
                 {uploadDialog.message && (
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{uploadDialog.message}</p>
+                  <p
+                    className="mt-1 text-sm text-slate-600 dark:text-slate-300"
+                    dangerouslySetInnerHTML={{ __html: uploadDialog.message }}
+                  />
                 )}
               </div>
               <button
@@ -850,7 +881,8 @@ export default function YouTubeAssets() {
               >Close</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

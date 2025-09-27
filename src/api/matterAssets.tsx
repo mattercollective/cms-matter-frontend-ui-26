@@ -107,18 +107,50 @@ export async function downloadMatterAssets(
     // To show progress in the browser's native Downloads UI, do NOT fetch.
     // Instead, trigger a normal navigation download so the browser manages it.
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-      // Hidden iframe approach prevents leaving the page and works with cookies.
-      const iframe = document.createElement('iframe');
-      iframe.style.display = 'none';
-      iframe.width = '0';
-      iframe.height = '0';
-      iframe.src = endpoint; // cookies are included automatically
-      document.body.appendChild(iframe);
-      // Cleanup after some time (download will continue even after removing iframe)
-      setTimeout(() => {
-        try { document.body.removeChild(iframe); } catch { /* ignore */ }
-      }, 60_000);
-      return { ok: true };
+  return await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+        // Hidden iframe approach prevents leaving the page and works with cookies.
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        iframe.width = '0';
+        iframe.height = '0';
+
+        let settled = false;
+        let fallbackTimer: number | null = null;
+        let cleanupTimer: number | null = null;
+        const clearTimers = () => {
+          if (fallbackTimer != null) { try { window.clearTimeout(fallbackTimer); } catch {} fallbackTimer = null; }
+          if (cleanupTimer != null) { try { window.clearTimeout(cleanupTimer); } catch {} cleanupTimer = null; }
+        };
+        const settleOnce = () => {
+          if (settled) return;
+          settled = true;
+          clearTimers();
+          resolve({ ok: true });
+        };
+
+        // If the server responds with a document (or even an error page),
+        // load/error will fire. For attachment responses, some browsers will
+        // still fire load after headers are processed; to be robust, we also
+        // set a short fallback timeout so the UI doesn't get stuck.
+  const onLoad = () => settleOnce();
+  const onError = () => settleOnce();
+        iframe.addEventListener('load', onLoad, { once: true } as any);
+        iframe.addEventListener('error', onError, { once: true } as any);
+
+        // Fallback: if no event fires (common with pure attachment), assume
+        // the download started shortly after navigation.
+  const fallbackMs = 2500; // adjust if needed
+  fallbackTimer = window.setTimeout(settleOnce, fallbackMs) as unknown as number;
+
+        // Cleanup the iframe later (download continues independently)
+        const cleanupMs = 60_000;
+        cleanupTimer = window.setTimeout(() => {
+          try { document.body.removeChild(iframe); } catch { /* ignore */ }
+        }, cleanupMs) as unknown as number;
+
+        iframe.src = endpoint; // cookies are included automatically
+        document.body.appendChild(iframe);
+      });
     }
     return { ok: false, error: 'Not a browser environment' };
   } catch (e: any) {
