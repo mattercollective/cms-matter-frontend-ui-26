@@ -1,4 +1,4 @@
-export const apiBaseUrl = "http://localhost:5173/api2";
+export const apiBaseUrl = import.meta.env.VITE_API_URL;
 
 // Generic "envelope" style response used across simple endpoints.
 // When ok === true, optional data may be present (depends on endpoint).
