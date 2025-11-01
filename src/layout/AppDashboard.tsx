@@ -5,7 +5,7 @@ import MatterLogoWhite from "../assets/Matter_Logo_White.png";
 import { motion } from "framer-motion";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard, Library, Upload, FileText, BadgeDollarSign,
+  LayoutDashboard, Library, Upload,
   Building2, Files, ChevronDown, UserCircle2, Users, TvMinimalPlay
 } from "lucide-react";
 import { Sun, Moon } from "lucide-react";
@@ -45,8 +45,8 @@ export default function AppDashboard() {
     { label: "Dashboard", icon: LayoutDashboard, to: "/" },
     { label: "Content Library", icon: Library, to: "/content" },
     { label: "Upload Asset", icon: Upload, to: "/upload" },
-    { label: "Contracts", icon: FileText, to: "/contracts" },
-    { label: "Royalties", icon: BadgeDollarSign, to: "/royalties" },
+    //{ label: "Contracts", icon: FileText, to: "/contracts" },
+    //{ label: "Royalties", icon: BadgeDollarSign, to: "/royalties" },
   ];
 
   const navAdmin = [

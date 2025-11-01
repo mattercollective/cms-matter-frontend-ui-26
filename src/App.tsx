@@ -6,8 +6,8 @@ import AppDashboard from "./layout/AppDashboard";
 import DashboardHome from "@/pages/DashboardHome";
 import ContentLibrary from "@/pages/ContentLibrary";
 import UploadAsset from "@/pages/UploadAsset";
-import Contracts from "@/pages/Contracts";
-import Royalties from "@/pages/Royalties";
+// import Contracts from "@/pages/Contracts";
+// import Royalties from "@/pages/Royalties";
 import Orgs from "@/pages/Orgs";
 import Channels from "@/pages/Channels";
 import Users from "@/pages/Users";
@@ -110,8 +110,8 @@ export default function App() {
             <Route index element={<DashboardHome />} />
             <Route path="content" element={<ContentLibrary />} />
             <Route path="upload" element={<UploadAsset />} />
-            <Route path="contracts" element={<Contracts />} />
-            <Route path="royalties" element={<Royalties />} />
+            {/*<Route path="contracts" element={<Contracts />} />
+            <Route path="royalties" element={<Royalties />} />*/}
           </Route>
           {/* Admin-only routes */}
           <Route element={<RequireAdmin />}>

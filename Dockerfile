@@ -2,11 +2,6 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 
-# Build-time variables for Vite
-# ARG VITE_API_URL=http://localhost:5173/api2
-ARG VITE_API_URL=https://dev-cms.matter.is/api
-ENV VITE_API_URL=${VITE_API_URL}
-
 # Install deps
 COPY package*.json ./
 RUN npm ci

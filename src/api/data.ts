@@ -1,4 +1,4 @@
-export const apiBaseUrl = import.meta.env.VITE_API_URL;
+// apiBaseUrl removed: all API calls should use relative paths to current origin.
 
 // Generic "envelope" style response used across simple endpoints.
 // When ok === true, optional data may be present (depends on endpoint).

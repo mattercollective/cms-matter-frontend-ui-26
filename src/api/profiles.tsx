@@ -1,4 +1,4 @@
-import { apiBaseUrl, getCookie } from "@/api/data";
+import { getCookie } from "@/api/data";
 import type { DataResponse, ProfileResult } from "@/api/data";
 
 export const ProfileAccess = { Admin: 'admin', Normal: 'normal' } as const;
@@ -19,8 +19,7 @@ export type EditProfilePayload = Partial<CreateProfilePayload>;
 // Fetch all profiles. Returns DataResponse holding an array of ProfileResult.
 // Mirrors the error-handling and parsing style used in orgs.tsx.
 export async function getProfiles(search: string = '', access: ProfileAccess | undefined, order: ProfileOrder): Promise<DataResponse<ProfileResult[]>> {
-  const base = apiBaseUrl + '/profiles';
-  const url = new URL(base);
+  const url = new URL('/api/profiles', typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
   const trimmed = search.trim();
   if (trimmed.length > 0) url.searchParams.set('search', trimmed);
   if (access) url.searchParams.set('access', access);
@@ -39,7 +38,7 @@ export async function getProfiles(search: string = '', access: ProfileAccess | u
 
 // Fetch a single profile by id
 export async function getProfile(id: string): Promise<DataResponse<ProfileResult>> {
-  const endpoint = apiBaseUrl + '/profiles/' + encodeURIComponent(id);
+  const endpoint = '/api/profiles/' + encodeURIComponent(id);
   try {
     const res = await fetch(endpoint, {
       method: 'GET',
@@ -59,7 +58,7 @@ export async function getProfile(id: string): Promise<DataResponse<ProfileResult
 
 // Create a new profile
 export async function createProfile(payload: CreateProfilePayload): Promise<DataResponse<ProfileResult>> {
-  const endpoint = apiBaseUrl + '/profiles';
+  const endpoint = '/api/profiles';
   const csrf = getCookie('csrf');
   try {
     const res = await fetch(endpoint, {
@@ -83,7 +82,7 @@ export async function createProfile(payload: CreateProfilePayload): Promise<Data
 
 // Partial update of a profile
 export async function editProfile(id: string, updates: EditProfilePayload): Promise<DataResponse<ProfileResult>> {
-  const endpoint = apiBaseUrl + '/profiles/' + encodeURIComponent(id);
+  const endpoint = '/api/profiles/' + encodeURIComponent(id);
   const csrf = getCookie('csrf');
   try {
     const res = await fetch(endpoint, {
@@ -107,7 +106,7 @@ export async function editProfile(id: string, updates: EditProfilePayload): Prom
 
 // Delete a profile
 export async function deleteProfile(id: string): Promise<DataResponse<ProfileResult | undefined>> {
-  const endpoint = apiBaseUrl + '/profiles/' + encodeURIComponent(id);
+  const endpoint = '/api/profiles/' + encodeURIComponent(id);
   const csrf = getCookie('csrf');
   try {
     const res = await fetch(endpoint, {

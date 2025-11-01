@@ -1,4 +1,3 @@
-import { apiBaseUrl } from "@/api/data";
 import type { LoginPayload, DataResponse, OTPPayload } from "@/api/data";
 
 // Re-export LoginPayload to allow importing from this module (backwards compatibility)
@@ -7,7 +6,7 @@ export type { LoginPayload };
 // Request a one-time passcode (OTP) be sent to the user's email.
 // Posts { email } to /auth/otp and returns a DataResponse (no specific data expected).
 export async function requestOtp(payload: OTPPayload): Promise<DataResponse> {
-  const endpoint = apiBaseUrl + "/auth/otp";
+  const endpoint = "/api/auth/otp";
 
   try {
     const res = await fetch(endpoint, {
@@ -32,7 +31,7 @@ export async function requestOtp(payload: OTPPayload): Promise<DataResponse> {
 
 // Login/out
 export async function login(payload: LoginPayload): Promise<DataResponse> {
-  const endpoint = apiBaseUrl + "/login"; // assuming OTP-based login endpoint unchanged
+  const endpoint = "/api/login"; // assuming OTP-based login endpoint unchanged
 
   try {
     const res = await fetch(endpoint, {
@@ -56,7 +55,7 @@ export async function login(payload: LoginPayload): Promise<DataResponse> {
 }
 
 export async function logout(): Promise<DataResponse> {
-  const endpoint = apiBaseUrl + "/logout";
+  const endpoint = "/api/logout";
 
   try {
     const res = await fetch(endpoint, {
@@ -75,7 +74,7 @@ export async function logout(): Promise<DataResponse> {
 }
 
 export async function authMe(): Promise<DataResponse> {
-  const endpoint = apiBaseUrl + "/auth/me";
+  const endpoint = "/api/auth/me";
 
   try {
     const res = await fetch(endpoint, {
