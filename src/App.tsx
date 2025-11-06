@@ -5,7 +5,7 @@ import AppDashboard from "./layout/AppDashboard";
 
 import DashboardHome from "@/pages/DashboardHome";
 import ContentLibrary from "@/pages/ContentLibrary";
-import UploadAsset from "@/pages/UploadAsset";
+import Releases from "@/pages/Releases";
 // import Contracts from "@/pages/Contracts";
 // import Royalties from "@/pages/Royalties";
 import Orgs from "@/pages/Orgs";
@@ -67,8 +67,9 @@ export default function App() {
     const base = "Matter CMS";
     const map: Record<string, string> = {
       "/": "Dashboard",
-      "/content": "Content Library",
-      "/upload": "Upload Asset",
+  "/content": "Content Library",
+  "/releases": "Releases",
+  "/upload": "Releases",
       "/contracts": "Contracts",
       "/royalties": "Royalties",
       "/admin/orgs": "Organizations",
@@ -109,7 +110,8 @@ export default function App() {
           <Route path="/" element={<AppDashboard />}>
             <Route index element={<DashboardHome />} />
             <Route path="content" element={<ContentLibrary />} />
-            <Route path="upload" element={<UploadAsset />} />
+            <Route path="releases" element={<Releases />} />
+            <Route path="upload" element={<Navigate to="/releases" replace />} />
             {/*<Route path="contracts" element={<Contracts />} />
             <Route path="royalties" element={<Royalties />} />*/}
           </Route>

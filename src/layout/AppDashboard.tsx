@@ -5,8 +5,8 @@ import MatterLogoWhite from "../assets/Matter_Logo_White.png";
 import { motion } from "framer-motion";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard, Library, Upload,
-  Building2, Files, ChevronDown, UserCircle2, Users, TvMinimalPlay
+  LayoutDashboard, Library,
+  Building2, Files, ChevronDown, UserCircle2, Users, TvMinimalPlay, Disc3
 } from "lucide-react";
 import { Sun, Moon } from "lucide-react";
 import { useTheme } from "../theme/ThemeProvider"; // <-- Add this import
@@ -44,7 +44,7 @@ export default function AppDashboard() {
   const navPrimary = [
     { label: "Dashboard", icon: LayoutDashboard, to: "/" },
     { label: "Content Library", icon: Library, to: "/content" },
-    { label: "Upload Asset", icon: Upload, to: "/upload" },
+    { label: "Releases", icon: Disc3, to: "/releases" },
     //{ label: "Contracts", icon: FileText, to: "/contracts" },
     //{ label: "Royalties", icon: BadgeDollarSign, to: "/royalties" },
   ];

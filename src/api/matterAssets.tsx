@@ -36,7 +36,7 @@ export async function getMatterAssets(
   search?: string,
   org?: string
 ): Promise<DataResponse<MatterAssetsResponse>> {
-  const url = new URL("/api/matter-assets", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  const url = new URL("/api/admin/matter-assets", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
   if (dir && dir.length > 0) url.searchParams.set('dir', dir);
   if (cursor && cursor.length > 0) url.searchParams.set('cursor', cursor);
   if (search && search.trim().length > 0) url.searchParams.set('search', search.trim());
@@ -69,7 +69,7 @@ export async function editMatterAsset(
   id: string,
   payload: EditMatterAssetPayload
 ): Promise<DataResponse<MatterAssetItem>> {
-  const endpoint = "/api/matter-assets/" + encodeURIComponent(id);
+  const endpoint = "/api/admin/matter-assets/" + encodeURIComponent(id);
   const csrf = getCookie('csrf');
   try {
     const res = await fetch(endpoint, {
@@ -97,7 +97,7 @@ export async function downloadMatterAssets(
   search?: string,
   org?: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const url = new URL("/api/download/matter-assets", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  const url = new URL("/api/admin/download/matter-assets", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
   if (search && search.trim().length > 0) url.searchParams.set('search', search.trim());
   if (org && org.length > 0) url.searchParams.set('org', org);
   const endpoint = url.toString();
@@ -158,7 +158,7 @@ export async function downloadMatterAssets(
 
 // Request a signed URL for bulk Matter Assets update uploads
 export async function getSignedUrlForBulkMatterAssetsUpdate(): Promise<DataResponse<{ signedURL: string }>> {
-  const endpoint = '/api/signed-url/matter-assets';
+  const endpoint = '/api/admin/signed-url/matter-assets';
   const csrf = getCookie('csrf');
   try {
     const res = await fetch(endpoint, {

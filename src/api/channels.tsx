@@ -6,6 +6,8 @@ export interface ChannelItem {
   title: string;
   image_url?: string | null;
   organization?: string | { id?: string; name?: string } | null;
+  organization_id?: string | null;
+  organization_name?: string | null;
 }
 
 export interface ChannelsResponse {
@@ -17,7 +19,7 @@ export interface ChannelsResponse {
 
 // Fetch channels list from backend with optional cursor pagination and filters
 export async function getChannels(dir?: 'prev' | 'next', cursor?: string, search?: string, org?: string): Promise<DataResponse<ChannelsResponse>> {
-  const url = new URL('/api/channels', typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  const url = new URL('/api/admin/channels', typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
   const trimmed = (search || '').trim();
   if (trimmed.length > 0) url.searchParams.set('search', trimmed);
   if (dir && cursor) {
@@ -50,9 +52,34 @@ export async function getChannels(dir?: 'prev' | 'next', cursor?: string, search
   }
 }
 
+// Fetch logged-in user's accessible channels (non-admin scope)
+// GET /api/channels?search=...
+export async function getUserChannels(search?: string): Promise<DataResponse<ChannelItem[]>> {
+  const url = new URL('/api/channels', typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  const trimmed = (search || '').trim();
+  if (trimmed.length > 0) url.searchParams.set('search', trimmed);
+  const endpoint = url.toString();
+  try {
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    if (!res.ok) {
+      return { ok: false };
+    }
+    let raw: any = null;
+    try { raw = await res.json(); } catch (_e) {}
+    const arr: ChannelItem[] = Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : []);
+    return { ok: true, data: arr };
+  } catch (_e) {
+    return { ok: false };
+  }
+}
+
 // Download channels CSV with optional filters (mirrors Organizations/MatterAssets behavior)
 export async function downloadChannels(search?: string, org?: string): Promise<{ ok: boolean; error?: string }> {
-  const url = new URL('/api/download/channels', typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  const url = new URL('/api/admin/download/channels', typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
   const trimmed = (search || '').trim();
   if (trimmed.length > 0) url.searchParams.set('search', trimmed);
   if (org && org.length > 0) url.searchParams.set('org', org);
@@ -95,7 +122,7 @@ export async function downloadChannels(search?: string, org?: string): Promise<{
 
 // Edit a channel by id: currently supports updating organization assignment
 export async function editChannel(channelId: string, updates: { organization: string }): Promise<DataResponse<ChannelItem>> {
-  const endpoint = '/api/channels/' + encodeURIComponent(channelId);
+  const endpoint = '/api/admin/channels/' + encodeURIComponent(channelId);
   const csrf = getCookie('csrf');
   try {
     const res = await fetch(endpoint, {

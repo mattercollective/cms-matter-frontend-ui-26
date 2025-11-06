@@ -7,7 +7,7 @@ export interface CreateOrganizationPayload { name: string; parent?: string; }
 
 // Returns either a single OrganizationResult (root) or an array of roots.
 export async function getOrganizations(search: string): Promise<DataResponse<OrganizationResult | OrganizationResult[]>> {
-  const url: URL = new URL("/api/organizations", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  const url: URL = new URL("/api/admin/organizations", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
   if (search.length > 0) {
     const params: URLSearchParams = url.searchParams;
     params.set("search", search);
@@ -34,7 +34,7 @@ export async function getOrganizations(search: string): Promise<DataResponse<Org
 }
 
 export async function downloadOrganizations(search: string) {
-  const url: URL = new URL("/api/download/organizations", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  const url: URL = new URL("/api/admin/download/organizations", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
     if (search.length > 0) {
         const params: URLSearchParams = url.searchParams;
         params.set("search", search);
@@ -82,7 +82,7 @@ export async function downloadOrganizations(search: string) {
 // Create a new organization. Accepts name and optional parent id.
 // Returns the created OrganizationResult (server should respond with it) inside DataResponse.
 export async function createOrganization(payload: CreateOrganizationPayload): Promise<DataResponse<OrganizationResult>> {
-  const endpoint = '/api/organizations';
+  const endpoint = '/api/admin/organizations';
   const csrf = getCookie('csrf');
   console.log(csrf);
   try {
@@ -108,7 +108,7 @@ export async function createOrganization(payload: CreateOrganizationPayload): Pr
 
 // Partial update an existing organization by id. "updates" can contain name and/or parent.
 export async function editOrganization(id: string, updates: Partial<CreateOrganizationPayload>): Promise<DataResponse<OrganizationResult>> {
-  const endpoint = '/api/organizations/' + encodeURIComponent(id);
+  const endpoint = '/api/admin/organizations/' + encodeURIComponent(id);
   const csrf = getCookie('csrf');
   try {
     const res = await fetch(endpoint, {
@@ -133,7 +133,7 @@ export async function editOrganization(id: string, updates: Partial<CreateOrgani
 
 // Delete an organization by id. Returns ok true/false; server may return deleted object or nothing.
 export async function deleteOrganization(id: string): Promise<DataResponse<OrganizationResult | undefined>> {
-  const endpoint = '/api/organizations/' + encodeURIComponent(id);
+  const endpoint = '/api/admin/organizations/' + encodeURIComponent(id);
   const csrf = getCookie('csrf');
   try {
     const res = await fetch(endpoint, {
