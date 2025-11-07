@@ -537,7 +537,7 @@ export default function Channels() {
 																					<td className="px-3 py-2 text-slate-700 dark:text-slate-200">
 																						<div className="flex items-center gap-3">
 																							{c.image_url ? (
-																								<img src={c.image_url} alt="" className="h-8 w-8 rounded object-cover bg-slate-200 dark:bg-slate-700" />
+																								<img src={c.image_url} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded object-cover bg-slate-200 dark:bg-slate-700" />
 																							) : (
 																								<div className="h-8 w-8 rounded bg-slate-200 dark:bg-slate-700" />
 																							)}

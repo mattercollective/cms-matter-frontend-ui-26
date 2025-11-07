@@ -74,6 +74,24 @@ export default function ContentLibrary() {
 			return fp;
 		}
 	}, []);
+	
+	const formatDate = useCallback((dateString?: string): string => {
+		if (!dateString) return 'N/A';
+		try {
+			const date = new Date(dateString);
+			if (isNaN(date.getTime())) return 'N/A';
+			const month = String(date.getMonth() + 1).padStart(2, '0');
+			const day = String(date.getDate()).padStart(2, '0');
+			const year = String(date.getFullYear()).slice(-2);
+			let hours = date.getHours();
+			const minutes = String(date.getMinutes()).padStart(2, '0');
+			const ampm = hours >= 12 ? 'PM' : 'AM';
+			hours = hours % 12 || 12; // Convert to 12-hour format, 0 becomes 12
+			return `${month}/${day}/${year} ${hours}:${minutes} ${ampm}`;
+		} catch {
+			return 'N/A';
+		}
+	}, []);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
 	const [uploading, setUploading] = useState(false);
 	const [progress, setProgress] = useState(0);
@@ -385,6 +403,16 @@ export default function ContentLibrary() {
 											<div className="text-sm font-semibold text-slate-800 truncate dark:text-slate-100" title={item.name}>{item.name || 'Untitled'}</div>
 											<div className="mt-2 text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">Filename</div>
 											<div className="text-xs text-slate-500 truncate dark:text-slate-400" title={getFilenameFromPath(item.filepath)}>{getFilenameFromPath(item.filepath)}</div>
+											<div className="mt-2 grid grid-cols-2 gap-2">
+												<div>
+													<div className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">Updated On</div>
+													<div className="text-xs text-slate-500 dark:text-slate-400">{formatDate(item.updated_at)}</div>
+												</div>
+												<div>
+													<div className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">Created On</div>
+													<div className="text-xs text-slate-500 dark:text-slate-400">{formatDate(item.created_at)}</div>
+												</div>
+											</div>
 										</div>
 										<div className="mt-3 flex items-center gap-2">
 											<button

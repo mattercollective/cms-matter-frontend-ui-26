@@ -6,7 +6,7 @@ import { motion } from "framer-motion";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Library,
-  Building2, Files, ChevronDown, UserCircle2, Users, TvMinimalPlay, Disc3
+  Building2, Files, ChevronDown, UserCircle2, Users, TvMinimalPlay, Truck
 } from "lucide-react";
 import { Sun, Moon } from "lucide-react";
 import { useTheme } from "../theme/ThemeProvider"; // <-- Add this import
@@ -44,7 +44,7 @@ export default function AppDashboard() {
   const navPrimary = [
     { label: "Dashboard", icon: LayoutDashboard, to: "/" },
     { label: "Content Library", icon: Library, to: "/content" },
-    { label: "Releases", icon: Disc3, to: "/releases" },
+    { label: "Deliveries", icon: Truck, to: "/deliveries" },
     //{ label: "Contracts", icon: FileText, to: "/contracts" },
     //{ label: "Royalties", icon: BadgeDollarSign, to: "/royalties" },
   ];

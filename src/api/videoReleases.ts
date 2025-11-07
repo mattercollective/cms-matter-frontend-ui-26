@@ -113,3 +113,34 @@ export async function createVideoRelease(payload: VideoReleasePayload): Promise<
     return { ok: false };
   }
 }
+
+// PATCH /api/video-releases/{id}
+export async function updateVideoRelease(id: string | number, payload: VideoReleasePayload): Promise<DataResponse> {
+  try {
+    const csrf = getCookie('csrf');
+
+    const res = await fetch(`/api/video-releases/${id}`, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      return { ok: false };
+    }
+
+    let data: any = null;
+    try {
+      data = await res.json();
+    } catch (_e) {}
+
+    return { ok: true, data };
+  } catch (_e) {
+    return { ok: false };
+  }
+}
+

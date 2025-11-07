@@ -68,8 +68,10 @@ export default function App() {
     const map: Record<string, string> = {
       "/": "Dashboard",
   "/content": "Content Library",
-  "/releases": "Releases",
-  "/upload": "Releases",
+  "/deliveries": "Deliveries",
+  "/deliveries/new": "New Delivery",
+  "/deliveries/edit": "Edit Delivery",
+  "/upload": "Deliveries",
       "/contracts": "Contracts",
       "/royalties": "Royalties",
       "/admin/orgs": "Organizations",
@@ -110,8 +112,10 @@ export default function App() {
           <Route path="/" element={<AppDashboard />}>
             <Route index element={<DashboardHome />} />
             <Route path="content" element={<ContentLibrary />} />
-            <Route path="releases" element={<Releases />} />
-            <Route path="upload" element={<Navigate to="/releases" replace />} />
+            <Route path="deliveries" element={<Releases />} />
+            <Route path="deliveries/new" element={<Releases />} />
+            <Route path="deliveries/edit/:id" element={<Releases />} />
+            <Route path="upload" element={<Navigate to="/deliveries" replace />} />
             {/*<Route path="contracts" element={<Contracts />} />
             <Route path="royalties" element={<Royalties />} />*/}
           </Route>

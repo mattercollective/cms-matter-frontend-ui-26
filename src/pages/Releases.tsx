@@ -1,9 +1,10 @@
-import { Disc3, Video, Youtube, Fingerprint, Music2, Tv2, Info } from 'lucide-react';
+import { Disc3, Video, Youtube, Fingerprint, Music2, Tv2, Info, Package, Truck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { getContentLibrary, type ContentLibraryItem, getSignedVideoDownload } from '@/api/contentLibrary';
 import { getUserChannels, type ChannelItem } from '@/api/channels';
 import { getTerritories, type Territory, getGenres, type Genre, getParentalWarnings, type ParentalWarning } from '@/api/enums';
-import { createVideoRelease, getVideoReleases, type VideoRelease } from '@/api/videoReleases';
+import { createVideoRelease, updateVideoRelease, getVideoReleases, type VideoRelease } from '@/api/videoReleases';
 import { useToast } from '@/components/Toast';
 
 // Simple in-memory cache to avoid re-requesting signed URLs for previews
@@ -128,8 +129,21 @@ function getOrganizationName(orgId: string, channelId: string, channelsMap: Map<
 }
 
 export default function Releases() {
+	const navigate = useNavigate();
+	const params = useParams<{ id?: string }>();
+	
 	// Toast notifications
 	const { showToast, ToastComponent } = useToast();
+
+	// Detect if we're on /deliveries/new or /deliveries/edit/:id
+	const isNewRoute = window.location.pathname === '/deliveries/new';
+	const isEditRoute = window.location.pathname.startsWith('/deliveries/edit/');
+	const wizardOpen = isNewRoute || isEditRoute;
+
+	// Scroll to top when route changes
+	useEffect(() => {
+		window.scrollTo(0, 0);
+	}, [isNewRoute, isEditRoute, params.id]);
 
 	// Releases data (for the table outside wizard)
 	const [releases, setReleases] = useState<VideoRelease[]>([]);
@@ -139,8 +153,7 @@ export default function Releases() {
 	// Channels lookup for mapping IDs to names
 	const [channelsMap, setChannelsMap] = useState<Map<string, { title: string; orgName: string; imageUrl: string | null }>>(new Map());
 
-	// Wizard state
-	const [wizardOpen, setWizardOpen] = useState(false);
+	// Wizard state (removed wizardOpen - now derived from route)
 	const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
 	const [selectedVideoId, setSelectedVideoId] = useState<string | number | null>(null);
 	const [videoDuration, setVideoDuration] = useState<number | null>(null);
@@ -148,6 +161,10 @@ export default function Releases() {
 	const [delivery, setDelivery] = useState<null | 'combined' | 'video' | 'contentid'>(null);
 	const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
   const [selectedChannelOrg, setSelectedChannelOrg] = useState<string | null>(null);
+
+	// Edit mode state
+	const [isEditMode, setIsEditMode] = useState(false);
+	const [editingReleaseId, setEditingReleaseId] = useState<string | number | null>(null);
 
 	// Step 5 (Web Video details) state
 	const [webVideoTitle, setWebVideoTitle] = useState<string>('');
@@ -346,6 +363,148 @@ export default function Releases() {
 		}
 	}, [wizardOpen, step, channels.length, loadTopChannels]);
 
+	// Initialize wizard state based on route
+	useEffect(() => {
+		if (isNewRoute) {
+			// Reset everything for new delivery
+			setStep(1);
+			setIsEditMode(false);
+			setEditingReleaseId(null);
+			setSelectedVideoId(null);
+			setVideoDuration(null);
+			setReleaseType(null);
+			setDelivery(null);
+			setSelectedChannelId(null);
+			setSelectedChannelOrg(null);
+			setScheduledDate('');
+			setScheduledTime('');
+			setScheduledTimezone(defaultTz);
+			setWebVideoTitle('');
+			setWebVideoDescription('');
+			setWebVideoVisibility('Private');
+			setWebVideoContainsAI(false);
+			setWebVideoMatchPolicy('Monetize in all countries');
+			setCustomId('');
+			setWebVideoKeywordsList([]);
+			setWebVideoKeywordsInput('');
+			setSelectedTerritories([]);
+			territoriesFetchedRef.current = false;
+			setMusicSongTitle('');
+			setMusicMainArtists(['']);
+			setMusicFeaturedArtists([]);
+			setMusicGenre('');
+			setMusicSubgenre('');
+			setShowMusicSubgenre(false);
+			setMusicCopyrightYear('');
+			setMusicCopyrightText('');
+			setMusicReleaseDate('');
+			setMusicComposersList([]);
+			setMusicComposersInput('');
+			setMusicProducersList([]);
+			setMusicProducersInput('');
+			setMusicDirectorsList([]);
+			setMusicDirectorsInput('');
+			setMusicExplicit('');
+			setMusicAudioISRC('');
+			setMusicVideoISRC('');
+			setMusicUPCEAN('');
+		} else if (isEditRoute && params.id) {
+			// Load release data for editing
+			setIsEditMode(true);
+			setEditingReleaseId(params.id);
+			setStep(5);
+			
+			// Load channels if not already loaded (needed to display channel name)
+			if (channels.length === 0) {
+				loadTopChannels();
+			}
+			
+			// Find the release from the loaded releases
+			const release = releases.find(r => String(r.id) === String(params.id));
+			if (release) {
+				const isMusicVideo = release.delivery_type === 'ShortFormMusicalWorkVideo' || release.delivery_type === 'LongFormMusicalWorkVideo';
+				const releaseTypeValue: 'web' | 'music' = isMusicVideo ? 'music' : 'web';
+				const deliveryValue = release.delivery_method as 'combined' | 'video' | 'contentid';
+				
+				setSelectedVideoId(release.video_file);
+				setReleaseType(releaseTypeValue);
+				setDelivery(deliveryValue);
+				setSelectedChannelId(release.channel);
+				setSelectedChannelOrg(release.organization);
+				
+				if (isMusicVideo) {
+					setMusicSongTitle(release.song_title || '');
+					setMusicMainArtists(Array.isArray(release.artist) && release.artist.length > 0 ? release.artist : ['']);
+					setMusicFeaturedArtists(Array.isArray(release.featured_artist) ? release.featured_artist : []);
+					setMusicAudioISRC(release.audio_isrc || '');
+					setMusicVideoISRC(release.video_isrc || '');
+					setMusicUPCEAN(release.upc || '');
+					
+					const releaseData = release as any;
+					setMusicGenre(releaseData.genre || '');
+					setMusicSubgenre(releaseData.subgenre || '');
+					setShowMusicSubgenre(Boolean(releaseData.subgenre));
+					setMusicCopyrightYear(releaseData.copyright_year || '');
+					setMusicCopyrightText(releaseData.copyright_text || '');
+					setMusicReleaseDate(releaseData.release_date || '');
+					setMusicComposersList(Array.isArray(releaseData.composers) ? releaseData.composers : []);
+					setMusicProducersList(Array.isArray(releaseData.producers) ? releaseData.producers : []);
+					setMusicDirectorsList(Array.isArray(releaseData.directors) ? releaseData.directors : []);
+					setMusicExplicit(releaseData.explicit || '');
+				} else {
+					setWebVideoTitle(release.video_title || '');
+					const releaseData = release as any;
+					setWebVideoDescription(releaseData.description || '');
+					
+					const visibilityValue = releaseData.visibility ? (releaseData.visibility.charAt(0).toUpperCase() + releaseData.visibility.slice(1)) : 'Private';
+					setWebVideoVisibility(visibilityValue as any);
+					
+					setWebVideoKeywordsList(Array.isArray(releaseData.keywords) ? releaseData.keywords : []);
+					setWebVideoContainsAI(Boolean(releaseData.contains_ai_content));
+					setWebVideoMatchPolicy(releaseData.match_policy || 'Monetize in all countries');
+					setCustomId(releaseData.custom_id || '');
+					
+					if (releaseData.schedule_time) {
+						try {
+							// Parse the UTC datetime from database
+							const utcDate = new Date(releaseData.schedule_time);
+							
+							// Convert to user's default timezone
+							const formatter = new Intl.DateTimeFormat('en-CA', {
+								timeZone: defaultTz,
+								year: 'numeric',
+								month: '2-digit',
+								day: '2-digit',
+								hour: '2-digit',
+								minute: '2-digit',
+								hour12: false
+							});
+							
+							const parts = formatter.formatToParts(utcDate);
+							const year = parts.find(p => p.type === 'year')?.value;
+							const month = parts.find(p => p.type === 'month')?.value;
+							const day = parts.find(p => p.type === 'day')?.value;
+							const hour = parts.find(p => p.type === 'hour')?.value;
+							const minute = parts.find(p => p.type === 'minute')?.value;
+							
+							if (year && month && day) {
+								setScheduledDate(`${year}-${month}-${day}`);
+							}
+							if (hour && minute) {
+								setScheduledTime(`${hour}:${minute}`);
+							}
+							setScheduledTimezone(defaultTz);
+						} catch (e) {
+							console.error('Error parsing schedule_time:', e);
+						}
+					}
+					
+					setSelectedTerritories(Array.isArray(releaseData.territories) ? releaseData.territories : []);
+				}
+			}
+		}
+	}, [isNewRoute, isEditRoute, params.id, releases, defaultTz, channels.length, loadTopChannels]);
+
 	// Load releases and channels when component mounts and when wizard closes
 	useEffect(() => {
 		if (!wizardOpen) {
@@ -355,57 +514,11 @@ export default function Releases() {
 	}, [wizardOpen, loadReleases, loadChannelsForReleases]);
 
 	const startWizard = () => {
-		setWizardOpen(true);
-		setStep(1);
-		setSelectedVideoId(null);
-		setVideoDuration(null);
-		setReleaseType(null);
-		setDelivery(null);
-    setSelectedChannelId(null);
-    setSelectedChannelOrg(null);
-		setScheduledDate('');
-		setScheduledTime('');
-		setScheduledTimezone(defaultTz);
-
-		// Reset Step 5 state
-		setWebVideoTitle('');
-		setWebVideoDescription('');
-		setWebVideoVisibility('Private');
-		setWebVideoContainsAI(false);
-		setWebVideoMatchPolicy('Monetize in all countries');
-		setCustomId('');
-			setWebVideoKeywordsList([]);
-			setWebVideoKeywordsInput('');
-		setSelectedTerritories([]);
-		territoriesFetchedRef.current = false;
-
-		// Reset Step 5 (Music) state
-		setMusicSongTitle('');
-		setMusicMainArtists(['']);
-		setMusicFeaturedArtists([]);
-		setMusicGenre('');
-		setMusicSubgenre('');
-		setShowMusicSubgenre(false);
-		setMusicCopyrightYear('');
-		setMusicCopyrightText('');
-		setMusicReleaseDate('');
-		setMusicComposersList([]);
-		setMusicComposersInput('');
-		setMusicProducersList([]);
-		setMusicProducersInput('');
-		setMusicDirectorsList([]);
-		setMusicDirectorsInput('');
-		setMusicExplicit('');
-		setMusicAudioISRC('');
-		setMusicVideoISRC('');
-		setMusicUPCEAN('');
+		navigate('/deliveries/new');
 	};
 
 	const cancelWizard = () => {
-		setWizardOpen(false);
-		setStep(1);
-		setSelectedVideoId(null);
-		setVideoDuration(null);
+		navigate('/deliveries');
 		setReleaseType(null);
 		setDelivery(null);
     setSelectedChannelId(null);
@@ -446,6 +559,15 @@ export default function Releases() {
 		setMusicAudioISRC('');
 		setMusicVideoISRC('');
 		setMusicUPCEAN('');
+
+		// Reset edit mode state
+		setIsEditMode(false);
+		setEditingReleaseId(null);
+	};
+
+	const handleEditClick = (release: VideoRelease) => {
+		// Navigate to edit route with release ID
+		navigate(`/deliveries/edit/${release.id}`);
 	};
 
 	const goBack = () => {
@@ -652,11 +774,18 @@ export default function Releases() {
 					{/* Body */}
 					<div className="flex-1 px-6 py-10 flex items-center justify-center">
 							<div className="w-full max-w-3xl text-center">
-								<div className="text-[10px] uppercase tracking-wide text-slate-400 mb-4">Step {step} of {totalSteps}</div>
-							{step === 1 && (
+								{/* Show step indicator only when not in edit mode */}
+								{!isEditMode && (
+									<div className="text-[10px] uppercase tracking-wide text-slate-400 mb-4">Step {step} of {totalSteps}</div>
+								)}
+								{/* Show edit mode indicator */}
+								{isEditMode && (
+									<div className="text-[10px] uppercase tracking-wide text-slate-400 mb-4">Edit Release</div>
+								)}
+							{!isEditMode && step === 1 && (
 								<div>
 									<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-2">Choose a video</h2>
-									<p className="text-sm text-slate-500 dark:text-slate-400 mb-6">Search and select a video from your Content Library to continue. The most recent 3 you edited are shown for convenience.</p>
+									<p className="text-sm text-slate-500 dark:text-slate-400 mb-6">Search and select a video from your Content Library to continue.<br></br>The most recent 3 videos you've touched are shown for convenience.</p>
 
 									{/* Search input */}
 									<div className="max-w-md mx-auto mb-6">
@@ -722,9 +851,9 @@ export default function Releases() {
 								</div>
 							)}
 
-							{step === 2 && (
+							{!isEditMode && step === 2 && (
 								<div>
-									<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-2">What type of release is this?</h2>
+									<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-2">What type of delivery is this?</h2>
 									<p className="text-sm text-slate-500 dark:text-slate-400 mb-8">Choose the release category to continue</p>
 
 									<div className="grid grid-cols-1 sm:grid-cols-2 gap-6 place-items-stretch">
@@ -772,7 +901,7 @@ export default function Releases() {
 								</div>
 							)}
 
-							{step === 3 && (
+							{!isEditMode && step === 3 && (
 								<div>
 									<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-2">How do you want to deliver it?</h2>
 									<p className="text-sm text-slate-500 dark:text-slate-400 mb-8">Choose your delivery configuration</p>
@@ -846,7 +975,7 @@ export default function Releases() {
 								</div>
 							)}
 
-							{step === 4 && (
+							{!isEditMode && step === 4 && (
 								<div>
 									<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-2">{delivery === 'contentid' ? 'What channel do you want to associate with this release?' : 'What channel do you want this release to be on?'}</h2>
 									<p className="text-sm text-slate-500 dark:text-slate-400 mb-6">{delivery === 'contentid' ? "Don't worry. Since this is a Content ID only release, it won't appear on the channel you select." : 'Pick a channel. You can search to narrow it down.'}</p>
@@ -894,7 +1023,7 @@ export default function Releases() {
 													<div className="flex items-center gap-4">
 														<div className="h-14 w-14 rounded-full overflow-hidden ring-1 ring-slate-200 dark:ring-slate-700 bg-slate-100 dark:bg-slate-800">
 															{ch.image_url ? (
-																<img src={ch.image_url} alt={ch.title} className="h-full w-full object-cover" />
+																<img src={ch.image_url} alt={ch.title} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
 															) : (
 																<div className="h-full w-full grid place-items-center text-slate-400"><Tv2 className="h-6 w-6" /></div>
 															)}
@@ -929,7 +1058,7 @@ export default function Releases() {
 							{/* Step 5: Web Video details */}
 							{step === 5 && releaseType === 'web' && (
 								<div>
-									<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-2">Video details</h2>
+									<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-2">Web video details</h2>
 									<p className="text-sm text-slate-500 dark:text-slate-400">Provide metadata and policy for your web video</p>
 
 									{/* Breadcrumb of previous selections */}
@@ -1273,7 +1402,7 @@ export default function Releases() {
 					{step === 5 && releaseType === 'music' && (
 						<div className="px-6 -mt-10">
 							<div className="w-full max-w-3xl mx-auto text-center">
-								<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-2">Music Video details</h2>
+								<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-2">Music video details</h2>
 								<p className="text-sm text-slate-500 dark:text-slate-400">Provide metadata for your music video</p>
 
 								{/* Breadcrumb of previous selections */}
@@ -2131,7 +2260,7 @@ export default function Releases() {
 					{/* Footer (no frame, near bottom) */}
 					<div className="mt-10 px-6 py-4 flex items-center justify-center">
 						<div className="flex items-center gap-2">
-							{step > 1 && (
+							{!isEditMode && step > 1 && (
 								<button
 									onClick={goBack}
 									className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 active:bg-slate-100 dark:text-slate-300 dark:ring-slate-800 dark:hover:bg-slate-800"
@@ -2239,17 +2368,30 @@ export default function Releases() {
 										};
 										console.log('Final Web Video JSON:', JSON.stringify(finalData, null, 2));
 										
-										// POST to API
-										createVideoRelease(finalData).then((res) => {
-											if (res.ok) {
-												console.log('Video release created successfully:', res.data);
-												// Close wizard and return to releases page
-												setWizardOpen(false);
-											} else {
-												console.error('Failed to create video release');
-												// TODO: Show error message
-											}
-										});
+										// POST or PATCH to API based on edit mode
+										if (isEditMode && editingReleaseId) {
+											updateVideoRelease(editingReleaseId, finalData).then((res) => {
+												if (res.ok) {
+													console.log('Video release updated successfully:', res.data);
+													showToast('Release updated successfully', 'success');
+													navigate("/deliveries");
+												} else {
+													console.error('Failed to update video release');
+													showToast('Failed to update release', 'error');
+												}
+											});
+										} else {
+											createVideoRelease(finalData).then((res) => {
+												if (res.ok) {
+													console.log('Video release created successfully:', res.data);
+													showToast('Release created successfully', 'success');
+													navigate("/deliveries");
+												} else {
+													console.error('Failed to create video release');
+													showToast('Failed to create release', 'error');
+												}
+											});
+										}
 									}}
 									className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-400/60"
 								>
@@ -2389,17 +2531,30 @@ export default function Releases() {
 										};
 										console.log('Final Music Video JSON:', JSON.stringify(finalData, null, 2));
 										
-										// POST to API
-										createVideoRelease(finalData).then((res) => {
-											if (res.ok) {
-												console.log('Video release created successfully:', res.data);
-												// Close wizard and return to releases page
-												setWizardOpen(false);
-											} else {
-												console.error('Failed to create video release');
-												// TODO: Show error message
-											}
-										});
+										// POST or PATCH to API based on edit mode
+										if (isEditMode && editingReleaseId) {
+											updateVideoRelease(editingReleaseId, finalData).then((res) => {
+												if (res.ok) {
+													console.log('Video release updated successfully:', res.data);
+													showToast('Release updated successfully', 'success');
+													navigate("/deliveries");
+												} else {
+													console.error('Failed to update video release');
+													showToast('Failed to update release', 'error');
+												}
+											});
+										} else {
+											createVideoRelease(finalData).then((res) => {
+												if (res.ok) {
+													console.log('Video release created successfully:', res.data);
+													showToast('Release created successfully', 'success');
+													navigate("/deliveries");
+												} else {
+													console.error('Failed to create video release');
+													showToast('Failed to create release', 'error');
+												}
+											});
+										}
 									}}
 									className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-400/60"
 								>
@@ -2414,11 +2569,11 @@ export default function Releases() {
 					{/* Page title with icon (match Content Library style) */}
 					<div className="mb-5 flex items-center gap-3">
 						<div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
-							<Disc3 className="h-5 w-5" />
+							<Truck className="h-5 w-5" />
 						</div>
 						<div>
-							<h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">Releases</h1>
-							<p className="text-xs text-slate-500 dark:text-slate-400">Manage your music releases and catalogs</p>
+							<h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">Deliveries</h1>
+							<p className="text-xs text-slate-500 dark:text-slate-400">Manage your video deliveries and releases</p>
 						</div>
 					</div>
 
@@ -2427,16 +2582,32 @@ export default function Releases() {
 						<button
 							type="button"
 							onClick={startWizard}
-							className="inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/50 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/60 active:bg-indigo-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
+							className="relative w-full inline-flex items-center justify-center gap-3 overflow-hidden rounded-2xl bg-indigo-600 px-6 py-4 text-lg font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/50 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/60 active:bg-indigo-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
 						>
-							New Release
+							<span className="relative z-10 inline-flex items-center gap-2">
+								<Package className="h-6 w-6" />
+								<span>New Delivery</span>
+							</span>
 						</button>
+					</div>
+
+					{/* Search bar */}
+					<div className="mb-4">
+						<div className="relative">
+							<svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+							<input
+								value=""
+								onChange={() => {}}
+								placeholder="Search deliveries…"
+								className="w-full rounded-lg bg-white border border-slate-300 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
+							/>
+						</div>
 					</div>
 
 					{/* Releases Table */}
 					<div className="rounded-2xl border bg-white/70 backdrop-blur shadow-xl border-slate-200 dark:border-slate-800 dark:bg-slate-950/70">
 						<div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800">
-							<div className="text-xs font-medium text-slate-600 dark:text-slate-400">Video Releases</div>
+							<div className="text-xs font-medium text-slate-600 dark:text-slate-400">Video Deliveries</div>
 						</div>
 						<div className="overflow-x-auto">
 							{loadingReleases ? (
@@ -2455,7 +2626,8 @@ export default function Releases() {
 								<table className="w-full text-sm">
 									<thead className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800">
 										<tr>
-											<th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 dark:text-slate-300">Delivered</th>
+											<th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 dark:text-slate-300">Sent</th>
+											<th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 dark:text-slate-300">Status</th>
 											<th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 dark:text-slate-300">Video Info</th>
 											<th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 dark:text-slate-300">Music Metadata</th>
 											<th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 dark:text-slate-300">Actions</th>
@@ -2484,6 +2656,11 @@ export default function Releases() {
 														<span className="text-slate-700 dark:text-slate-300 text-sm font-medium">—</span>
 													)}
 												</td>
+												<td className="px-4 py-3 whitespace-nowrap">
+													<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-600/20 dark:text-emerald-300">
+														Delivered
+													</span>
+												</td>
 												<td className="px-4 py-3">
 													<div className="flex flex-col gap-1.5">
 														{/* Video Title */}
@@ -2499,7 +2676,8 @@ export default function Releases() {
 																	{channelInfo.imageUrl && (
 																		<img 
 																			src={channelInfo.imageUrl} 
-																			alt={channelInfo.title}
+																			alt=""
+																			referrerPolicy="no-referrer"
 																			className="w-5 h-5 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 flex-shrink-0"
 																		/>
 																	)}
@@ -2571,6 +2749,7 @@ export default function Releases() {
 													<div className="flex gap-2">
 														<button
 															type="button"
+															onClick={() => handleEditClick(release)}
 															className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 dark:text-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg transition-colors"
 														>
 															Edit
@@ -2592,7 +2771,7 @@ export default function Releases() {
 						</div>
 						<div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50">
 							<div className="text-xs text-slate-500 dark:text-slate-400">
-								{releases.length} {releases.length === 1 ? 'release' : 'releases'}
+								{releases.length} {releases.length === 1 ? 'delivery' : 'deliveries'}
 							</div>
 						</div>
 					</div>
