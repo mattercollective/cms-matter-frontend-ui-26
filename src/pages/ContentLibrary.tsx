@@ -59,6 +59,35 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 	);
 });
 
+function generateMonthYearOptions(): { value: string; label: string }[] {
+	const options: { value: string; label: string }[] = [{ value: 'all', label: 'All' }];
+	const startDate = new Date(2025, 9, 1); // November 2025 (month is 0-indexed)
+	const currentDate = new Date();
+	
+	let currentMonth = startDate.getMonth();
+	let currentYear = startDate.getFullYear();
+	const endMonth = currentDate.getMonth();
+	const endYear = currentDate.getFullYear();
+	
+	while (currentYear < endYear || (currentYear === endYear && currentMonth <= endMonth)) {
+		const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 
+			'July', 'August', 'September', 'October', 'November', 'December'];
+		const monthNum = String(currentMonth + 1).padStart(2, '0');
+		options.push({
+			value: `${currentYear}-${monthNum}`,
+			label: `${monthNames[currentMonth]} ${currentYear}`
+		});
+		
+		currentMonth++;
+		if (currentMonth > 11) {
+			currentMonth = 0;
+			currentYear++;
+		}
+	}
+	
+	return options;
+}
+
 export default function ContentLibrary() {
 	const getFilenameFromPath = useCallback((fp: string): string => {
 		if (!fp) return '';
@@ -102,6 +131,8 @@ export default function ContentLibrary() {
 	const [itemsError, setItemsError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+	const [selectedMonthYear, setSelectedMonthYear] = useState<string>('all');
+	const [orderBy, setOrderBy] = useState<string>('updated_at');
   const debounceRef = useRef<number | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<string | number>>(new Set());
 	const [renameOpen, setRenameOpen] = useState(false);
@@ -114,10 +145,11 @@ export default function ContentLibrary() {
 	const [deleteError, setDeleteError] = useState<string | null>(null);
 	const [deletingConfirm, setDeletingConfirm] = useState(false);
 
-	const loadItems = useCallback(async (q?: string) => {
+	const loadItems = useCallback(async (q?: string, order?: string) => {
 		setLoadingItems(true);
 		setItemsError(null);
-		const res = await getContentLibrary(q);
+		const method = order === 'name' ? 'asc' : undefined;
+		const res = await getContentLibrary(q, order, method);
 		if (res.ok && Array.isArray(res.data)) {
 			setItems(res.data);
 		} else {
@@ -134,8 +166,19 @@ export default function ContentLibrary() {
   }, [search]);
 
 	useEffect(() => {
-		loadItems(debouncedSearch);
-	}, [debouncedSearch, loadItems]);
+		// Build search query with month/year filter
+		let searchQuery = debouncedSearch;
+		
+		if (selectedMonthYear && selectedMonthYear !== 'all') {
+			const [year, month] = selectedMonthYear.split('-');
+			const monthYearFilter = `month:${month} year:${year}`;
+			searchQuery = searchQuery 
+				? `${searchQuery} ${monthYearFilter}` 
+				: monthYearFilter;
+		}
+		
+		loadItems(searchQuery, orderBy);
+	}, [debouncedSearch, selectedMonthYear, orderBy, loadItems]);
 
 	const handleClickUpload = useCallback(() => {
 		fileInputRef.current?.click();
@@ -199,7 +242,7 @@ export default function ContentLibrary() {
 			setProgress(100);
 			setStatus('Upload complete');
 			// refresh list
-			await loadItems();
+			await loadItems(debouncedSearch, orderBy);
 		} catch (err: any) {
 			setError(err?.message || 'Unexpected error');
 			setStatus(null);
@@ -208,7 +251,7 @@ export default function ContentLibrary() {
 			// Reset the input so the same file can be selected again if needed
 			if (fileInputRef.current) fileInputRef.current.value = '';
 		}
-	}, []);
+	}, [debouncedSearch, orderBy]);
 
 		const handleDelete = useCallback(async (id?: string | number): Promise<boolean> => {
 			if (id == null) return false;
@@ -289,7 +332,7 @@ export default function ContentLibrary() {
 					// Optimistically update local state
 					setItems(prev => prev.map(it => it.id === renameTarget.id ? { ...it, name: newName } : it));
 					// Also re-fetch the list with the current search to ensure server-side filters/sorting are reflected
-					await loadItems(debouncedSearch);
+					await loadItems(debouncedSearch, orderBy);
 					closeRename();
 				} else {
 					setRenameError('Failed to update name');
@@ -299,7 +342,7 @@ export default function ContentLibrary() {
 			} finally {
 				setRenaming(false);
 			}
-		}, [renameTarget, renameValue, closeRename, loadItems, debouncedSearch]);
+		}, [renameTarget, renameValue, closeRename, loadItems, debouncedSearch, orderBy]);
 
 
 
@@ -358,20 +401,50 @@ export default function ContentLibrary() {
 				)}
 			</div>
 
-				{/* Search bar under upload */}
-				<div className="mb-4">
-					<div className="relative">
-						<svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-						<input
-							value={search}
-							onChange={(e) => setSearch(e.target.value)}
-							placeholder="Search videos…"
-							className="w-full rounded-lg bg-white border border-slate-300 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
-						/>
-					</div>
+			{/* Search bar and Month/Year Filter */}
+			<div className="mb-4 flex gap-3">
+				<div className="relative flex-1">
+					<svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+					<input
+						value={search}
+						onChange={(e) => setSearch(e.target.value)}
+						placeholder="Search videos…"
+						className="w-full rounded-lg bg-white border border-slate-300 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
+					/>
 				</div>
-
-			{/* Cards container */}
+				<div className="flex items-center gap-2">
+					<label htmlFor="month-year-filter" className="text-sm font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
+						Filter by month:
+					</label>
+					<select
+						id="month-year-filter"
+						value={selectedMonthYear}
+						onChange={(e) => setSelectedMonthYear(e.target.value)}
+						className="min-w-[180px] rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+					>
+						{generateMonthYearOptions().map((option) => (
+							<option key={option.value} value={option.value}>
+								{option.label}
+							</option>
+						))}
+					</select>
+				</div>
+				<div className="flex items-center gap-2">
+					<label htmlFor="order-by-filter" className="text-sm font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
+						Ordered by:
+					</label>
+					<select
+						id="order-by-filter"
+						value={orderBy}
+						onChange={(e) => setOrderBy(e.target.value)}
+						className="min-w-[180px] rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+					>
+						<option value="updated_at">Last Updated Date</option>
+						<option value="created_at">Created Date</option>
+						<option value="name">Name</option>
+					</select>
+				</div>
+			</div>			{/* Cards container */}
 			<div className="rounded-2xl border bg-white/70 backdrop-blur shadow-xl min-h-[300px] border-slate-200 dark:border-slate-800 dark:bg-slate-950/70">
 				<div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800">
 					<div className="text-xs text-slate-500 dark:text-slate-400">Content Library</div>

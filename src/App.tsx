@@ -3,13 +3,13 @@ import React from "react";
 import AppDashboard from "./layout/AppDashboard";
 //import RequireAuth from "./routes/RequireAuth"; // from your login setup
 
-import DashboardHome from "@/pages/DashboardHome";
 import ContentLibrary from "@/pages/ContentLibrary";
 import Releases from "@/pages/Releases";
 // import Contracts from "@/pages/Contracts";
 // import Royalties from "@/pages/Royalties";
 import Orgs from "@/pages/Orgs";
 import Channels from "@/pages/Channels";
+import UserChannels from "@/pages/UserChannels";
 import Users from "@/pages/Users";
 import YouTubeAssets from "@/pages/YouTubeAssets";
 import Login from "@/pages/Login"; // your existing login page
@@ -66,12 +66,12 @@ export default function App() {
     const location = useLocation();
     const base = "Matter CMS";
     const map: Record<string, string> = {
-      "/": "Dashboard",
-  "/content": "Content Library",
+      "/": "Content Library",
   "/deliveries": "Deliveries",
   "/deliveries/new": "New Delivery",
   "/deliveries/edit": "Edit Delivery",
   "/upload": "Deliveries",
+  "/channels": "Channels",
       "/contracts": "Contracts",
       "/royalties": "Royalties",
       "/admin/orgs": "Organizations",
@@ -110,12 +110,12 @@ export default function App() {
         {/* Protected app routes */}
         <Route element={<RequireAuth />}>
           <Route path="/" element={<AppDashboard />}>
-            <Route index element={<DashboardHome />} />
-            <Route path="content" element={<ContentLibrary />} />
+            <Route index element={<ContentLibrary />} />
             <Route path="deliveries" element={<Releases />} />
             <Route path="deliveries/new" element={<Releases />} />
             <Route path="deliveries/edit/:id" element={<Releases />} />
             <Route path="upload" element={<Navigate to="/deliveries" replace />} />
+            <Route path="channels" element={<UserChannels />} />
             {/*<Route path="contracts" element={<Contracts />} />
             <Route path="royalties" element={<Royalties />} />*/}
           </Route>

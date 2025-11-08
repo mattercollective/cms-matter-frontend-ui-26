@@ -8,12 +8,18 @@ export interface ContentLibraryItem {
   updated_at?: string;
 }
 
-// GET /api/content-library?search=... -> list of items
-export async function getContentLibrary(search?: string): Promise<DataResponse<ContentLibraryItem[]>> {
+// GET /api/content-library?search=...&order=...&method=... -> list of items
+export async function getContentLibrary(search?: string, order?: string, method?: string): Promise<DataResponse<ContentLibraryItem[]>> {
   const origin = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : 'http://localhost';
   const url = new URL('/api/content-library', origin);
   if (search && search.trim().length > 0) {
     url.searchParams.set('search', search.trim());
+  }
+  if (order && order.trim().length > 0) {
+    url.searchParams.set('order', order.trim());
+  }
+  if (method && method.trim().length > 0) {
+    url.searchParams.set('method', method.trim());
   }
   const endpoint = url.toString();
   try {

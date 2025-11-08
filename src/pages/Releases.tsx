@@ -1,4 +1,4 @@
-import { Disc3, Video, Youtube, Fingerprint, Music2, Tv2, Info, Package, Truck } from 'lucide-react';
+import { Video, Youtube, Fingerprint, Music2, Tv2, Info, Package, Truck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getContentLibrary, type ContentLibraryItem, getSignedVideoDownload } from '@/api/contentLibrary';
@@ -128,6 +128,35 @@ function getOrganizationName(orgId: string, channelId: string, channelsMap: Map<
 	return orgId || '—';
 }
 
+function generateMonthYearOptions(): { value: string; label: string }[] {
+	const options: { value: string; label: string }[] = [{ value: 'all', label: 'All' }];
+	const startDate = new Date(2025, 9, 1); // October 2025 (month is 0-indexed)
+	const currentDate = new Date();
+	
+	let currentMonth = startDate.getMonth();
+	let currentYear = startDate.getFullYear();
+	const endMonth = currentDate.getMonth();
+	const endYear = currentDate.getFullYear();
+	
+	while (currentYear < endYear || (currentYear === endYear && currentMonth <= endMonth)) {
+		const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 
+			'July', 'August', 'September', 'October', 'November', 'December'];
+		const monthNum = String(currentMonth + 1).padStart(2, '0');
+		options.push({
+			value: `${currentYear}-${monthNum}`,
+			label: `${monthNames[currentMonth]} ${currentYear}`
+		});
+		
+		currentMonth++;
+		if (currentMonth > 11) {
+			currentMonth = 0;
+			currentYear++;
+		}
+	}
+	
+	return options;
+}
+
 export default function Releases() {
 	const navigate = useNavigate();
 	const params = useParams<{ id?: string }>();
@@ -149,6 +178,9 @@ export default function Releases() {
 	const [releases, setReleases] = useState<VideoRelease[]>([]);
 	const [loadingReleases, setLoadingReleases] = useState<boolean>(false);
 	const [releasesError, setReleasesError] = useState<string | null>(null);
+	const [releasesSearch, setReleasesSearch] = useState<string>('');
+	const [debouncedReleasesSearch, setDebouncedReleasesSearch] = useState<string>('');
+	const [selectedMonthYear, setSelectedMonthYear] = useState<string>('all');
 
 	// Channels lookup for mapping IDs to names
 	const [channelsMap, setChannelsMap] = useState<Map<string, { title: string; orgName: string; imageUrl: string | null }>>(new Map());
@@ -262,12 +294,18 @@ export default function Releases() {
 	const [search, setSearch] = useState('');
 	const [debouncedSearch, setDebouncedSearch] = useState('');
 	const debounceRef = useRef<number | null>(null);
+	const releasesDebounceRef = useRef<number | null>(null);
 
 	// Channels data for Step 4 (client-side search only)
 	const [channels, setChannels] = useState<ChannelItem[]>([]);
 	const [loadingChannels, setLoadingChannels] = useState<boolean>(false);
 	const [channelsError, setChannelsError] = useState<string | null>(null);
 	const [channelSearch, setChannelSearch] = useState('');
+
+	// Confirmation dialog state
+	const [showConfirmDialog, setShowConfirmDialog] = useState<boolean>(false);
+	const [pendingDeliveryAction, setPendingDeliveryAction] = useState<(() => void) | null>(null);
+	const [isDelivering, setIsDelivering] = useState<boolean>(false);
 
 	const loadItems = useCallback(async (q?: string) => {
 		setLoadingItems(true);
@@ -295,6 +333,13 @@ export default function Releases() {
 		loadItems(debouncedSearch);
 	}, [debouncedSearch, loadItems, wizardOpen]);
 
+	// Debounce releases search
+	useEffect(() => {
+		if (releasesDebounceRef.current) window.clearTimeout(releasesDebounceRef.current);
+		releasesDebounceRef.current = window.setTimeout(() => setDebouncedReleasesSearch(releasesSearch.trim()), 300) as unknown as number;
+		return () => { if (releasesDebounceRef.current) window.clearTimeout(releasesDebounceRef.current); };
+	}, [releasesSearch]);
+
 	const loadTopChannels = useCallback(async () => {
 		setLoadingChannels(true);
 		setChannelsError(null);
@@ -315,11 +360,11 @@ export default function Releases() {
 		}
 	}, []);
 
-	const loadReleases = useCallback(async () => {
+	const loadReleases = useCallback(async (search?: string) => {
 		setLoadingReleases(true);
 		setReleasesError(null);
 		try {
-			const res = await getVideoReleases();
+			const res = await getVideoReleases(search);
 			if (res.ok && Array.isArray(res.data)) {
 				setReleases(res.data);
 			} else {
@@ -432,6 +477,8 @@ export default function Releases() {
 				setSelectedChannelId(release.channel);
 				setSelectedChannelOrg(release.organization);
 				
+				const releaseData = release as any;
+				
 				if (isMusicVideo) {
 					setMusicSongTitle(release.song_title || '');
 					setMusicMainArtists(Array.isArray(release.artist) && release.artist.length > 0 ? release.artist : ['']);
@@ -440,7 +487,6 @@ export default function Releases() {
 					setMusicVideoISRC(release.video_isrc || '');
 					setMusicUPCEAN(release.upc || '');
 					
-					const releaseData = release as any;
 					setMusicGenre(releaseData.genre || '');
 					setMusicSubgenre(releaseData.subgenre || '');
 					setShowMusicSubgenre(Boolean(releaseData.subgenre));
@@ -451,9 +497,58 @@ export default function Releases() {
 					setMusicProducersList(Array.isArray(releaseData.producers) ? releaseData.producers : []);
 					setMusicDirectorsList(Array.isArray(releaseData.directors) ? releaseData.directors : []);
 					setMusicExplicit(releaseData.explicit || '');
+					
+					// Also populate web video fields for Music Videos (used in the form)
+					setWebVideoTitle(release.video_title || '');
+					setWebVideoDescription(releaseData.description || '');
+					setWebVideoKeywordsList(Array.isArray(releaseData.keywords) ? releaseData.keywords : []);
+					setWebVideoContainsAI(Boolean(releaseData.contains_ai_content));
+					setWebVideoMatchPolicy(releaseData.match_policy || 'Monetize in all countries');
+					setCustomId(releaseData.custom_id || '');
+					
+					const visibilityValue = releaseData.visibility ? (releaseData.visibility.charAt(0).toUpperCase() + releaseData.visibility.slice(1)) : 'Private';
+					setWebVideoVisibility(visibilityValue as any);
+					
+					// Parse scheduled time if present
+					if (releaseData.schedule_time) {
+						try {
+							// Parse the UTC datetime from database
+							const utcDate = new Date(releaseData.schedule_time);
+							
+							// Convert to user's default timezone
+							const formatter = new Intl.DateTimeFormat('en-CA', {
+								timeZone: defaultTz,
+								year: 'numeric',
+								month: '2-digit',
+								day: '2-digit',
+								hour: '2-digit',
+								minute: '2-digit',
+								hour12: false
+							});
+							
+							const parts = formatter.formatToParts(utcDate);
+							const year = parts.find(p => p.type === 'year')?.value;
+							const month = parts.find(p => p.type === 'month')?.value;
+							const day = parts.find(p => p.type === 'day')?.value;
+							const hour = parts.find(p => p.type === 'hour')?.value;
+							const minute = parts.find(p => p.type === 'minute')?.value;
+							
+							if (year && month && day) {
+								setScheduledDate(`${year}-${month}-${day}`);
+							}
+							if (hour && minute) {
+								setScheduledTime(`${hour}:${minute}`);
+							}
+							setScheduledTimezone(defaultTz);
+						} catch (e) {
+							console.error('Error parsing schedule_time:', e);
+						}
+					}
+					
+					// Parse territories if present
+					setSelectedTerritories(Array.isArray(releaseData.territories) ? releaseData.territories : []);
 				} else {
 					setWebVideoTitle(release.video_title || '');
-					const releaseData = release as any;
 					setWebVideoDescription(releaseData.description || '');
 					
 					const visibilityValue = releaseData.visibility ? (releaseData.visibility.charAt(0).toUpperCase() + releaseData.visibility.slice(1)) : 'Private';
@@ -508,10 +603,21 @@ export default function Releases() {
 	// Load releases and channels when component mounts and when wizard closes
 	useEffect(() => {
 		if (!wizardOpen) {
-			loadReleases();
+			// Build search query with month/year filter
+			let searchQuery = debouncedReleasesSearch;
+			
+			if (selectedMonthYear && selectedMonthYear !== 'all') {
+				const [year, month] = selectedMonthYear.split('-');
+				const monthYearFilter = `month:${month} year:${year}`;
+				searchQuery = searchQuery 
+					? `${searchQuery} ${monthYearFilter}` 
+					: monthYearFilter;
+			}
+			
+			loadReleases(searchQuery);
 			loadChannelsForReleases();
 		}
-	}, [wizardOpen, loadReleases, loadChannelsForReleases]);
+	}, [wizardOpen, debouncedReleasesSearch, selectedMonthYear, loadReleases, loadChannelsForReleases]);
 
 	const startWizard = () => {
 		navigate('/deliveries/new');
@@ -1083,7 +1189,7 @@ export default function Releases() {
 									<div className="grid grid-cols-1 gap-5 text-left">
 										{/* Video Title */}
 										<div>
-											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Video Title</label>
+											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Video Title <span className="text-rose-500">*</span></label>
 											<input
 												type="text"
 												value={webVideoTitle}
@@ -1131,7 +1237,7 @@ export default function Releases() {
 
 										{/* Visibility */}
 										<div>
-											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Visibility</label>
+											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Visibility <span className="text-rose-500">*</span></label>
 											<select
 												value={webVideoVisibility}
 												onChange={(e) => setWebVideoVisibility(e.target.value as any)}
@@ -1263,7 +1369,7 @@ export default function Releases() {
 											<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 												{/* Match Policy */}
 												<div>
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Match Policy</label>
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Match Policy <span className="text-rose-500">*</span></label>
 												<select
 													value={webVideoMatchPolicy}
 													onChange={(e) => setWebVideoMatchPolicy(e.target.value as any)}
@@ -1277,7 +1383,7 @@ export default function Releases() {
 
 											{/* Territories */}
 											<div>
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Ownership Territories</label>
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Ownership Territories <span className="text-rose-500">*</span></label>
 												{loadingTerritories ? (
 													<div className="h-9 rounded-lg bg-slate-200/80 dark:bg-slate-700/60 animate-pulse" />
 												) : territoriesError ? (
@@ -1425,16 +1531,332 @@ export default function Releases() {
 								</div>
 
 								<div className="grid grid-cols-1 gap-5 text-left">
-									{/* Song Title */}
+									{/* Video Title */}
 									<div>
-										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Song Title <span className="text-rose-500">*</span></label>
+										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Video Title <span className="text-rose-500">*</span></label>
 										<input
 											type="text"
-											value={musicSongTitle}
-											onChange={(e) => setMusicSongTitle(e.target.value)}
+											value={webVideoTitle}
+											onChange={(e) => setWebVideoTitle(e.target.value)}
 											className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
 										/>
 									</div>
+
+									{/* Description */}
+									<div>
+										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Video Description</label>
+										<textarea
+											value={webVideoDescription}
+											onChange={(e) => setWebVideoDescription(e.target.value)}
+											rows={4}
+											className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+										/>
+									</div>
+
+									{/* Custom ID (shown for Content ID-related deliveries) */}
+									{(delivery === 'combined' || delivery === 'contentid') && (
+										<div>
+											<div className="mb-1 flex items-center gap-2">
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Custom ID</label>
+												<span className="relative inline-flex items-center">
+													<span className="group inline-flex">
+														<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+														<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+															A unique custom ID within YouTube Content ID set by you for internal use and asset identification.
+														</span>
+													</span>
+												</span>
+											</div>
+											<input
+												type="text"
+												value={customId}
+												onChange={(e) => setCustomId(e.target.value)}
+												placeholder=""
+												className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+											/>
+										</div>
+									)}
+
+									{/* Visibility */}
+									<div>
+										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Visibility <span className="text-rose-500">*</span></label>
+										<select
+											value={webVideoVisibility}
+											onChange={(e) => setWebVideoVisibility(e.target.value as any)}
+											className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+										>
+											<option value="Private">Private</option>
+											<option value="Public">Public</option>
+											<option value="Scheduled">Scheduled</option>
+											<option value="Premiere">Premiere</option>
+										</select>
+									</div>
+
+									{/* Scheduled Time (shown when Scheduled or Premiere) */}
+									{(webVideoVisibility === 'Scheduled' || webVideoVisibility === 'Premiere') && (
+										<div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+											<div>
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Scheduled Date</label>
+												<input
+													type="date"
+													value={scheduledDate}
+													onChange={(e) => setScheduledDate(e.target.value)}
+													required
+													className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+												/>
+											</div>
+											<div>
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Scheduled Time</label>
+												<input
+													type="time"
+													value={scheduledTime}
+													onChange={(e) => setScheduledTime(e.target.value)}
+													required
+													className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+												/>
+											</div>
+											<div>
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Timezone</label>
+												<select
+													value={scheduledTimezone}
+													onChange={(e) => setScheduledTimezone(e.target.value)}
+													required
+													className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+												>
+													{timezoneOptions.map((tz) => (
+														<option key={tz} value={tz}>{tz}</option>
+													))}
+												</select>
+											</div>
+										</div>
+									)}
+
+									{/* Keywords (chip input) */}
+									<div>
+										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Keywords</label>
+										<div className="w-full rounded-lg bg-white border border-slate-300 px-2 py-1 text-sm text-slate-700 focus-within:ring-2 focus-within:ring-indigo-500/60 focus-within:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200">
+											<div className="flex flex-wrap items-center gap-1">
+												{webVideoKeywordsList.map((kw, idx) => (
+													<span key={`${kw}-${idx}`} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-[11px] ring-1 ring-indigo-200 dark:bg-indigo-950/30 dark:text-indigo-300 dark:ring-indigo-800">
+														<span className="truncate max-w-[10rem]" title={kw}>{kw}</span>
+														<button type="button" aria-label={`Remove ${kw}`} onClick={() => setWebVideoKeywordsList(prev => prev.filter((_, i) => i !== idx))} className="ml-0.5 rounded hover:bg-indigo-100/70 dark:hover:bg-indigo-900/60 p-0.5">
+															<svg className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.28 6.22a.75.75 0 011.06 0L10 8.88l2.66-2.66a.75.75 0 111.06 1.06L11.06 10l2.66 2.66a.75.75 0 11-1.06 1.06L10 11.06l-2.66 2.66a.75.75 0 11-1.06-1.06L8.94 10 6.28 7.34a.75.75 0 010-1.12z" clipRule="evenodd"/></svg>
+														</button>
+													</span>
+												))}
+												<input
+													value={webVideoKeywordsInput}
+													onChange={(e) => setWebVideoKeywordsInput(e.target.value)}
+													onKeyDown={(e) => {
+														if (e.key === 'Enter' || e.key === ',') {
+															e.preventDefault();
+															const txt = webVideoKeywordsInput.trim();
+															if (txt) {
+																const parts = txt.split(',').map(t => t.trim()).filter(Boolean);
+																setWebVideoKeywordsList(prev => Array.from(new Set([...prev, ...parts])));
+																setWebVideoKeywordsInput('');
+															}
+														} else if (e.key === 'Backspace' && webVideoKeywordsInput === '') {
+															setWebVideoKeywordsList(prev => prev.slice(0, -1));
+														}
+													}}
+													onPaste={(e) => {
+														const data = e.clipboardData.getData('text');
+														if (data && data.includes(',')) {
+															e.preventDefault();
+															const parts = data.split(',').map(t => t.trim()).filter(Boolean);
+															if (parts.length) setWebVideoKeywordsList(prev => Array.from(new Set([...prev, ...parts])));
+															setWebVideoKeywordsInput('');
+														}
+													}}
+													onBlur={() => {
+														const txt = webVideoKeywordsInput.trim();
+														if (txt) {
+															const parts = txt.split(',').map(t => t.trim()).filter(Boolean);
+															if (parts.length) setWebVideoKeywordsList(prev => Array.from(new Set([...prev, ...parts])));
+															setWebVideoKeywordsInput('');
+														}
+													}}
+													placeholder="Type a keyword, then comma"
+													className="min-w-[8rem] flex-1 bg-transparent px-2 py-1 outline-none placeholder-slate-400 dark:placeholder-slate-500"
+												/>
+											</div>
+										</div>
+									</div>
+
+									{/* Contains AI Content? */}
+									<div className="flex flex-col items-start gap-1">
+										<div className="flex items-center gap-2">
+											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Contains AI Content?</label>
+											<span className="relative inline-flex items-center">
+												{/* Info icon with hover tooltip */}
+												<span className="group inline-flex">
+													<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+													<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+														Mark if the video includes AI-generated material
+													</span>
+												</span>
+											</span>
+										</div>
+										<button
+											type="button"
+											role="switch"
+											aria-checked={webVideoContainsAI}
+											onClick={() => setWebVideoContainsAI(v => !v)}
+											className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoContainsAI ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
+										>
+											<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoContainsAI ? 'translate-x-5' : 'translate-x-1'}`} />
+										</button>
+									</div>
+
+									{/* Match Policy + Territories side-by-side - Only show for Content ID deliveries */}
+									{delivery !== 'video' && (
+										<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+											{/* Match Policy */}
+											<div>
+											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Match Policy <span className="text-rose-500">*</span></label>
+											<select
+												value={webVideoMatchPolicy}
+												onChange={(e) => setWebVideoMatchPolicy(e.target.value as any)}
+												className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+											>
+												<option value="Monetize in all countries">Monetize in all countries</option>
+												<option value="Track in all countries">Track in all countries</option>
+												<option value="Block in all countries">Block in all countries</option>
+											</select>
+										</div>
+
+										{/* Territories */}
+										<div>
+											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Ownership Territories <span className="text-rose-500">*</span></label>
+											{loadingTerritories ? (
+												<div className="h-9 rounded-lg bg-slate-200/80 dark:bg-slate-700/60 animate-pulse" />
+											) : territoriesError ? (
+												<div className="text-sm text-rose-600 dark:text-rose-400">{territoriesError}</div>
+											) : (
+												<div className="relative" ref={territoriesDropdownRef}>
+													{(() => {
+														// Compute values and helpful deriveds
+														const territoryValues = territories.map((t, idx) => {
+															const label = typeof t === 'string' ? t : (t as any)?.code ?? (t as any)?.name ?? (t as any)?.value ?? String(idx);
+															return String(label);
+														});
+														const worldwideValue = territoryValues.find(v => v.toLowerCase() === 'worldwide');
+														const selectedCount = selectedTerritories.length;
+														const worldwideSelected = !!(worldwideValue && selectedTerritories.includes(worldwideValue));
+														const summaryLabel = worldwideSelected
+															? 'Worldwide'
+															: (selectedCount === 0 ? 'Select territories' : `${selectedCount} selected`);
+
+														const toggleTerritory = (val: string) => {
+															setSelectedTerritories((prev) => {
+																let next: string[] = prev.includes(val) ? prev.filter(v => v !== val) : [...prev, val];
+
+																if (worldwideValue) {
+																	const nonWWValues = territoryValues.filter(v => v !== worldwideValue);
+																	const prevHasWorldwide = prev.includes(worldwideValue);
+
+																	if (val === worldwideValue) {
+																		// Toggle all via Worldwide
+																		return prevHasWorldwide ? [] : [...nonWWValues, worldwideValue];
+																	}
+
+																	// Remove Worldwide if partial selection
+																	if (next.includes(worldwideValue) && next.filter(v => v !== worldwideValue).length !== nonWWValues.length) {
+																		next = next.filter(v => v !== worldwideValue);
+																	}
+
+																	// Auto-add Worldwide if all selected
+																	const nextNonWWLen = next.filter(v => v !== worldwideValue).length;
+																	if (nextNonWWLen === nonWWValues.length) {
+																		if (!next.includes(worldwideValue)) next = [...next, worldwideValue];
+																	}
+																}
+
+																return next;
+															});
+														};
+
+														// Filtering
+														const q = territoryQuery.trim().toLowerCase();
+														const filtered = q ? territoryValues.filter(v => v.toLowerCase().includes(q)) : territoryValues;
+
+														return (
+															<>
+																<button
+																	type="button"
+																	onClick={() => setTerritoriesOpen(o => !o)}
+																	aria-haspopup="listbox"
+																	aria-expanded={territoriesOpen}
+																	className="w-full flex items-center justify-between rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+																>
+																	<span className="truncate text-left">{summaryLabel}</span>
+																	<svg className="ml-2 h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.24a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" clipRule="evenodd"/></svg>
+																</button>
+
+																{territoriesOpen && (
+																	<div className="absolute z-50 mt-2 w-full sm:w-[28rem] rounded-xl border border-slate-200 bg-white p-2 shadow-xl ring-1 ring-slate-200 dark:border-slate-700 dark:bg-slate-900 dark:ring-slate-700">
+																		<div className="p-2">
+																			<input
+																				value={territoryQuery}
+																				onChange={(e) => setTerritoryQuery(e.target.value)}
+																				placeholder="Search territories..."
+																				className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-950/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
+																			/>
+																		</div>
+																		<div role="listbox" aria-multiselectable className="max-h-64 overflow-auto px-1 pt-2 pb-2 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+																			{filtered.map((val) => {
+																				const isSelected = selectedTerritories.includes(val);
+																				return (
+																					<button
+																						key={val}
+																						type="button"
+																						role="option"
+																						aria-selected={isSelected}
+																						onClick={() => toggleTerritory(val)}
+																						className={
+																							`group w-full text-left rounded-lg border p-2 text-sm transition focus:outline-none focus:ring-2 ` +
+																							(isSelected
+																								? 'border-indigo-400 bg-indigo-50/70 ring-indigo-300/40 dark:bg-indigo-950/20 dark:border-indigo-500/40'
+																								: 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50/60 dark:border-slate-700/60 dark:hover:bg-slate-800/50')
+																						}
+																					>
+																						<div className="flex items-center justify-between gap-2">
+																							<span className={isSelected ? 'font-medium text-slate-800 dark:text-slate-100' : 'text-slate-700 dark:text-slate-200'}>{val}</span>
+																							{isSelected && (
+																								<svg className="h-4 w-4 text-indigo-500" viewBox="0 0 20 20" fill="currentColor">
+																									<path fillRule="evenodd" d="M16.704 5.29a1 1 0 010 1.42l-7.2 7.2a1 1 0 01-1.414 0l-3.2-3.2a1 1 0 111.414-1.42l2.493 2.492 6.493-6.492a1 1 0 011.414 0z" clipRule="evenodd" />
+																								</svg>
+																							)}
+																						</div>
+																					</button>
+																				);
+																			})}
+																		</div>
+																	</div>
+																)}
+															</>
+														);
+													})()}
+												</div>
+											)}
+										</div>
+									</div>
+								)}
+
+								{/* Divider */}
+								<div className="my-4 border-t border-slate-200 dark:border-slate-700"></div>
+
+								{/* Song Title */}
+								<div>
+									<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Song Title <span className="text-rose-500">*</span></label>
+									<input
+										type="text"
+										value={musicSongTitle}
+										onChange={(e) => setMusicSongTitle(e.target.value)}
+										className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+									/>
+								</div>
 
 									{/* Main Artist */}
 									<div>
@@ -1829,429 +2251,118 @@ export default function Releases() {
 										</select>
 									</div>
 
-									{/* Audio ISRC and Video ISRC side-by-side */}
-									<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-										{/* Audio ISRC */}
-										<div>
-											<div className="mb-1 flex items-center gap-2">
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
-													Audio ISRC <span className="text-rose-500">*</span>
-													{musicAudioISRC && musicAudioISRC.length !== 12 && (
-														<span className="ml-1 text-rose-500 normal-case">({musicAudioISRC.length}/12 chars)</span>
-													)}
-												</label>
-												<span className="relative inline-flex items-center">
-													<span className="group inline-flex">
-														<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
-														<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
-															This is the same ISRC you used to deliver the song itself through your distributor to the platforms.
+									{/* Audio ISRC, Video ISRC, and UPC/EAN - only shown when creating new, not when editing */}
+									{!isEditMode && (
+										<>
+											{/* Audio ISRC and Video ISRC side-by-side */}
+											<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+												{/* Audio ISRC */}
+												<div>
+													<div className="mb-1 flex items-center gap-2">
+														<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+															Audio ISRC <span className="text-rose-500">*</span>
+															{musicAudioISRC && musicAudioISRC.length !== 12 && (
+																<span className="ml-1 text-rose-500 normal-case">({musicAudioISRC.length}/12 chars)</span>
+															)}
+														</label>
+														<span className="relative inline-flex items-center">
+															<span className="group inline-flex">
+																<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+																<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+																	This is the same ISRC you used to deliver the song itself through your distributor to the platforms.
+																</span>
+															</span>
 														</span>
-													</span>
-												</span>
-											</div>
-											<input
-												type="text"
-												value={musicAudioISRC}
-												onChange={(e) => {
-													const value = e.target.value;
-													if (value.length <= 12) {
-														setMusicAudioISRC(value);
-													}
-												}}
-												maxLength={12}
-												placeholder=""
-												className={`w-full rounded-lg bg-white border px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 ${
-													musicAudioISRC && musicAudioISRC.length !== 12 
-														? 'border-rose-300 dark:border-rose-700' 
-														: 'border-slate-300'
-												}`}
-											/>
-										</div>
-
-										{/* Video ISRC */}
-										<div>
-											<div className="mb-1 flex items-center gap-2">
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
-													Video ISRC <span className="text-rose-500">*</span>
-													{musicVideoISRC && musicVideoISRC.length !== 12 && (
-														<span className="ml-1 text-rose-500 normal-case">({musicVideoISRC.length}/12 chars)</span>
-													)}
-												</label>
-												<span className="relative inline-flex items-center">
-													<span className="group inline-flex">
-														<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
-														<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
-															This is a music video specific ISRC code that is different from the song ISRC code.
-														</span>
-													</span>
-												</span>
-											</div>
-											<input
-												type="text"
-												value={musicVideoISRC}
-												onChange={(e) => {
-													const value = e.target.value;
-													if (value.length <= 12) {
-														setMusicVideoISRC(value);
-													}
-												}}
-												maxLength={12}
-												placeholder=""
-												className={`w-full rounded-lg bg-white border px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 ${
-													musicVideoISRC && musicVideoISRC.length !== 12 
-														? 'border-rose-300 dark:border-rose-700' 
-														: 'border-slate-300'
-												}`}
-											/>
-										</div>
-									</div>
-
-									{/* UPC/EAN */}
-									<div>
-										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-											UPC/EAN
-											{musicUPCEAN && (musicUPCEAN.length !== 12 && musicUPCEAN.length !== 13) && (
-												<span className="ml-1 text-rose-500 normal-case">({musicUPCEAN.length}/12-13 digits)</span>
-											)}
-											{musicUPCEAN && !/^\d+$/.test(musicUPCEAN) && (
-												<span className="ml-1 text-rose-500 normal-case">(numbers only)</span>
-											)}
-										</label>
-										<input
-											type="text"
-											value={musicUPCEAN}
-											onChange={(e) => {
-												const value = e.target.value;
-												// Only allow digits and max length of 13
-												if (value === '' || (/^\d+$/.test(value) && value.length <= 13)) {
-													setMusicUPCEAN(value);
-												}
-											}}
-											maxLength={13}
-											placeholder=""
-											className={`w-full rounded-lg bg-white border px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 ${
-												musicUPCEAN && (musicUPCEAN.length !== 12 && musicUPCEAN.length !== 13)
-													? 'border-rose-300 dark:border-rose-700' 
-													: 'border-slate-300'
-											}`}
-										/>
-									</div>
-
-									{/* Divider */}
-									<div className="my-4 border-t border-slate-200 dark:border-slate-700"></div>
-
-									{/* Video Title */}
-									<div>
-										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Video Title <span className="text-rose-500">*</span></label>
-										<input
-											type="text"
-											value={webVideoTitle}
-											onChange={(e) => setWebVideoTitle(e.target.value)}
-											className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
-										/>
-									</div>
-
-									{/* Description */}
-									<div>
-										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Video Description</label>
-										<textarea
-											value={webVideoDescription}
-											onChange={(e) => setWebVideoDescription(e.target.value)}
-											rows={4}
-											className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
-										/>
-									</div>
-
-									{/* Custom ID (shown for Content ID-related deliveries) */}
-									{(delivery === 'combined' || delivery === 'contentid') && (
-										<div>
-											<div className="mb-1 flex items-center gap-2">
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Custom ID</label>
-												<span className="relative inline-flex items-center">
-													<span className="group inline-flex">
-														<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
-														<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
-															A unique custom ID within YouTube Content ID set by you for internal use and asset identification.
-														</span>
-													</span>
-												</span>
-											</div>
-											<input
-												type="text"
-												value={customId}
-												onChange={(e) => setCustomId(e.target.value)}
-												placeholder=""
-												className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
-											/>
-										</div>
-									)}
-
-									{/* Visibility */}
-									<div>
-										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Visibility <span className="text-rose-500">*</span></label>
-										<select
-											value={webVideoVisibility}
-											onChange={(e) => setWebVideoVisibility(e.target.value as any)}
-											className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
-										>
-											<option value="Private">Private</option>
-											<option value="Public">Public</option>
-											<option value="Scheduled">Scheduled</option>
-											<option value="Premiere">Premiere</option>
-										</select>
-									</div>
-
-									{/* Scheduled Time (shown when Scheduled or Premiere) */}
-									{(webVideoVisibility === 'Scheduled' || webVideoVisibility === 'Premiere') && (
-										<div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-											<div>
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Scheduled Date</label>
-												<input
-													type="date"
-													value={scheduledDate}
-													onChange={(e) => setScheduledDate(e.target.value)}
-													required
-													className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
-												/>
-											</div>
-											<div>
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Scheduled Time</label>
-												<input
-													type="time"
-													value={scheduledTime}
-													onChange={(e) => setScheduledTime(e.target.value)}
-													required
-													className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
-												/>
-											</div>
-											<div>
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Timezone</label>
-												<select
-													value={scheduledTimezone}
-													onChange={(e) => setScheduledTimezone(e.target.value)}
-													required
-													className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
-												>
-													{timezoneOptions.map((tz) => (
-														<option key={tz} value={tz}>{tz}</option>
-													))}
-												</select>
-											</div>
-										</div>
-									)}
-
-									{/* Keywords (chip input) */}
-									<div>
-										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Keywords</label>
-										<div className="w-full rounded-lg bg-white border border-slate-300 px-2 py-1 text-sm text-slate-700 focus-within:ring-2 focus-within:ring-indigo-500/60 focus-within:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200">
-											<div className="flex flex-wrap items-center gap-1">
-												{webVideoKeywordsList.map((kw, idx) => (
-													<span key={`${kw}-${idx}`} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-[11px] ring-1 ring-indigo-200 dark:bg-indigo-950/30 dark:text-indigo-300 dark:ring-indigo-800">
-														<span className="truncate max-w-[10rem]" title={kw}>{kw}</span>
-														<button type="button" aria-label={`Remove ${kw}`} onClick={() => setWebVideoKeywordsList(prev => prev.filter((_, i) => i !== idx))} className="ml-0.5 rounded hover:bg-indigo-100/70 dark:hover:bg-indigo-900/60 p-0.5">
-															<svg className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.28 6.22a.75.75 0 011.06 0L10 8.88l2.66-2.66a.75.75 0 111.06 1.06L11.06 10l2.66 2.66a.75.75 0 11-1.06 1.06L10 11.06l-2.66 2.66a.75.75 0 11-1.06-1.06L8.94 10 6.28 7.34a.75.75 0 010-1.12z" clipRule="evenodd"/></svg>
-														</button>
-													</span>
-												))}
-												<input
-													value={webVideoKeywordsInput}
-													onChange={(e) => setWebVideoKeywordsInput(e.target.value)}
-													onKeyDown={(e) => {
-														if (e.key === 'Enter' || e.key === ',') {
-															e.preventDefault();
-															const txt = webVideoKeywordsInput.trim();
-															if (txt) {
-																const parts = txt.split(',').map(t => t.trim()).filter(Boolean);
-																setWebVideoKeywordsList(prev => Array.from(new Set([...prev, ...parts])));
-																setWebVideoKeywordsInput('');
+													</div>
+													<input
+														type="text"
+														value={musicAudioISRC}
+														onChange={(e) => {
+															const value = e.target.value;
+															if (value.length <= 12) {
+																setMusicAudioISRC(value);
 															}
-														} else if (e.key === 'Backspace' && webVideoKeywordsInput === '') {
-															setWebVideoKeywordsList(prev => prev.slice(0, -1));
+														}}
+														maxLength={12}
+														placeholder=""
+														className={`w-full rounded-lg bg-white border px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 ${
+															musicAudioISRC && musicAudioISRC.length !== 12 
+																? 'border-rose-300 dark:border-rose-700' 
+																: 'border-slate-300'
+														}`}
+													/>
+												</div>
+
+												{/* Video ISRC */}
+												<div>
+													<div className="mb-1 flex items-center gap-2">
+														<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+															Video ISRC <span className="text-rose-500">*</span>
+															{musicVideoISRC && musicVideoISRC.length !== 12 && (
+																<span className="ml-1 text-rose-500 normal-case">({musicVideoISRC.length}/12 chars)</span>
+															)}
+														</label>
+														<span className="relative inline-flex items-center">
+															<span className="group inline-flex">
+																<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+																<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+																	This is a music video specific ISRC code that is different from the song ISRC code.
+																</span>
+															</span>
+														</span>
+													</div>
+													<input
+														type="text"
+														value={musicVideoISRC}
+														onChange={(e) => {
+															const value = e.target.value;
+															if (value.length <= 12) {
+																setMusicVideoISRC(value);
+															}
+														}}
+														maxLength={12}
+														placeholder=""
+														className={`w-full rounded-lg bg-white border px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 ${
+															musicVideoISRC && musicVideoISRC.length !== 12 
+																? 'border-rose-300 dark:border-rose-700' 
+																: 'border-slate-300'
+														}`}
+													/>
+												</div>
+											</div>
+
+											{/* UPC/EAN */}
+											<div>
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+													UPC/EAN
+													{musicUPCEAN && (musicUPCEAN.length !== 12 && musicUPCEAN.length !== 13) && (
+														<span className="ml-1 text-rose-500 normal-case">({musicUPCEAN.length}/12-13 digits)</span>
+													)}
+													{musicUPCEAN && !/^\d+$/.test(musicUPCEAN) && (
+														<span className="ml-1 text-rose-500 normal-case">(numbers only)</span>
+													)}
+												</label>
+												<input
+													type="text"
+													value={musicUPCEAN}
+													onChange={(e) => {
+														const value = e.target.value;
+														// Only allow digits and max length of 13
+														if (value === '' || (/^\d+$/.test(value) && value.length <= 13)) {
+															setMusicUPCEAN(value);
 														}
 													}}
-													onPaste={(e) => {
-														const data = e.clipboardData.getData('text');
-														if (data && data.includes(',')) {
-															e.preventDefault();
-															const parts = data.split(',').map(t => t.trim()).filter(Boolean);
-															if (parts.length) setWebVideoKeywordsList(prev => Array.from(new Set([...prev, ...parts])));
-															setWebVideoKeywordsInput('');
-														}
-													}}
-													onBlur={() => {
-														const txt = webVideoKeywordsInput.trim();
-														if (txt) {
-															const parts = txt.split(',').map(t => t.trim()).filter(Boolean);
-															if (parts.length) setWebVideoKeywordsList(prev => Array.from(new Set([...prev, ...parts])));
-															setWebVideoKeywordsInput('');
-														}
-													}}
-													placeholder="Type a keyword, then comma"
-													className="min-w-[8rem] flex-1 bg-transparent px-2 py-1 outline-none placeholder-slate-400 dark:placeholder-slate-500"
+													maxLength={13}
+													placeholder=""
+													className={`w-full rounded-lg bg-white border px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 ${
+														musicUPCEAN && (musicUPCEAN.length !== 12 && musicUPCEAN.length !== 13)
+															? 'border-rose-300 dark:border-rose-700' 
+															: 'border-slate-300'
+													}`}
 												/>
 											</div>
-										</div>
-									</div>
-
-									{/* Contains AI Content? */}
-									<div className="flex flex-col items-start gap-1">
-										<div className="flex items-center gap-2">
-											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Contains AI Content?</label>
-											<span className="relative inline-flex items-center">
-												{/* Info icon with hover tooltip */}
-												<span className="group inline-flex">
-													<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
-													<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
-														Mark if the video includes AI-generated material
-													</span>
-												</span>
-											</span>
-										</div>
-										<button
-											type="button"
-											role="switch"
-											aria-checked={webVideoContainsAI}
-											onClick={() => setWebVideoContainsAI(v => !v)}
-											className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoContainsAI ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
-										>
-											<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoContainsAI ? 'translate-x-5' : 'translate-x-1'}`} />
-										</button>
-									</div>
-
-									{/* Match Policy + Territories side-by-side - Only show for Content ID deliveries */}
-									{delivery !== 'video' && (
-										<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-											{/* Match Policy */}
-											<div>
-											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Match Policy <span className="text-rose-500">*</span></label>
-											<select
-												value={webVideoMatchPolicy}
-												onChange={(e) => setWebVideoMatchPolicy(e.target.value as any)}
-												className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
-											>
-												<option value="Monetize in all countries">Monetize in all countries</option>
-												<option value="Track in all countries">Track in all countries</option>
-												<option value="Block in all countries">Block in all countries</option>
-											</select>
-										</div>
-
-										{/* Territories */}
-										<div>
-											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Ownership Territories <span className="text-rose-500">*</span></label>
-											{loadingTerritories ? (
-												<div className="h-9 rounded-lg bg-slate-200/80 dark:bg-slate-700/60 animate-pulse" />
-											) : territoriesError ? (
-												<div className="text-sm text-rose-600 dark:text-rose-400">{territoriesError}</div>
-											) : (
-												<div className="relative" ref={territoriesDropdownRef}>
-													{(() => {
-														// Compute values and helpful deriveds
-														const territoryValues = territories.map((t, idx) => {
-															const label = typeof t === 'string' ? t : (t as any)?.code ?? (t as any)?.name ?? (t as any)?.value ?? String(idx);
-															return String(label);
-														});
-														const worldwideValue = territoryValues.find(v => v.toLowerCase() === 'worldwide');
-														const selectedCount = selectedTerritories.length;
-														const worldwideSelected = !!(worldwideValue && selectedTerritories.includes(worldwideValue));
-														const summaryLabel = worldwideSelected
-															? 'Worldwide'
-															: (selectedCount === 0 ? 'Select territories' : `${selectedCount} selected`);
-
-														const toggleTerritory = (val: string) => {
-															setSelectedTerritories((prev) => {
-																let next: string[] = prev.includes(val) ? prev.filter(v => v !== val) : [...prev, val];
-
-																if (worldwideValue) {
-																	const nonWWValues = territoryValues.filter(v => v !== worldwideValue);
-																	const prevHasWorldwide = prev.includes(worldwideValue);
-
-																	if (val === worldwideValue) {
-																		// Toggle all via Worldwide
-																		return prevHasWorldwide ? [] : [...nonWWValues, worldwideValue];
-																	}
-
-																	// Remove Worldwide if partial selection
-																	if (next.includes(worldwideValue) && next.filter(v => v !== worldwideValue).length !== nonWWValues.length) {
-																		next = next.filter(v => v !== worldwideValue);
-																	}
-
-																	// Auto-add Worldwide if all selected
-																	const nextNonWWLen = next.filter(v => v !== worldwideValue).length;
-																	if (nextNonWWLen === nonWWValues.length) {
-																		if (!next.includes(worldwideValue)) next = [...next, worldwideValue];
-																	}
-																}
-
-																return next;
-															});
-														};
-
-														// Filtering
-														const q = territoryQuery.trim().toLowerCase();
-														const filtered = q ? territoryValues.filter(v => v.toLowerCase().includes(q)) : territoryValues;
-
-														return (
-															<>
-																<button
-																	type="button"
-																	onClick={() => setTerritoriesOpen(o => !o)}
-																	aria-haspopup="listbox"
-																	aria-expanded={territoriesOpen}
-																	className="w-full flex items-center justify-between rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
-																>
-																	<span className="truncate text-left">{summaryLabel}</span>
-																	<svg className="ml-2 h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.24a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" clipRule="evenodd"/></svg>
-																</button>
-
-																{territoriesOpen && (
-																	<div className="absolute z-50 mt-2 w-full sm:w-[28rem] rounded-xl border border-slate-200 bg-white p-2 shadow-xl ring-1 ring-slate-200 dark:border-slate-700 dark:bg-slate-900 dark:ring-slate-700">
-																		<div className="p-2">
-																			<input
-																				value={territoryQuery}
-																				onChange={(e) => setTerritoryQuery(e.target.value)}
-																				placeholder="Search territories..."
-																				className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-950/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
-																			/>
-																		</div>
-																		<div role="listbox" aria-multiselectable className="max-h-64 overflow-auto px-1 pt-2 pb-2 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-																			{filtered.map((val) => {
-																				const isSelected = selectedTerritories.includes(val);
-																				return (
-																					<button
-																						key={val}
-																						type="button"
-																						role="option"
-																						aria-selected={isSelected}
-																						onClick={() => toggleTerritory(val)}
-																						className={
-																							`group w-full text-left rounded-lg border p-2 text-sm transition focus:outline-none focus:ring-2 ` +
-																							(isSelected
-																								? 'border-indigo-400 bg-indigo-50/70 ring-indigo-300/40 dark:bg-indigo-950/20 dark:border-indigo-500/40'
-																								: 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50/60 dark:border-slate-700/60 dark:hover:bg-slate-800/50')
-																						}
-																					>
-																						<div className="flex items-center justify-between gap-2">
-																							<span className={isSelected ? 'font-medium text-slate-800 dark:text-slate-100' : 'text-slate-700 dark:text-slate-200'}>{val}</span>
-																							{isSelected && (
-																								<svg className="h-4 w-4 text-indigo-500" viewBox="0 0 20 20" fill="currentColor">
-																									<path fillRule="evenodd" d="M16.704 5.29a1 1 0 010 1.42l-7.2 7.2a1 1 0 01-1.414 0l-3.2-3.2a1 1 0 111.414-1.42l2.493 2.492 6.493-6.492a1 1 0 011.414 0z" clipRule="evenodd" />
-																								</svg>
-																							)}
-																						</div>
-																					</button>
-																				);
-																			})}
-																		</div>
-																	</div>
-																)}
-															</>
-														);
-													})()}
-												</div>
-											)}
-										</div>
-									</div>
-								)}
+										</>
+									)}
 							</div>
 							</div>
 						</div>
@@ -2277,13 +2388,17 @@ export default function Releases() {
 							{step === 5 && releaseType === 'web' && (
 								<button
 									onClick={() => {
-										// Validation for Web Video
+										// Validation for Web Video - check BEFORE showing dialog
 										if (!webVideoTitle.trim()) {
 											showToast('Video Title is required for Web Videos', 'error');
 											return;
 										}
 
-										// Create RFC3339 timestamp from schedule date, time, and timezone
+										// Store the delivery action and show confirmation dialog
+										setPendingDeliveryAction(() => () => {
+											setIsDelivering(true);
+
+											// Create RFC3339 timestamp from schedule date, time, and timezone
 										let schedule_time = undefined;
 										if (scheduledDate && scheduledTime && scheduledTimezone) {
 											// Combine date and time (add seconds if not present)
@@ -2374,34 +2489,48 @@ export default function Releases() {
 												if (res.ok) {
 													console.log('Video release updated successfully:', res.data);
 													showToast('Release updated successfully', 'success');
+													setShowConfirmDialog(false);
+													setIsDelivering(false);
 													navigate("/deliveries");
 												} else {
 													console.error('Failed to update video release');
 													showToast('Failed to update release', 'error');
+													setIsDelivering(false);
 												}
+											}).catch(() => {
+												showToast('Failed to update release', 'error');
+												setIsDelivering(false);
 											});
 										} else {
 											createVideoRelease(finalData).then((res) => {
 												if (res.ok) {
 													console.log('Video release created successfully:', res.data);
 													showToast('Release created successfully', 'success');
+													setShowConfirmDialog(false);
+													setIsDelivering(false);
 													navigate("/deliveries");
 												} else {
 													console.error('Failed to create video release');
 													showToast('Failed to create release', 'error');
+													setIsDelivering(false);
 												}
+											}).catch(() => {
+												showToast('Failed to create release', 'error');
+												setIsDelivering(false);
 											});
 										}
+										});
+										setShowConfirmDialog(true);
 									}}
 									className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-400/60"
 								>
-									Finish
+									Deliver
 								</button>
 							)}
 							{step === 5 && releaseType === 'music' && (
 								<button
 									onClick={() => {
-										// Validation for Music Video
+										// Validation for Music Video - check BEFORE showing dialog
 										const missingFields: string[] = [];
 										
 										if (!musicSongTitle.trim()) {
@@ -2417,12 +2546,15 @@ export default function Releases() {
 											missingFields.push('Release Date');
 										}
 										
-										if (!musicAudioISRC.trim()) {
-											missingFields.push('Audio ISRC');
-										}
-										
-										if (!musicVideoISRC.trim()) {
-											missingFields.push('Video ISRC');
+										// Only validate ISRC/UPC fields when creating new (not editing)
+										if (!isEditMode) {
+											if (!musicAudioISRC.trim()) {
+												missingFields.push('Audio ISRC');
+											}
+											
+											if (!musicVideoISRC.trim()) {
+												missingFields.push('Video ISRC');
+											}
 										}
 										
 										if (missingFields.length > 0) {
@@ -2431,8 +2563,12 @@ export default function Releases() {
 											return;
 										}
 
-										// Create RFC3339 timestamp from schedule date, time, and timezone
-										let schedule_time = undefined;
+										// Store the delivery action and show confirmation dialog
+										setPendingDeliveryAction(() => () => {
+											setIsDelivering(true);
+
+											// Create RFC3339 timestamp from schedule date, time, and timezone
+											let schedule_time = undefined;
 										if (scheduledDate && scheduledTime && scheduledTimezone) {
 											// Combine date and time (add seconds if not present)
 											const timeWithSeconds = scheduledTime.includes(':') && scheduledTime.split(':').length === 2 
@@ -2537,28 +2673,42 @@ export default function Releases() {
 												if (res.ok) {
 													console.log('Video release updated successfully:', res.data);
 													showToast('Release updated successfully', 'success');
+													setShowConfirmDialog(false);
+													setIsDelivering(false);
 													navigate("/deliveries");
 												} else {
 													console.error('Failed to update video release');
 													showToast('Failed to update release', 'error');
+													setIsDelivering(false);
 												}
+											}).catch(() => {
+												showToast('Failed to update release', 'error');
+												setIsDelivering(false);
 											});
 										} else {
 											createVideoRelease(finalData).then((res) => {
 												if (res.ok) {
 													console.log('Video release created successfully:', res.data);
 													showToast('Release created successfully', 'success');
+													setShowConfirmDialog(false);
+													setIsDelivering(false);
 													navigate("/deliveries");
 												} else {
 													console.error('Failed to create video release');
 													showToast('Failed to create release', 'error');
+													setIsDelivering(false);
 												}
+											}).catch(() => {
+												showToast('Failed to create release', 'error');
+												setIsDelivering(false);
 											});
 										}
+										});
+										setShowConfirmDialog(true);
 									}}
 									className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-400/60"
 								>
-									Finish
+									Deliver
 								</button>
 							)}
 						</div>
@@ -2591,16 +2741,33 @@ export default function Releases() {
 						</button>
 					</div>
 
-					{/* Search bar */}
-					<div className="mb-4">
-						<div className="relative">
+					{/* Search bar and Month/Year Filter */}
+					<div className="mb-4 flex gap-3">
+						<div className="relative flex-1">
 							<svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
 							<input
-								value=""
-								onChange={() => {}}
+								value={releasesSearch}
+								onChange={(e) => setReleasesSearch(e.target.value)}
 								placeholder="Search deliveries…"
 								className="w-full rounded-lg bg-white border border-slate-300 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
 							/>
+						</div>
+						<div className="flex items-center gap-2">
+							<label htmlFor="month-year-filter" className="text-sm font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
+								 Filter by month:
+							</label>
+							<select
+								id="month-year-filter"
+								value={selectedMonthYear}
+								onChange={(e) => setSelectedMonthYear(e.target.value)}
+								className="min-w-[180px] rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+							>
+								{generateMonthYearOptions().map((option) => (
+									<option key={option.value} value={option.value}>
+										{option.label}
+									</option>
+								))}
+							</select>
 						</div>
 					</div>
 
@@ -2732,11 +2899,11 @@ export default function Releases() {
 														
 														{/* Codes */}
 														<div className="flex items-center gap-2">
-															<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Audio:</span>
+															<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Audio ISRC:</span>
 															<span title={release.audio_isrc || '—'}>{truncate(release.audio_isrc || '—')}</span>
 														</div>
 														<div className="flex items-center gap-2">
-															<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Video:</span>
+															<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Video ISRC:</span>
 															<span title={release.video_isrc || '—'}>{truncate(release.video_isrc || '—')}</span>
 														</div>
 														<div className="flex items-center gap-2">
@@ -2776,6 +2943,51 @@ export default function Releases() {
 						</div>
 					</div>
 				</>
+			)}
+
+			{/* Confirmation Dialog */}
+			{showConfirmDialog && (
+				<div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+					<div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-md w-full p-6 ring-1 ring-slate-200 dark:ring-slate-800">
+						<h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-2">Confirm Delivery</h3>
+						<p className="text-sm text-slate-600 dark:text-slate-400 mb-6">
+							Are you sure you want to deliver this video? Make sure you've double-checked all the metadata.
+						</p>
+						
+						{isDelivering ? (
+							<div className="flex items-center justify-center gap-3 py-4">
+								<svg className="h-6 w-6 animate-spin text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+									<circle cx="12" cy="12" r="10" opacity="0.25"/>
+									<path d="M12 2a10 10 0 0 1 10 10" />
+								</svg>
+								<span className="text-sm font-medium text-slate-700 dark:text-slate-300">Delivering...</span>
+							</div>
+						) : (
+							<div className="flex items-center gap-3 justify-end">
+								<button
+									onClick={() => {
+										setShowConfirmDialog(false);
+										setPendingDeliveryAction(null);
+									}}
+									className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 active:bg-slate-100 dark:text-slate-300 dark:ring-slate-800 dark:hover:bg-slate-800"
+								>
+									Go Back
+								</button>
+								<button
+									onClick={() => {
+										if (pendingDeliveryAction) {
+											pendingDeliveryAction();
+										}
+										setPendingDeliveryAction(null);
+									}}
+									className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-400/60"
+								>
+									Confirm
+								</button>
+							</div>
+						)}
+					</div>
+				</div>
 			)}
 		</div>
 	);

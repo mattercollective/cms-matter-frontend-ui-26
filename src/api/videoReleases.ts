@@ -58,9 +58,14 @@ export interface PaginatedVideoReleasesResponse {
 }
 
 // GET /api/video-releases
-export async function getVideoReleases(): Promise<DataResponse<VideoRelease[]>> {
+export async function getVideoReleases(search?: string): Promise<DataResponse<VideoRelease[]>> {
   try {
-    const res = await fetch('/api/video-releases', {
+    const url = new URL('/api/video-releases', window.location.origin);
+    if (search && search.trim()) {
+      url.searchParams.set('search', search.trim());
+    }
+    
+    const res = await fetch(url.toString(), {
       method: 'GET',
       credentials: 'include',
     });

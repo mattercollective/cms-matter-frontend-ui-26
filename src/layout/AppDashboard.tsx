@@ -5,7 +5,7 @@ import MatterLogoWhite from "../assets/Matter_Logo_White.png";
 import { motion } from "framer-motion";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard, Library,
+  Library,
   Building2, Files, ChevronDown, UserCircle2, Users, TvMinimalPlay, Truck
 } from "lucide-react";
 import { Sun, Moon } from "lucide-react";
@@ -42,9 +42,9 @@ export default function AppDashboard() {
   }, [isExpanded, userMenuOpen]);
 
   const navPrimary = [
-    { label: "Dashboard", icon: LayoutDashboard, to: "/" },
-    { label: "Content Library", icon: Library, to: "/content" },
+    { label: "Content Library", icon: Library, to: "/" },
     { label: "Deliveries", icon: Truck, to: "/deliveries" },
+    { label: "Channels", icon: TvMinimalPlay, to: "/channels" },
     //{ label: "Contracts", icon: FileText, to: "/contracts" },
     //{ label: "Royalties", icon: BadgeDollarSign, to: "/royalties" },
   ];
