@@ -188,9 +188,10 @@ export default function Releases() {
 	// Wizard state (removed wizardOpen - now derived from route)
 	const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
 	const [selectedVideoId, setSelectedVideoId] = useState<string | number | null>(null);
-	const [videoDuration, setVideoDuration] = useState<number | null>(null);
+
 	const [releaseType, setReleaseType] = useState<null | 'web' | 'music'>(null);
 	const [delivery, setDelivery] = useState<null | 'combined' | 'video' | 'contentid'>(null);
+	const [processingDelivery, setProcessingDelivery] = useState(false);
 	const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
   const [selectedChannelOrg, setSelectedChannelOrg] = useState<string | null>(null);
 
@@ -225,7 +226,7 @@ export default function Releases() {
 	const [musicProducersInput, setMusicProducersInput] = useState<string>('');
 	const [musicDirectorsList, setMusicDirectorsList] = useState<string[]>([]);
 	const [musicDirectorsInput, setMusicDirectorsInput] = useState<string>('');
-	const [musicExplicit, setMusicExplicit] = useState<string>('');
+	const [musicExplicit, setMusicExplicit] = useState<string>('NotExplicit');
 	const [musicAudioISRC, setMusicAudioISRC] = useState<string>('');
 	const [musicVideoISRC, setMusicVideoISRC] = useState<string>('');
 	const [musicUPCEAN, setMusicUPCEAN] = useState<string>('');
@@ -274,6 +275,7 @@ export default function Releases() {
 	const [territoryQuery, setTerritoryQuery] = useState<string>('');
 	const territoriesFetchedRef = useRef(false);
 	const territoriesDropdownRef = useRef<HTMLDivElement | null>(null);
+	const territoriesAutoSelectedRef = useRef(false);
 
 	// Genres list for Step 5
 	const [genres, setGenres] = useState<Genre[]>([]);
@@ -295,6 +297,7 @@ export default function Releases() {
 	const [debouncedSearch, setDebouncedSearch] = useState('');
 	const debounceRef = useRef<number | null>(null);
 	const releasesDebounceRef = useRef<number | null>(null);
+	const routeInitializedRef = useRef<string | null>(null);
 
 	// Channels data for Step 4 (client-side search only)
 	const [channels, setChannels] = useState<ChannelItem[]>([]);
@@ -410,13 +413,21 @@ export default function Releases() {
 
 	// Initialize wizard state based on route
 	useEffect(() => {
+		const currentPath = window.location.pathname;
+		
 		if (isNewRoute) {
+			// Check if we've already initialized this route to prevent HMR resets
+			if (routeInitializedRef.current === currentPath) {
+				return;
+			}
+			
 			// Reset everything for new delivery
+			routeInitializedRef.current = currentPath;
 			setStep(1);
 			setIsEditMode(false);
 			setEditingReleaseId(null);
 			setSelectedVideoId(null);
-			setVideoDuration(null);
+
 			setReleaseType(null);
 			setDelivery(null);
 			setSelectedChannelId(null);
@@ -434,6 +445,7 @@ export default function Releases() {
 			setWebVideoKeywordsInput('');
 			setSelectedTerritories([]);
 			territoriesFetchedRef.current = false;
+			territoriesAutoSelectedRef.current = false;
 			setMusicSongTitle('');
 			setMusicMainArtists(['']);
 			setMusicFeaturedArtists([]);
@@ -449,7 +461,7 @@ export default function Releases() {
 			setMusicProducersInput('');
 			setMusicDirectorsList([]);
 			setMusicDirectorsInput('');
-			setMusicExplicit('');
+			setMusicExplicit('NotExplicit');
 			setMusicAudioISRC('');
 			setMusicVideoISRC('');
 			setMusicUPCEAN('');
@@ -598,6 +610,13 @@ export default function Releases() {
 				}
 			}
 		}
+		
+		// Clear the initialization ref when the route actually changes
+		return () => {
+			if (window.location.pathname !== currentPath) {
+				routeInitializedRef.current = null;
+			}
+		};
 	}, [isNewRoute, isEditRoute, params.id, releases, defaultTz, channels.length, loadTopChannels]);
 
 	// Load releases and channels when component mounts and when wizard closes
@@ -644,6 +663,7 @@ export default function Releases() {
 			setWebVideoKeywordsInput('');
 		setSelectedTerritories([]);
 		territoriesFetchedRef.current = false;
+		territoriesAutoSelectedRef.current = false;
 
 		// Reset Step 5 (Music) state
 		setMusicSongTitle('');
@@ -661,7 +681,7 @@ export default function Releases() {
 		setMusicProducersInput('');
 		setMusicDirectorsList([]);
 		setMusicDirectorsInput('');
-		setMusicExplicit('');
+		setMusicExplicit('NotExplicit');
 		setMusicAudioISRC('');
 		setMusicVideoISRC('');
 		setMusicUPCEAN('');
@@ -703,14 +723,64 @@ export default function Releases() {
 	};
 
 	const selectReleaseType = (type: 'web' | 'music') => {
-		setReleaseType(type);
-		setStep(3);
+		// Prevent multiple calls or calls when not in step 2
+		if (step !== 2 || releaseType === type) return;
+		
+		// Ensure we have a selected video before proceeding
+		if (!selectedVideoId) {
+			console.warn('Cannot select release type without a selected video');
+			return;
+		}
+		
+		// Use functional updates to avoid race conditions
+		setReleaseType((prev) => prev === type ? prev : type);
+		setStep((prev) => prev === 2 ? 3 : prev);
 	};
 
+	// Add ref to prevent double-clicks
+	const deliverySelectionRef = useRef<string | null>(null);
+	
 	const selectDelivery = (option: 'combined' | 'video' | 'contentid') => {
-		setDelivery(option);
-		// Advance to channel selection
-		setStep(4);
+		// Prevent double-clicks with debounce
+		if (deliverySelectionRef.current === option) {
+			return;
+		}
+		deliverySelectionRef.current = option;
+		
+		// Clear the ref after a short delay to allow legitimate re-selection
+		setTimeout(() => {
+			deliverySelectionRef.current = null;
+		}, 1000);
+		
+		// Prevent multiple calls or calls when not in step 3
+		if (step !== 3) {
+			return;
+		}
+		
+		if (delivery === option || processingDelivery) {
+			return;
+		}
+		
+		setProcessingDelivery(true);
+		
+		// Ensure we have the required prerequisites
+		if (!selectedVideoId || !releaseType) {
+			console.warn('Cannot select delivery without video and release type', { selectedVideoId, releaseType });
+			return;
+		}
+		
+		// Use functional updates with timeout to avoid race conditions
+		setDelivery((prev) => {
+			return prev === option ? prev : option;
+		});
+		
+		// Use setTimeout to ensure delivery is set before advancing step
+		setTimeout(() => {
+			setStep((prev) => {
+				return prev === 3 ? 4 : prev;
+			});
+			setProcessingDelivery(false);
+		}, 0);
 	};
 
 	// Client-side filtered channels for Step 4
@@ -730,49 +800,79 @@ export default function Releases() {
 		? items.find((it) => String(it.id ?? '') === String(selectedVideoId))
 		: undefined;
 
+	// Function to load territories manually
+	const loadTerritories = async () => {
+		let isMounted = true;
+		setLoadingTerritories(true);
+		setTerritoriesError(null);
+		try {
+			const res = await getTerritories();
+			if (!isMounted) return;
+			if (res.ok && Array.isArray(res.data)) {
+				setTerritories(res.data);
+				territoriesFetchedRef.current = true; // Only set to true on success
+				// Default-select Worldwide (select-all) if available and nothing selected yet
+				try {
+					const territoryValues = res.data.map((t: any, idx: number) => {
+						const label = typeof t === 'string' ? t : t?.code ?? t?.name ?? t?.value ?? String(idx);
+						return String(label);
+					});
+					const worldwideValue = territoryValues.find((v: string) => v.toLowerCase() === 'worldwide');
+					if (worldwideValue && selectedTerritories.length === 0) {
+						const nonWW = territoryValues.filter((v: string) => v !== worldwideValue);
+						setSelectedTerritories([...nonWW, worldwideValue]);
+					}
+				} catch {}
+			} else {
+				console.error('Failed to load territories: Invalid response', res);
+				setTerritories([]);
+				setTerritoriesError('Failed to load territories - invalid response');
+			}
+		} catch (error) {
+			if (!isMounted) return;
+			console.error('Failed to load territories:', error);
+			setTerritories([]);
+			setTerritoriesError(`Failed to load territories: ${error instanceof Error ? error.message : 'Network error'}`);
+		} finally {
+			if (!isMounted) return;
+			setLoadingTerritories(false);
+		}
+	};
+
 	// Load territories when entering Step 5 (for Web Video and Music Video)
 	useEffect(() => {
 		if (!wizardOpen) return;
 		if (step !== 5) return;
 		if (releaseType !== 'web' && releaseType !== 'music') return;
 		if (territoriesFetchedRef.current) return;
-		let isMounted = true;
-		(async () => {
-			setLoadingTerritories(true);
-			setTerritoriesError(null);
-			try {
-				const res = await getTerritories();
-				if (!isMounted) return;
-				if (res.ok && Array.isArray(res.data)) {
-					setTerritories(res.data);
-					// Default-select Worldwide (select-all) if available and nothing selected yet
-					try {
-						const territoryValues = res.data.map((t: any, idx: number) => {
-							const label = typeof t === 'string' ? t : t?.code ?? t?.name ?? t?.value ?? String(idx);
-							return String(label);
-						});
-						const worldwideValue = territoryValues.find((v: string) => v.toLowerCase() === 'worldwide');
-						if (worldwideValue && selectedTerritories.length === 0) {
-							const nonWW = territoryValues.filter((v: string) => v !== worldwideValue);
-							setSelectedTerritories([...nonWW, worldwideValue]);
-						}
-					} catch {}
-				} else {
-					setTerritories([]);
-					setTerritoriesError('Failed to load territories');
-				}
-			} catch (_e) {
-				if (!isMounted) return;
-				setTerritories([]);
-				setTerritoriesError('Failed to load territories');
-			} finally {
-				territoriesFetchedRef.current = true;
-				if (!isMounted) return;
-				setLoadingTerritories(false);
-			}
-		})();
-		return () => { isMounted = false; };
+		loadTerritories();
 	}, [wizardOpen, step, releaseType]);
+
+	// Auto-select Worldwide territories for New Delivery when reaching Step 5
+	useEffect(() => {
+		if (!wizardOpen) return;
+		if (step !== 5) return;
+		if (isEditMode) return; // Only for New Delivery, not editing existing releases
+		if (releaseType !== 'web' && releaseType !== 'music') return;
+		if (territories.length === 0) return; // Wait for territories to be loaded
+		if (territoriesAutoSelectedRef.current) return; // Only auto-select once per wizard session
+
+		// Auto-select Worldwide if available
+		try {
+			const territoryValues = territories.map((t: any, idx: number) => {
+				const label = typeof t === 'string' ? t : t?.code ?? t?.name ?? t?.value ?? String(idx);
+				return String(label);
+			});
+			const worldwideValue = territoryValues.find((v: string) => v.toLowerCase() === 'worldwide');
+			if (worldwideValue) {
+				const nonWW = territoryValues.filter((v: string) => v !== worldwideValue);
+				setSelectedTerritories([...nonWW, worldwideValue]);
+				territoriesAutoSelectedRef.current = true; // Mark as auto-selected
+			}
+		} catch (error) {
+			// Silent error handling for auto-selection
+		}
+	}, [wizardOpen, step, isEditMode, releaseType, territories]);
 
 	// Load genres when entering Step 5 (for Music Video)
 	useEffect(() => {
@@ -837,6 +937,18 @@ export default function Releases() {
 						return String(label).trim() !== '';
 					});
 					setParentalWarnings(filteredWarnings);
+					
+					// Auto-select "Not Explicit" if available and nothing is selected yet
+					if (musicExplicit === '' || musicExplicit === 'NotExplicit') {
+						const notExplicitValue = filteredWarnings.find((warning) => {
+							const value = typeof warning === 'string' ? warning : (warning as any)?.name ?? (warning as any)?.value ?? '';
+							return String(value).toLowerCase().includes('notexplicit') || String(value).toLowerCase().includes('not explicit');
+						});
+						if (notExplicitValue) {
+							const finalValue = typeof notExplicitValue === 'string' ? notExplicitValue : (notExplicitValue as any)?.name ?? (notExplicitValue as any)?.value ?? '';
+							setMusicExplicit(String(finalValue));
+						}
+					}
 				} else {
 					setParentalWarnings([]);
 					setParentalWarningsError('Failed to load parental warnings');
@@ -926,18 +1038,14 @@ export default function Releases() {
 											items.slice(0, 3).map((item) => (
 												<button
 													key={(item.id ?? item.filepath) as any}
-													onClick={() => { setSelectedVideoId(item.id ?? null); setStep(2); }}
+													onClick={() => { 
+														setSelectedVideoId(item.id ?? null); 
+														setStep(2); 
+													}}
 													className="group text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 p-4 shadow-sm hover:shadow-md transition-shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/50"
 												>
 													<div className="flex flex-col gap-2">
-														<VideoPreview 
-															filepath={item.filepath}
-															onDurationLoad={(duration) => {
-																if (selectedVideoId === item.id) {
-																	setVideoDuration(duration);
-																}
-															}}
-														/>
+														<VideoPreview filepath={item.filepath} />
 														<div className="min-w-0">
 															<div className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">Name</div>
 															<div className="text-sm font-semibold text-slate-800 truncate dark:text-slate-100" title={item.name}>{item.name || 'Untitled'}</div>
@@ -964,8 +1072,13 @@ export default function Releases() {
 
 									<div className="grid grid-cols-1 sm:grid-cols-2 gap-6 place-items-stretch">
 										<button
-											onClick={() => selectReleaseType('web')}
-											className="group relative rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 p-6 text-left hover:border-indigo-300 hover:shadow-lg hover:shadow-indigo-500/10 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 transition"
+											onClick={(e) => {
+												e.preventDefault();
+												e.stopPropagation();
+												selectReleaseType('web');
+											}}
+											disabled={step !== 2}
+											className="group relative rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 p-6 text-left hover:border-indigo-300 hover:shadow-lg hover:shadow-indigo-500/10 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 transition disabled:opacity-50 disabled:cursor-not-allowed"
 										>
 											<div className="flex items-center gap-4">
 												<div className="h-12 w-12 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
@@ -979,8 +1092,13 @@ export default function Releases() {
 										</button>
 
 										<button
-											onClick={() => selectReleaseType('music')}
-											className="group relative rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 p-6 text-left hover:border-indigo-300 hover:shadow-lg hover:shadow-indigo-500/10 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 transition"
+											onClick={(e) => {
+												e.preventDefault();
+												e.stopPropagation();
+												selectReleaseType('music');
+											}}
+											disabled={step !== 2}
+											className="group relative rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 p-6 text-left hover:border-indigo-300 hover:shadow-lg hover:shadow-indigo-500/10 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 transition disabled:opacity-50 disabled:cursor-not-allowed"
 										>
 											<div className="flex items-center gap-4">
 												<div className="h-12 w-12 rounded-xl bg-pink-100 text-pink-600 ring-1 ring-pink-200 grid place-items-center dark:bg-pink-600/20 dark:text-pink-300 dark:ring-pink-500/30">
@@ -1014,8 +1132,13 @@ export default function Releases() {
 
 									<div className="grid grid-cols-1 md:grid-cols-3 gap-5">
 										<button
-											onClick={() => selectDelivery('combined')}
-											className={`rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 ${
+											onClick={(e) => {
+												e.preventDefault();
+												e.stopPropagation();
+												selectDelivery('combined');
+											}}
+											disabled={step !== 3 || processingDelivery}
+											className={`rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 disabled:opacity-50 disabled:cursor-not-allowed ${
 												delivery === 'combined'
 													? 'border-indigo-400 ring-indigo-300/60 bg-indigo-50/50 dark:bg-indigo-950/20'
 													: 'border-slate-200 hover:border-indigo-300 dark:border-slate-800 hover:shadow-lg hover:shadow-indigo-500/10 bg-white/70 dark:bg-slate-900/50'
@@ -1034,8 +1157,13 @@ export default function Releases() {
 										</button>
 
 										<button
-											onClick={() => selectDelivery('video')}
-											className={`rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 ${
+											onClick={(e) => {
+												e.preventDefault();
+												e.stopPropagation();
+												selectDelivery('video');
+											}}
+											disabled={step !== 3 || processingDelivery}
+											className={`rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 disabled:opacity-50 disabled:cursor-not-allowed ${
 												delivery === 'video'
 													? 'border-indigo-400 ring-indigo-300/60 bg-indigo-50/50 dark:bg-indigo-950/20'
 													: 'border-slate-200 hover:border-indigo-300 dark:border-slate-800 hover:shadow-lg hover:shadow-indigo-500/10 bg-white/70 dark:bg-slate-900/50'
@@ -1051,8 +1179,13 @@ export default function Releases() {
 										</button>
 
 										<button
-											onClick={() => selectDelivery('contentid')}
-											className={`rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 ${
+											onClick={(e) => {
+												e.preventDefault();
+												e.stopPropagation();
+												selectDelivery('contentid');
+											}}
+											disabled={step !== 3 || processingDelivery}
+											className={`rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 disabled:opacity-50 disabled:cursor-not-allowed ${
 												delivery === 'contentid'
 													? 'border-indigo-400 ring-indigo-300/60 bg-indigo-50/50 dark:bg-indigo-950/20'
 													: 'border-slate-200 hover:border-indigo-300 dark:border-slate-800 hover:shadow-lg hover:shadow-indigo-500/10 bg-white/70 dark:bg-slate-900/50'
@@ -1119,12 +1252,20 @@ export default function Releases() {
 											filteredChannels.slice(0, 3).map((ch) => (
 												<button
 													key={ch.id}
-														onClick={() => { 
-															setSelectedChannelId(ch.id); 
-															setSelectedChannelOrg(ch.organization_id || null); 
-															setStep(5); 
-														}}
-													className="group text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 p-4 shadow-sm hover:shadow-md transition-shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/50"
+													onClick={(e) => { 
+														e.preventDefault();
+														e.stopPropagation();
+														// Prevent multiple calls or calls when not in step 4
+														if (step !== 4) return;
+														// Ensure prerequisites
+														if (!selectedVideoId || !releaseType || !delivery) return;
+														
+														setSelectedChannelId(ch.id); 
+														setSelectedChannelOrg(ch.organization_id || null); 
+														setStep((prev) => prev === 4 ? 5 : prev); 
+													}}
+													disabled={step !== 4}
+													className="group text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 p-4 shadow-sm hover:shadow-md transition-shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/50 disabled:opacity-50 disabled:cursor-not-allowed"
 												>
 													<div className="flex items-center gap-4">
 														<div className="h-14 w-14 rounded-full overflow-hidden ring-1 ring-slate-200 dark:ring-slate-700 bg-slate-100 dark:bg-slate-800">
@@ -1387,7 +1528,18 @@ export default function Releases() {
 												{loadingTerritories ? (
 													<div className="h-9 rounded-lg bg-slate-200/80 dark:bg-slate-700/60 animate-pulse" />
 												) : territoriesError ? (
-													<div className="text-sm text-rose-600 dark:text-rose-400">{territoriesError}</div>
+													<div className="flex items-center gap-2">
+														<div className="text-sm text-rose-600 dark:text-rose-400">{territoriesError}</div>
+														<button 
+															onClick={() => {
+																territoriesFetchedRef.current = false;
+																loadTerritories();
+															}}
+															className="text-xs px-2 py-1 bg-slate-500 text-white rounded hover:bg-slate-600"
+														>
+															Retry
+														</button>
+													</div>
 												) : (
 													<div className="relative" ref={territoriesDropdownRef}>
 														{(() => {
@@ -1732,7 +1884,18 @@ export default function Releases() {
 											{loadingTerritories ? (
 												<div className="h-9 rounded-lg bg-slate-200/80 dark:bg-slate-700/60 animate-pulse" />
 											) : territoriesError ? (
-												<div className="text-sm text-rose-600 dark:text-rose-400">{territoriesError}</div>
+												<div className="flex items-center gap-2">
+													<div className="text-sm text-rose-600 dark:text-rose-400">{territoriesError}</div>
+													<button 
+														onClick={() => {
+															territoriesFetchedRef.current = false;
+															loadTerritories();
+														}}
+														className="text-xs px-2 py-1 bg-slate-500 text-white rounded hover:bg-slate-600"
+													>
+														Retry
+													</button>
+												</div>
 											) : (
 												<div className="relative" ref={territoriesDropdownRef}>
 													{(() => {
@@ -2033,9 +2196,20 @@ export default function Releases() {
 												type="text"
 												inputMode="numeric"
 												value={musicCopyrightYear}
-												onChange={(e) => setMusicCopyrightYear(e.target.value)}
+												onChange={(e) => {
+													const value = e.target.value.replace(/\D/g, ''); // Remove non-digits
+													if (value.length <= 4) { // Limit to 4 digits
+														setMusicCopyrightYear(value);
+													}
+												}}
+												maxLength={4}
 												className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
 											/>
+											{musicCopyrightYear && musicCopyrightYear.length !== 4 && (
+												<div className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+													Copyright year must be exactly 4 digits (e.g., 2024)
+												</div>
+											)}
 										</div>
 
 										{/* Copyright Text */}
@@ -2235,7 +2409,6 @@ export default function Releases() {
 												<option value="">Failed to load</option>
 											) : (
 												<>
-													<option value="">Select parental warning</option>
 													{parentalWarnings.map((warning, idx) => {
 														const value = typeof warning === 'string' ? warning : (warning as any)?.name ?? (warning as any)?.value ?? String(idx);
 														// Convert camelCase/PascalCase to human-readable format
@@ -2462,6 +2635,7 @@ export default function Releases() {
 										const territoriesToSubmit = isWorldwideSelected ? [worldwideValue] : selectedTerritories;
 
 										// Determine delivery_type based on video duration and release type
+										const videoDuration = selectedVideoObj?.duration ?? null;
 										const isLongForm = videoDuration !== null && videoDuration >= 600; // 10 minutes = 600 seconds
 										const deliveryType = isLongForm ? 'LongFormNonMusicalWorkVideo' : 'ShortFormNonMusicalWorkVideo';
 
@@ -2481,13 +2655,11 @@ export default function Releases() {
 											territories: territoriesToSubmit,
 											schedule_time,
 										};
-										console.log('Final Web Video JSON:', JSON.stringify(finalData, null, 2));
 										
 										// POST or PATCH to API based on edit mode
 										if (isEditMode && editingReleaseId) {
 											updateVideoRelease(editingReleaseId, finalData).then((res) => {
 												if (res.ok) {
-													console.log('Video release updated successfully:', res.data);
 													showToast('Release updated successfully', 'success');
 													setShowConfirmDialog(false);
 													setIsDelivering(false);
@@ -2504,7 +2676,6 @@ export default function Releases() {
 										} else {
 											createVideoRelease(finalData).then((res) => {
 												if (res.ok) {
-													console.log('Video release created successfully:', res.data);
 													showToast('Release created successfully', 'success');
 													setShowConfirmDialog(false);
 													setIsDelivering(false);
@@ -2631,6 +2802,7 @@ export default function Releases() {
 										const territoriesToSubmit = isWorldwideSelected ? [worldwideValue] : selectedTerritories;
 
 										// Determine delivery_type based on video duration and release type
+										const videoDuration = selectedVideoObj?.duration ?? null;
 										const isLongForm = videoDuration !== null && videoDuration >= 600; // 10 minutes = 600 seconds
 										const deliveryType = isLongForm ? 'LongFormMusicalWorkVideo' : 'ShortFormMusicalWorkVideo';
 
@@ -2665,13 +2837,11 @@ export default function Releases() {
 											video_isrc: musicVideoISRC,
 											upc: musicUPCEAN,
 										};
-										console.log('Final Music Video JSON:', JSON.stringify(finalData, null, 2));
 										
 										// POST or PATCH to API based on edit mode
 										if (isEditMode && editingReleaseId) {
 											updateVideoRelease(editingReleaseId, finalData).then((res) => {
 												if (res.ok) {
-													console.log('Video release updated successfully:', res.data);
 													showToast('Release updated successfully', 'success');
 													setShowConfirmDialog(false);
 													setIsDelivering(false);
@@ -2688,7 +2858,6 @@ export default function Releases() {
 										} else {
 											createVideoRelease(finalData).then((res) => {
 												if (res.ok) {
-													console.log('Video release created successfully:', res.data);
 													showToast('Release created successfully', 'success');
 													setShowConfirmDialog(false);
 													setIsDelivering(false);

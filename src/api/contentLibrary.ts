@@ -6,6 +6,7 @@ export interface ContentLibraryItem {
   filepath: string;
   created_at?: string;
   updated_at?: string;
+  duration?: number;
 }
 
 // GET /api/content-library?search=...&order=...&method=... -> list of items

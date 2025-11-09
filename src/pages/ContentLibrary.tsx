@@ -190,10 +190,29 @@ export default function ContentLibrary() {
 
 		setUploading(true);
 		setProgress(0);
-		setStatus('Requesting upload URL…');
+		setStatus('Analyzing video…');
 		setError(null);
 
 		try {
+			// Calculate video duration
+			const duration = await new Promise<number>((resolve, reject) => {
+				const video = document.createElement('video');
+				video.preload = 'metadata';
+				
+				video.onloadedmetadata = () => {
+					window.URL.revokeObjectURL(video.src);
+					resolve(video.duration);
+				};
+				
+				video.onerror = () => {
+					window.URL.revokeObjectURL(video.src);
+					reject(new Error('Failed to load video metadata'));
+				};
+				
+				video.src = window.URL.createObjectURL(file);
+			});
+
+			setStatus('Requesting upload URL…');
 			const csrf = getCookie('csrf');
 			// 1) Get signed URL for this filename
 			const signedRes = await fetch('/api/signed-url/videos', {
@@ -233,7 +252,11 @@ export default function ContentLibrary() {
 					'Content-Type': 'application/json',
 					...(csrf ? { 'X-CSRF-Token': csrf } : {}),
 				},
-				body: JSON.stringify({ filepath: objectName, name: objectName }),
+				body: JSON.stringify({ 
+					filepath: objectName, 
+					name: objectName, 
+					duration: Math.round(duration) 
+				}),
 			});
 			if (!finalizeRes.ok) {
 				throw new Error('Failed to finalize upload');
