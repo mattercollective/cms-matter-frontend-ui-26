@@ -1295,8 +1295,6 @@ export default function Releases() {
 											{delivery === 'combined' ? 'YouTube + Content ID' : delivery === 'video' ? 'YouTube Only' : delivery === 'contentid' ? 'Content ID Only' : '—'}
 											{' '}•{' '}
 											{selectedChannelObj?.title || '—'}
-											{selectedChannelId ? ` (id: ${selectedChannelId})` : ''}
-											{selectedChannelOrg ? ` (org: ${selectedChannelOrg})` : ''}
 										</div>
 									)}
 								</div>
