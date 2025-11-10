@@ -5,6 +5,8 @@ import { getContentLibrary, type ContentLibraryItem, getSignedVideoDownload } fr
 import { getUserChannels, type ChannelItem } from '@/api/channels';
 import { getTerritories, type Territory, getGenres, type Genre, getParentalWarnings, type ParentalWarning } from '@/api/enums';
 import { createVideoRelease, updateVideoRelease, getVideoReleases, type VideoRelease } from '@/api/videoReleases';
+import { uploadToSignedUrlWithProgress } from '@/api/matterAssets';
+import { getCookie } from '@/api/data';
 import { useToast } from '@/components/Toast';
 
 // Simple in-memory cache to avoid re-requesting signed URLs for previews
@@ -174,6 +176,17 @@ export default function Releases() {
 		window.scrollTo(0, 0);
 	}, [isNewRoute, isEditRoute, params.id]);
 
+	// Clear thumbnail state when wizard closes (navigating away from wizard)
+	useEffect(() => {
+		if (!wizardOpen) {
+			setThumbnailFile(null);
+			setThumbnailObjectName('');
+			setThumbnailPreviewUrl('');
+			setThumbnailUploading(false);
+			setThumbnailError(null);
+		}
+	}, [wizardOpen]);
+
 	// Releases data (for the table outside wizard)
 	const [releases, setReleases] = useState<VideoRelease[]>([]);
 	const [loadingReleases, setLoadingReleases] = useState<boolean>(false);
@@ -202,13 +215,20 @@ export default function Releases() {
 	// Step 5 (Web Video details) state
 	const [webVideoTitle, setWebVideoTitle] = useState<string>('');
 	const [webVideoDescription, setWebVideoDescription] = useState<string>('');
-	const [webVideoVisibility, setWebVideoVisibility] = useState<'Private' | 'Public' | 'Scheduled' | 'Premiere'>('Private');
+	const [webVideoVisibility, setWebVideoVisibility] = useState<'Unlisted' | 'Public' | 'Scheduled'>('Unlisted');
 	const [webVideoKeywordsList, setWebVideoKeywordsList] = useState<string[]>([]);
 	const [webVideoKeywordsInput, setWebVideoKeywordsInput] = useState<string>('');
 	const [webVideoContainsAI, setWebVideoContainsAI] = useState<boolean>(false);
+	const [webVideoMadeForKids, setWebVideoMadeForKids] = useState<boolean>(false);
 	const [webVideoMatchPolicy, setWebVideoMatchPolicy] = useState<'Monetize in all countries' | 'Track in all countries' | 'Block in all countries'>('Monetize in all countries');
 	// Optional Custom ID (for Content ID related deliveries)
 	const [customId, setCustomId] = useState<string>('');
+	// Thumbnail upload state (for YouTube + Content ID and YouTube Only deliveries)
+	const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+	const [thumbnailObjectName, setThumbnailObjectName] = useState<string>('');
+	const [thumbnailPreviewUrl, setThumbnailPreviewUrl] = useState<string>('');
+	const [thumbnailUploading, setThumbnailUploading] = useState<boolean>(false);
+	const [thumbnailError, setThumbnailError] = useState<string | null>(null);
 
 	// Step 5 (Music Video details) state
 	const [musicSongTitle, setMusicSongTitle] = useState<string>('');
@@ -231,7 +251,7 @@ export default function Releases() {
 	const [musicVideoISRC, setMusicVideoISRC] = useState<string>('');
 	const [musicUPCEAN, setMusicUPCEAN] = useState<string>('');
 	
-	// Scheduled publish fields (only used when Visibility is Scheduled or Premiere)
+	// Scheduled publish fields (only used when Visibility is Scheduled)
 	const defaultTz = ((): string => {
 		try {
 			const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -437,8 +457,9 @@ export default function Releases() {
 			setScheduledTimezone(defaultTz);
 			setWebVideoTitle('');
 			setWebVideoDescription('');
-			setWebVideoVisibility('Private');
+			setWebVideoVisibility('Unlisted');
 			setWebVideoContainsAI(false);
+			setWebVideoMadeForKids(false);
 			setWebVideoMatchPolicy('Monetize in all countries');
 			setCustomId('');
 			setWebVideoKeywordsList([]);
@@ -515,10 +536,11 @@ export default function Releases() {
 					setWebVideoDescription(releaseData.description || '');
 					setWebVideoKeywordsList(Array.isArray(releaseData.keywords) ? releaseData.keywords : []);
 					setWebVideoContainsAI(Boolean(releaseData.contains_ai_content));
+					setWebVideoMadeForKids(Boolean(releaseData.made_for_kids));
 					setWebVideoMatchPolicy(releaseData.match_policy || 'Monetize in all countries');
 					setCustomId(releaseData.custom_id || '');
 					
-					const visibilityValue = releaseData.visibility ? (releaseData.visibility.charAt(0).toUpperCase() + releaseData.visibility.slice(1)) : 'Private';
+					const visibilityValue = releaseData.visibility ? (releaseData.visibility.charAt(0).toUpperCase() + releaseData.visibility.slice(1)) : 'Unlisted';
 					setWebVideoVisibility(visibilityValue as any);
 					
 					// Parse scheduled time if present
@@ -563,11 +585,12 @@ export default function Releases() {
 					setWebVideoTitle(release.video_title || '');
 					setWebVideoDescription(releaseData.description || '');
 					
-					const visibilityValue = releaseData.visibility ? (releaseData.visibility.charAt(0).toUpperCase() + releaseData.visibility.slice(1)) : 'Private';
+					const visibilityValue = releaseData.visibility ? (releaseData.visibility.charAt(0).toUpperCase() + releaseData.visibility.slice(1)) : 'Unlisted';
 					setWebVideoVisibility(visibilityValue as any);
 					
 					setWebVideoKeywordsList(Array.isArray(releaseData.keywords) ? releaseData.keywords : []);
 					setWebVideoContainsAI(Boolean(releaseData.contains_ai_content));
+					setWebVideoMadeForKids(Boolean(releaseData.made_for_kids));
 					setWebVideoMatchPolicy(releaseData.match_policy || 'Monetize in all countries');
 					setCustomId(releaseData.custom_id || '');
 					
@@ -639,6 +662,7 @@ export default function Releases() {
 	}, [wizardOpen, debouncedReleasesSearch, selectedMonthYear, loadReleases, loadChannelsForReleases]);
 
 	const startWizard = () => {
+		// Clear thumbnail state when starting a new delivery
 		navigate('/deliveries/new');
 	};
 
@@ -646,8 +670,8 @@ export default function Releases() {
 		navigate('/deliveries');
 		setReleaseType(null);
 		setDelivery(null);
-    setSelectedChannelId(null);
-    setSelectedChannelOrg(null);
+    	setSelectedChannelId(null);
+    	setSelectedChannelOrg(null);
 		setScheduledDate('');
 		setScheduledTime('');
 		setScheduledTimezone(defaultTz);
@@ -655,8 +679,9 @@ export default function Releases() {
 		// Reset Step 5 state
 		setWebVideoTitle('');
 		setWebVideoDescription('');
-		setWebVideoVisibility('Private');
+		setWebVideoVisibility('Unlisted');
 		setWebVideoContainsAI(false);
+		setWebVideoMadeForKids(false);
 		setWebVideoMatchPolicy('Monetize in all countries');
 		setCustomId('');
 			setWebVideoKeywordsList([]);
@@ -664,6 +689,12 @@ export default function Releases() {
 		setSelectedTerritories([]);
 		territoriesFetchedRef.current = false;
 		territoriesAutoSelectedRef.current = false;
+		// Reset thumbnail state
+		setThumbnailFile(null);
+		setThumbnailObjectName('');
+		setThumbnailPreviewUrl('');
+		setThumbnailUploading(false);
+		setThumbnailError(null);
 
 		// Reset Step 5 (Music) state
 		setMusicSongTitle('');
@@ -686,10 +717,81 @@ export default function Releases() {
 		setMusicVideoISRC('');
 		setMusicUPCEAN('');
 
+		// Reset thumbnail state
+		setThumbnailFile(null);
+		setThumbnailObjectName('');
+		setThumbnailPreviewUrl('');
+		setThumbnailUploading(false);
+		setThumbnailError(null);
+
 		// Reset edit mode state
 		setIsEditMode(false);
 		setEditingReleaseId(null);
 	};
+
+	const handleThumbnailUpload = useCallback(async (file: File) => {
+		setThumbnailError(null);
+		setThumbnailUploading(true);
+		try {
+			// Validate file type
+			if (!file.type.match(/image\/(jpeg|jpg|png)/i)) {
+				throw new Error('Please select a JPG or PNG file');
+			}
+
+			// Validate file size (max 2MB)
+			const maxSize = 2 * 1024 * 1024; // 2MB in bytes
+			if (file.size > maxSize) {
+				throw new Error('Thumbnail file size must be 2MB or less');
+			}
+
+			// Get signed URL from backend
+			const csrf = getCookie('csrf');
+			const signedRes = await fetch('/api/signed-url/thumbnails', {
+				method: 'POST',
+				credentials: 'include',
+				headers: {
+					'Content-Type': 'application/json',
+					...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+				},
+				body: JSON.stringify({ filename: file.name }),
+			});
+
+			if (!signedRes.ok) {
+				throw new Error('Failed to get signed upload URL');
+			}
+
+			const { signedURL, objectName, contentType } = await signedRes.json();
+			if (!signedURL || !objectName) {
+				throw new Error('Signed URL response missing required fields');
+			}
+
+			// Upload to GCS
+			const putResult = await uploadToSignedUrlWithProgress(signedURL, file, {
+				contentType: contentType || file.type || 'image/jpeg',
+			});
+
+			if (!putResult.ok) {
+				throw new Error(`Upload failed (${putResult.status} ${putResult.statusText})`);
+			}
+
+			// Save the objectName to submit with the delivery
+			setThumbnailObjectName(objectName);
+			setThumbnailFile(file);
+
+			// Get a preview URL for the uploaded thumbnail
+			const previewRes = await getSignedVideoDownload(objectName);
+			if (previewRes.ok && previewRes.data?.signedURL) {
+				setThumbnailPreviewUrl(previewRes.data.signedURL);
+			}
+		} catch (err: any) {
+			setThumbnailError(err?.message || 'Thumbnail upload failed');
+			setThumbnailFile(null);
+			setThumbnailObjectName('');
+			setThumbnailPreviewUrl('');
+		} finally {
+			setThumbnailUploading(false);
+		}
+	}, []);
 
 	const handleEditClick = (release: VideoRelease) => {
 		// Navigate to edit route with release ID
@@ -1372,49 +1474,116 @@ export default function Releases() {
 											</div>
 										)}
 
+										{/* Thumbnail Upload (shown for YouTube deliveries) */}
+										{(delivery === 'combined' || delivery === 'video') && (
+											<div>
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+													Thumbnail (JPG or PNG)
+												</label>
+												<div className="flex items-start gap-3">
+													<div className="flex-shrink-0">
+														<label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 bg-white dark:bg-slate-900/70 border border-slate-300 dark:border-slate-700/60 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
+															<Package className="h-4 w-4" />
+															{thumbnailFile ? 'Change Thumbnail' : 'Select Thumbnail'}
+															<input
+																type="file"
+																accept="image/jpeg,image/jpg,image/png"
+																onChange={(e) => {
+																	const file = e.target.files?.[0];
+																	if (file) handleThumbnailUpload(file);
+																}}
+																className="hidden"
+															/>
+														</label>
+													</div>
+													{thumbnailPreviewUrl && (
+														<div className="flex items-center gap-3 flex-1">
+															<div className="w-32 h-18 rounded-lg overflow-hidden ring-1 ring-slate-200 dark:ring-slate-700 bg-slate-100 dark:bg-slate-800">
+																<img 
+																	src={thumbnailPreviewUrl} 
+																	alt="Thumbnail preview" 
+																	className="w-full h-full object-cover"
+																/>
+															</div>
+															<div className="flex-1 flex flex-col gap-1">
+																<span className="text-sm text-slate-600 dark:text-slate-300 truncate">
+																	{thumbnailFile?.name}
+																</span>
+																<button
+																	onClick={() => {
+																		setThumbnailFile(null);
+																		setThumbnailObjectName('');
+																		setThumbnailPreviewUrl('');
+																		setThumbnailError(null);
+																	}}
+																	className="text-xs text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 text-left"
+																>
+																	Remove
+																</button>
+															</div>
+														</div>
+													)}
+												</div>
+												{thumbnailUploading && (
+													<div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+														Uploading thumbnail...
+													</div>
+												)}
+												{thumbnailError && (
+													<div className="mt-2 text-xs text-rose-600 dark:text-rose-400">
+														{thumbnailError}
+													</div>
+												)}
+											</div>
+										)}
 
 
-										{/* Visibility */}
-										<div>
-											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Visibility <span className="text-rose-500">*</span></label>
-											<select
-												value={webVideoVisibility}
-												onChange={(e) => setWebVideoVisibility(e.target.value as any)}
-												className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
-											>
-												<option value="Private">Private</option>
-												<option value="Public">Public</option>
-												<option value="Scheduled">Scheduled</option>
-												<option value="Premiere">Premiere</option>
-											</select>
-										</div>
 
-										{/* Scheduled Time (shown when Scheduled or Premiere) */}
-										{(webVideoVisibility === 'Scheduled' || webVideoVisibility === 'Premiere') && (
+										{/* Visibility (only for YouTube deliveries) */}
+										{(delivery === 'combined' || delivery === 'video') && (
+											<div>
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Visibility <span className="text-rose-500">*</span></label>
+												<select
+													value={webVideoVisibility}
+													onChange={(e) => setWebVideoVisibility(e.target.value as any)}
+													className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+												>
+													<option value="Unlisted">Unlisted</option>
+													<option value="Public">Public</option>
+													<option value="Scheduled">Scheduled</option>
+												</select>
+											</div>
+										)}
+
+										{/* Scheduled Time (shown when Scheduled) */}
+										{(delivery === 'combined' || delivery === 'video') && webVideoVisibility === 'Scheduled' && (
 											<div className="grid grid-cols-1 md:grid-cols-3 gap-4">
 												<div>
-													<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Scheduled Date</label>
+													<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Scheduled Date <span className="text-rose-500">*</span></label>
 													<input
 														type="date"
 														value={scheduledDate}
 														onChange={(e) => setScheduledDate(e.target.value)}
+														required
 														className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
 													/>
 												</div>
 												<div>
-													<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Scheduled Time</label>
+													<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Scheduled Time <span className="text-rose-500">*</span></label>
 													<input
 														type="time"
 														value={scheduledTime}
 														onChange={(e) => setScheduledTime(e.target.value)}
+														required
 														className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
 													/>
 												</div>
 												<div>
-													<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Timezone</label>
+													<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Timezone <span className="text-rose-500">*</span></label>
 													<select
 														value={scheduledTimezone}
 														onChange={(e) => setScheduledTimezone(e.target.value)}
+														required
 														className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
 													>
 														{timezoneOptions.map((tz) => (
@@ -1478,29 +1647,55 @@ export default function Releases() {
 												</div>
 											</div>
 
-										{/* Contains AI Content? */}
-										<div className="flex flex-col items-start gap-1">
-											<div className="flex items-center gap-2">
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Contains AI Content?</label>
-												<span className="relative inline-flex items-center">
-													{/* Info icon with hover tooltip */}
-													<span className="group inline-flex">
-														<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
-														<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
-															Mark if the video includes AI-generated material
+										{/* Contains AI Content? and Made For Kids? side by side */}
+										<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+											{/* Contains AI Content? */}
+											<div className="flex flex-col items-start gap-1">
+												<div className="flex items-center gap-2">
+													<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Contains AI Content?</label>
+													<span className="relative inline-flex items-center">
+														<span className="group inline-flex">
+															<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+															<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+																Mark if the video includes AI-generated material
+															</span>
 														</span>
 													</span>
-												</span>
+												</div>
+												<button
+													type="button"
+													role="switch"
+													aria-checked={webVideoContainsAI}
+													onClick={() => setWebVideoContainsAI(v => !v)}
+													className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoContainsAI ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
+												>
+													<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoContainsAI ? 'translate-x-5' : 'translate-x-1'}`} />
+												</button>
 											</div>
-											<button
-												type="button"
-												role="switch"
-												aria-checked={webVideoContainsAI}
-												onClick={() => setWebVideoContainsAI(v => !v)}
-												className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoContainsAI ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
-											>
-												<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoContainsAI ? 'translate-x-5' : 'translate-x-1'}`} />
-											</button>
+
+											{/* Made For Kids? */}
+											<div className="flex flex-col items-start gap-1">
+												<div className="flex items-center gap-2">
+													<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Made For Kids?</label>
+													<span className="relative inline-flex items-center">
+														<span className="group inline-flex">
+															<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+															<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+																Mark if the video is directed at children
+															</span>
+														</span>
+													</span>
+												</div>
+												<button
+													type="button"
+													role="switch"
+													aria-checked={webVideoMadeForKids}
+													onClick={() => setWebVideoMadeForKids(v => !v)}
+													className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoMadeForKids ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
+												>
+													<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoMadeForKids ? 'translate-x-5' : 'translate-x-1'}`} />
+												</button>
+											</div>
 										</div>
 
 										{/* Match Policy + Territories side-by-side - Only show for Content ID deliveries */}
@@ -1727,26 +1922,90 @@ export default function Releases() {
 										</div>
 									)}
 
-									{/* Visibility */}
-									<div>
-										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Visibility <span className="text-rose-500">*</span></label>
-										<select
-											value={webVideoVisibility}
-											onChange={(e) => setWebVideoVisibility(e.target.value as any)}
-											className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
-										>
-											<option value="Private">Private</option>
-											<option value="Public">Public</option>
-											<option value="Scheduled">Scheduled</option>
-											<option value="Premiere">Premiere</option>
-										</select>
-									</div>
+									{/* Thumbnail Upload (shown for YouTube deliveries) */}
+									{(delivery === 'combined' || delivery === 'video') && (
+										<div>
+											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+												Thumbnail (JPG or PNG)
+											</label>
+											<div className="flex items-start gap-3">
+												<div className="flex-shrink-0">
+													<label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 bg-white dark:bg-slate-900/70 border border-slate-300 dark:border-slate-700/60 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
+														<Package className="h-4 w-4" />
+														{thumbnailFile ? 'Change Thumbnail' : 'Select Thumbnail'}
+														<input
+															type="file"
+															accept="image/jpeg,image/jpg,image/png"
+															onChange={(e) => {
+																const file = e.target.files?.[0];
+																if (file) handleThumbnailUpload(file);
+															}}
+															className="hidden"
+														/>
+													</label>
+												</div>
+												{thumbnailPreviewUrl && (
+													<div className="flex items-center gap-3 flex-1">
+														<div className="w-32 h-18 rounded-lg overflow-hidden ring-1 ring-slate-200 dark:ring-slate-700 bg-slate-100 dark:bg-slate-800">
+															<img 
+																src={thumbnailPreviewUrl} 
+																alt="Thumbnail preview" 
+																className="w-full h-full object-cover"
+															/>
+														</div>
+														<div className="flex-1 flex flex-col gap-1">
+															<span className="text-sm text-slate-600 dark:text-slate-300 truncate">
+																{thumbnailFile?.name}
+															</span>
+															<button
+																onClick={() => {
+																	setThumbnailFile(null);
+																	setThumbnailObjectName('');
+																	setThumbnailPreviewUrl('');
+																	setThumbnailError(null);
+																}}
+																className="text-xs text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 text-left"
+															>
+																Remove
+															</button>
+														</div>
+													</div>
+												)}
+											</div>
+											{thumbnailUploading && (
+												<div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+													Uploading thumbnail...
+												</div>
+											)}
+											{thumbnailError && (
+												<div className="mt-2 text-xs text-rose-600 dark:text-rose-400">
+													{thumbnailError}
+												</div>
+											)}
+										</div>
+									)}
 
-									{/* Scheduled Time (shown when Scheduled or Premiere) */}
-									{(webVideoVisibility === 'Scheduled' || webVideoVisibility === 'Premiere') && (
+									{/* Visibility (only for YouTube deliveries) */}
+									{(delivery === 'combined' || delivery === 'video') && (
+										<div>
+											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Visibility <span className="text-rose-500">*</span></label>
+											<select
+												value={webVideoVisibility}
+												onChange={(e) => setWebVideoVisibility(e.target.value as any)}
+												className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+											>
+												<option value="Unlisted">Unlisted</option>
+												<option value="Public">Public</option>
+												<option value="Scheduled">Scheduled</option>
+											</select>
+										</div>
+									)}
+
+									{/* Scheduled Time (shown when Scheduled) */}
+									{(delivery === 'combined' || delivery === 'video') && webVideoVisibility === 'Scheduled' && (
 										<div className="grid grid-cols-1 md:grid-cols-3 gap-4">
 											<div>
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Scheduled Date</label>
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Scheduled Date <span className="text-rose-500">*</span></label>
 												<input
 													type="date"
 													value={scheduledDate}
@@ -1756,7 +2015,7 @@ export default function Releases() {
 												/>
 											</div>
 											<div>
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Scheduled Time</label>
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Scheduled Time <span className="text-rose-500">*</span></label>
 												<input
 													type="time"
 													value={scheduledTime}
@@ -1766,7 +2025,7 @@ export default function Releases() {
 												/>
 											</div>
 											<div>
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Timezone</label>
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Timezone <span className="text-rose-500">*</span></label>
 												<select
 													value={scheduledTimezone}
 													onChange={(e) => setScheduledTimezone(e.target.value)}
@@ -1834,29 +2093,55 @@ export default function Releases() {
 										</div>
 									</div>
 
-									{/* Contains AI Content? */}
-									<div className="flex flex-col items-start gap-1">
-										<div className="flex items-center gap-2">
-											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Contains AI Content?</label>
-											<span className="relative inline-flex items-center">
-												{/* Info icon with hover tooltip */}
-												<span className="group inline-flex">
-													<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
-													<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
-														Mark if the video includes AI-generated material
+									{/* Contains AI Content? and Made For Kids? side by side */}
+									<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+										{/* Contains AI Content? */}
+										<div className="flex flex-col items-start gap-1">
+											<div className="flex items-center gap-2">
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Contains AI Content?</label>
+												<span className="relative inline-flex items-center">
+													<span className="group inline-flex">
+														<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+														<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+															Mark if the video includes AI-generated material
+														</span>
 													</span>
 												</span>
-											</span>
+											</div>
+											<button
+												type="button"
+												role="switch"
+												aria-checked={webVideoContainsAI}
+												onClick={() => setWebVideoContainsAI(v => !v)}
+												className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoContainsAI ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
+											>
+												<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoContainsAI ? 'translate-x-5' : 'translate-x-1'}`} />
+											</button>
 										</div>
-										<button
-											type="button"
-											role="switch"
-											aria-checked={webVideoContainsAI}
-											onClick={() => setWebVideoContainsAI(v => !v)}
-											className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoContainsAI ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
-										>
-											<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoContainsAI ? 'translate-x-5' : 'translate-x-1'}`} />
-										</button>
+
+										{/* Made For Kids? */}
+										<div className="flex flex-col items-start gap-1">
+											<div className="flex items-center gap-2">
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Made For Kids?</label>
+												<span className="relative inline-flex items-center">
+													<span className="group inline-flex">
+														<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+														<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+															Mark if the video is directed at children
+														</span>
+													</span>
+												</span>
+											</div>
+											<button
+												type="button"
+												role="switch"
+												aria-checked={webVideoMadeForKids}
+												onClick={() => setWebVideoMadeForKids(v => !v)}
+												className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoMadeForKids ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
+											>
+												<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoMadeForKids ? 'translate-x-5' : 'translate-x-1'}`} />
+											</button>
+										</div>
 									</div>
 
 									{/* Match Policy + Territories side-by-side - Only show for Content ID deliveries */}
@@ -2565,6 +2850,22 @@ export default function Releases() {
 											return;
 										}
 
+										// Validate scheduled fields if visibility is Scheduled
+										if (webVideoVisibility === 'Scheduled') {
+											if (!scheduledDate.trim()) {
+												showToast('Scheduled Date is required when visibility is Scheduled', 'error');
+												return;
+											}
+											if (!scheduledTime.trim()) {
+												showToast('Scheduled Time is required when visibility is Scheduled', 'error');
+												return;
+											}
+											if (!scheduledTimezone.trim()) {
+												showToast('Timezone is required when visibility is Scheduled', 'error');
+												return;
+											}
+										}
+
 										// Store the delivery action and show confirmation dialog
 										setPendingDeliveryAction(() => () => {
 											setIsDelivering(true);
@@ -2648,8 +2949,10 @@ export default function Releases() {
 											visibility: webVideoVisibility.toLowerCase(),
 											keywords: webVideoKeywordsList,
 											contains_ai_content: webVideoContainsAI,
+											made_for_kids: webVideoMadeForKids,
 											match_policy: webVideoMatchPolicy,
 											custom_id: (delivery === 'combined' || delivery === 'contentid') ? customId : undefined,
+											thumbnail: (delivery === 'combined' || delivery === 'video') && thumbnailObjectName ? thumbnailObjectName : undefined,
 											territories: territoriesToSubmit,
 											schedule_time,
 										};
@@ -2730,6 +3033,22 @@ export default function Releases() {
 											const fieldList = missingFields.join(', ');
 											showToast(`Missing required fields for Music Video: ${fieldList}`, 'error');
 											return;
+										}
+
+										// Validate scheduled fields if visibility is Scheduled
+										if (webVideoVisibility === 'Scheduled') {
+											if (!scheduledDate.trim()) {
+												showToast('Scheduled Date is required when visibility is Scheduled', 'error');
+												return;
+											}
+											if (!scheduledTime.trim()) {
+												showToast('Scheduled Time is required when visibility is Scheduled', 'error');
+												return;
+											}
+											if (!scheduledTimezone.trim()) {
+												showToast('Timezone is required when visibility is Scheduled', 'error');
+												return;
+											}
 										}
 
 										// Store the delivery action and show confirmation dialog
@@ -2815,8 +3134,10 @@ export default function Releases() {
 											visibility: webVideoVisibility.toLowerCase(),
 											keywords: webVideoKeywordsList,
 											contains_ai_content: webVideoContainsAI,
+											made_for_kids: webVideoMadeForKids,
 											match_policy: webVideoMatchPolicy,
 											custom_id: (delivery === 'combined' || delivery === 'contentid') ? customId : undefined,
+											thumbnail: (delivery === 'combined' || delivery === 'video') && thumbnailObjectName ? thumbnailObjectName : undefined,
 											territories: territoriesToSubmit,
 											schedule_time,
 											song_title: musicSongTitle,
