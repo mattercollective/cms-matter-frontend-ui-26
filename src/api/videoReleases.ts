@@ -31,6 +31,9 @@ export interface VideoReleasePayload {
   audio_isrc?: string;
   video_isrc?: string;
   upc?: string;
+  thumbnail?: string;
+  asset_labels?: string[];
+  made_for_kids?: boolean;
 }
 
 export interface VideoRelease {
@@ -48,6 +51,7 @@ export interface VideoRelease {
   video_file: string | number;
   updated_at: string;
   organization: string;
+  thumbnail?: string;
 }
 
 export interface PaginatedVideoReleasesResponse {

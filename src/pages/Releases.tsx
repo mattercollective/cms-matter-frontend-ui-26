@@ -1,4 +1,4 @@
-import { Video, Youtube, Fingerprint, Music2, Tv2, Info, Package, Truck } from 'lucide-react';
+import { Video, Youtube, Fingerprint, Music2, Tv2, Info, Package, Truck, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getContentLibrary, type ContentLibraryItem, getSignedVideoDownload } from '@/api/contentLibrary';
@@ -218,11 +218,13 @@ export default function Releases() {
 	const [webVideoVisibility, setWebVideoVisibility] = useState<'Unlisted' | 'Public' | 'Scheduled'>('Unlisted');
 	const [webVideoKeywordsList, setWebVideoKeywordsList] = useState<string[]>([]);
 	const [webVideoKeywordsInput, setWebVideoKeywordsInput] = useState<string>('');
-	const [webVideoContainsAI, setWebVideoContainsAI] = useState<boolean>(false);
 	const [webVideoMadeForKids, setWebVideoMadeForKids] = useState<boolean>(false);
 	const [webVideoMatchPolicy, setWebVideoMatchPolicy] = useState<'Monetize' | 'Track' | 'Block'>('Monetize');
 	// Optional Custom ID (for Content ID related deliveries)
 	const [customId, setCustomId] = useState<string>('');
+	// Optional Asset Labels (for Content ID related deliveries)
+	const [assetLabelsList, setAssetLabelsList] = useState<string[]>([]);
+	const [assetLabelsInput, setAssetLabelsInput] = useState<string>('');
 	// Thumbnail upload state (for YouTube + Content ID and YouTube Only deliveries)
 	const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
 	const [thumbnailObjectName, setThumbnailObjectName] = useState<string>('');
@@ -234,6 +236,7 @@ export default function Releases() {
 	const [musicSongTitle, setMusicSongTitle] = useState<string>('');
 	const [musicMainArtists, setMusicMainArtists] = useState<string[]>(['']);
 	const [musicFeaturedArtists, setMusicFeaturedArtists] = useState<string[]>([]); // optional
+	const [musicRecordLabel, setMusicRecordLabel] = useState<string>(''); // optional
 	const [musicGenre, setMusicGenre] = useState<string>('');
 	const [musicSubgenre, setMusicSubgenre] = useState<string>(''); // optional
 	const [showMusicSubgenre, setShowMusicSubgenre] = useState<boolean>(false);
@@ -250,6 +253,13 @@ export default function Releases() {
 	const [musicAudioISRC, setMusicAudioISRC] = useState<string>('');
 	const [musicVideoISRC, setMusicVideoISRC] = useState<string>('');
 	const [musicUPCEAN, setMusicUPCEAN] = useState<string>('');
+	// ISRC generation state
+	const [isAudioISRCGenerated, setIsAudioISRCGenerated] = useState<boolean>(false);
+	const [isVideoISRCGenerated, setIsVideoISRCGenerated] = useState<boolean>(false);
+	const [isGeneratingAudioISRC, setIsGeneratingAudioISRC] = useState<boolean>(false);
+	const [isGeneratingVideoISRC, setIsGeneratingVideoISRC] = useState<boolean>(false);
+	const [showAudioISRCConfirm, setShowAudioISRCConfirm] = useState<boolean>(false);
+	const [showVideoISRCConfirm, setShowVideoISRCConfirm] = useState<boolean>(false);
 	
 	// Scheduled publish fields (only used when Visibility is Scheduled)
 	const defaultTz = ((): string => {
@@ -458,10 +468,11 @@ export default function Releases() {
 			setWebVideoTitle('');
 			setWebVideoDescription('');
 			setWebVideoVisibility('Unlisted');
-			setWebVideoContainsAI(false);
 			setWebVideoMadeForKids(false);
 			setWebVideoMatchPolicy('Monetize');
 			setCustomId('');
+			setAssetLabelsList([]);
+			setAssetLabelsInput('');
 			setWebVideoKeywordsList([]);
 			setWebVideoKeywordsInput('');
 			setSelectedTerritories([]);
@@ -470,6 +481,7 @@ export default function Releases() {
 			setMusicSongTitle('');
 			setMusicMainArtists(['']);
 			setMusicFeaturedArtists([]);
+			setMusicRecordLabel('');
 			setMusicGenre('');
 			setMusicSubgenre('');
 			setShowMusicSubgenre(false);
@@ -486,6 +498,8 @@ export default function Releases() {
 			setMusicAudioISRC('');
 			setMusicVideoISRC('');
 			setMusicUPCEAN('');
+			setIsAudioISRCGenerated(false);
+			setIsVideoISRCGenerated(false);
 		} else if (isEditRoute && params.id) {
 			// Load release data for editing
 			setIsEditMode(true);
@@ -516,6 +530,7 @@ export default function Releases() {
 					setMusicSongTitle(release.song_title || '');
 					setMusicMainArtists(Array.isArray(release.artist) && release.artist.length > 0 ? release.artist : ['']);
 					setMusicFeaturedArtists(Array.isArray(release.featured_artist) ? release.featured_artist : []);
+					setMusicRecordLabel(releaseData.label || '');
 					setMusicAudioISRC(release.audio_isrc || '');
 					setMusicVideoISRC(release.video_isrc || '');
 					setMusicUPCEAN(release.upc || '');
@@ -535,10 +550,10 @@ export default function Releases() {
 					setWebVideoTitle(release.video_title || '');
 					setWebVideoDescription(releaseData.description || '');
 					setWebVideoKeywordsList(Array.isArray(releaseData.keywords) ? releaseData.keywords : []);
-					setWebVideoContainsAI(Boolean(releaseData.contains_ai_content));
 					setWebVideoMadeForKids(Boolean(releaseData.made_for_kids));
 					setWebVideoMatchPolicy(releaseData.match_policy || 'Monetize');
 					setCustomId(releaseData.custom_id || '');
+					setAssetLabelsList(Array.isArray(releaseData.asset_labels) ? releaseData.asset_labels : []);
 					
 					const visibilityValue = releaseData.visibility ? (releaseData.visibility.charAt(0).toUpperCase() + releaseData.visibility.slice(1)) : 'Unlisted';
 					setWebVideoVisibility(visibilityValue as any);
@@ -578,9 +593,6 @@ export default function Releases() {
 							console.error('Error parsing schedule_time:', e);
 						}
 					}
-					
-					// Parse territories if present
-					setSelectedTerritories(Array.isArray(releaseData.territories) ? releaseData.territories : []);
 				} else {
 					setWebVideoTitle(release.video_title || '');
 					setWebVideoDescription(releaseData.description || '');
@@ -589,10 +601,10 @@ export default function Releases() {
 					setWebVideoVisibility(visibilityValue as any);
 					
 					setWebVideoKeywordsList(Array.isArray(releaseData.keywords) ? releaseData.keywords : []);
-					setWebVideoContainsAI(Boolean(releaseData.contains_ai_content));
 					setWebVideoMadeForKids(Boolean(releaseData.made_for_kids));
 					setWebVideoMatchPolicy(releaseData.match_policy || 'Monetize');
 					setCustomId(releaseData.custom_id || '');
+					setAssetLabelsList(Array.isArray(releaseData.asset_labels) ? releaseData.asset_labels : []);
 					
 					if (releaseData.schedule_time) {
 						try {
@@ -628,8 +640,20 @@ export default function Releases() {
 							console.error('Error parsing schedule_time:', e);
 						}
 					}
-					
-					setSelectedTerritories(Array.isArray(releaseData.territories) ? releaseData.territories : []);
+				}
+				
+				// Parse territories if present
+				setSelectedTerritories(Array.isArray(releaseData.territories) ? releaseData.territories : []);
+				
+				// Load existing thumbnail if present
+				if (release.thumbnail) {
+					setThumbnailObjectName(release.thumbnail);
+					// Get preview URL for existing thumbnail
+					getSignedVideoDownload(release.thumbnail).then((previewRes) => {
+						if (previewRes.ok && previewRes.data?.signedURL) {
+							setThumbnailPreviewUrl(previewRes.data.signedURL);
+						}
+					});
 				}
 			}
 		}
@@ -680,7 +704,6 @@ export default function Releases() {
 		setWebVideoTitle('');
 		setWebVideoDescription('');
 		setWebVideoVisibility('Unlisted');
-		setWebVideoContainsAI(false);
 		setWebVideoMadeForKids(false);
 		setWebVideoMatchPolicy('Monetize');
 		setCustomId('');
@@ -716,6 +739,8 @@ export default function Releases() {
 		setMusicAudioISRC('');
 		setMusicVideoISRC('');
 		setMusicUPCEAN('');
+		setIsAudioISRCGenerated(false);
+		setIsVideoISRCGenerated(false);
 
 		// Reset thumbnail state
 		setThumbnailFile(null);
@@ -792,6 +817,72 @@ export default function Releases() {
 			setThumbnailUploading(false);
 		}
 	}, []);
+
+	const generateAudioISRC = useCallback(async () => {
+		setIsGeneratingAudioISRC(true);
+		setShowAudioISRCConfirm(false);
+		try {
+			const csrf = getCookie('csrf');
+			const res = await fetch('/api/isrcs', {
+				method: 'POST',
+				credentials: 'include',
+				headers: {
+					'Content-Type': 'application/json',
+					...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+				},
+			});
+
+			if (!res.ok) {
+				throw new Error('Failed to generate ISRC');
+			}
+
+			const data = await res.json();
+			if (data.isrc) {
+				setMusicAudioISRC(data.isrc);
+				setIsAudioISRCGenerated(true);
+				showToast('Audio ISRC generated successfully', 'success');
+			} else {
+				throw new Error('Invalid response from server');
+			}
+		} catch (err: any) {
+			showToast(err?.message || 'Failed to generate Audio ISRC', 'error');
+		} finally {
+			setIsGeneratingAudioISRC(false);
+		}
+	}, [showToast]);
+
+	const generateVideoISRC = useCallback(async () => {
+		setIsGeneratingVideoISRC(true);
+		setShowVideoISRCConfirm(false);
+		try {
+			const csrf = getCookie('csrf');
+			const res = await fetch('/api/isrcs', {
+				method: 'POST',
+				credentials: 'include',
+				headers: {
+					'Content-Type': 'application/json',
+					...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+				},
+			});
+
+			if (!res.ok) {
+				throw new Error('Failed to generate ISRC');
+			}
+
+			const data = await res.json();
+			if (data.isrc) {
+				setMusicVideoISRC(data.isrc);
+				setIsVideoISRCGenerated(true);
+				showToast('Video ISRC generated successfully', 'success');
+			} else {
+				throw new Error('Invalid response from server');
+			}
+		} catch (err: any) {
+			showToast(err?.message || 'Failed to generate Video ISRC', 'error');
+		} finally {
+			setIsGeneratingVideoISRC(false);
+		}
+	}, [showToast]);
 
 	const handleEditClick = (release: VideoRelease) => {
 		// Navigate to edit route with release ID
@@ -1474,6 +1565,71 @@ export default function Releases() {
 											</div>
 										)}
 
+										{/* Asset Labels (shown for Content ID-related deliveries) */}
+										{(delivery === 'combined' || delivery === 'contentid') && (
+											<div>
+												<div className="mb-1 flex items-center gap-2">
+													<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Asset Labels</label>
+													<span className="relative inline-flex items-center">
+														<span className="group inline-flex">
+															<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+															<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+																Add tags to your asset within YouTube Content ID for easier organization and management
+															</span>
+														</span>
+													</span>
+												</div>
+												<div className="w-full rounded-lg bg-white border border-slate-300 px-2 py-1 text-sm text-slate-700 focus-within:ring-2 focus-within:ring-indigo-500/60 focus-within:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200">
+													<div className="flex flex-wrap items-center gap-1">
+														{assetLabelsList.map((label, idx) => (
+															<span key={`${label}-${idx}`} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-[11px] ring-1 ring-indigo-200 dark:bg-indigo-950/30 dark:text-indigo-300 dark:ring-indigo-800">
+																<span className="truncate max-w-[10rem]" title={label}>{label}</span>
+																<button type="button" aria-label={`Remove ${label}`} onClick={() => setAssetLabelsList(prev => prev.filter((_, i) => i !== idx))} className="ml-0.5 rounded hover:bg-indigo-100/70 dark:hover:bg-indigo-900/60 p-0.5">
+																	<svg className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.28 6.22a.75.75 0 011.06 0L10 8.88l2.66-2.66a.75.75 0 111.06 1.06L11.06 10l2.66 2.66a.75.75 0 11-1.06 1.06L10 11.06l-2.66 2.66a.75.75 0 11-1.06-1.06L8.94 10 6.28 7.34a.75.75 0 010-1.12z" clipRule="evenodd"/></svg>
+																</button>
+															</span>
+														))}
+														<input
+															value={assetLabelsInput}
+															onChange={(e) => setAssetLabelsInput(e.target.value)}
+															onKeyDown={(e) => {
+																if (e.key === 'Enter' || e.key === ',') {
+																	e.preventDefault();
+																	const txt = assetLabelsInput.trim();
+																	if (txt) {
+																		const parts = txt.split(',').map(t => t.trim()).filter(Boolean);
+																		setAssetLabelsList(prev => Array.from(new Set([...prev, ...parts])));
+																		setAssetLabelsInput('');
+																	}
+																} else if (e.key === 'Backspace' && assetLabelsInput === '') {
+																	setAssetLabelsList(prev => prev.slice(0, -1));
+																}
+															}}
+															onPaste={(e) => {
+																const data = e.clipboardData.getData('text');
+																if (data && data.includes(',')) {
+																	e.preventDefault();
+																	const parts = data.split(',').map(t => t.trim()).filter(Boolean);
+																	if (parts.length) setAssetLabelsList(prev => Array.from(new Set([...prev, ...parts])));
+																	setAssetLabelsInput('');
+																}
+															}}
+															onBlur={() => {
+																const txt = assetLabelsInput.trim();
+																if (txt) {
+																	const parts = txt.split(',').map(t => t.trim()).filter(Boolean);
+																	if (parts.length) setAssetLabelsList(prev => Array.from(new Set([...prev, ...parts])));
+																	setAssetLabelsInput('');
+																}
+															}}
+															placeholder="Type a label, then comma"
+															className="min-w-[8rem] flex-1 bg-transparent px-2 py-1 outline-none placeholder-slate-400 dark:placeholder-slate-500"
+														/>
+													</div>
+												</div>
+											</div>
+										)}
+
 										{/* Thumbnail Upload (shown for YouTube deliveries) */}
 										{(delivery === 'combined' || delivery === 'video') && (
 											<div>
@@ -1542,7 +1698,17 @@ export default function Releases() {
 										{/* Visibility (only for YouTube deliveries) */}
 										{(delivery === 'combined' || delivery === 'video') && (
 											<div>
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Visibility <span className="text-rose-500">*</span></label>
+												<div className="mb-1 flex items-center gap-2">
+													<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Visibility <span className="text-rose-500">*</span></label>
+													<span className="relative inline-flex items-center">
+														<span className="group inline-flex">
+															<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+															<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-normal rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700 max-w-xs w-max text-center">
+																Impacts the actual release of the video on YouTube. You can either keep the video unlisted, make it public for it to go live immediately, or schedule it for some time in the future, .
+															</span>
+														</span>
+													</span>
+												</div>
 												<select
 													value={webVideoVisibility}
 													onChange={(e) => setWebVideoVisibility(e.target.value as any)}
@@ -1647,55 +1813,28 @@ export default function Releases() {
 												</div>
 											</div>
 
-										{/* Contains AI Content? and Made For Kids? side by side */}
-										<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-											{/* Contains AI Content? */}
-											<div className="flex flex-col items-start gap-1">
-												<div className="flex items-center gap-2">
-													<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Contains AI Content?</label>
-													<span className="relative inline-flex items-center">
-														<span className="group inline-flex">
-															<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
-															<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
-																Mark if the video includes AI-generated material
-															</span>
+										{/* Made For Kids? */}
+										<div className="flex flex-col items-start gap-1">
+											<div className="flex items-center gap-2">
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Made For Kids?</label>
+												<span className="relative inline-flex items-center">
+													<span className="group inline-flex">
+														<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+														<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+															Mark if the video is directed at children
 														</span>
 													</span>
-												</div>
-												<button
-													type="button"
-													role="switch"
-													aria-checked={webVideoContainsAI}
-													onClick={() => setWebVideoContainsAI(v => !v)}
-													className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoContainsAI ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
-												>
-													<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoContainsAI ? 'translate-x-5' : 'translate-x-1'}`} />
-												</button>
+												</span>
 											</div>
-
-											{/* Made For Kids? */}
-											<div className="flex flex-col items-start gap-1">
-												<div className="flex items-center gap-2">
-													<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Made For Kids?</label>
-													<span className="relative inline-flex items-center">
-														<span className="group inline-flex">
-															<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
-															<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
-																Mark if the video is directed at children
-															</span>
-														</span>
-													</span>
-												</div>
-												<button
-													type="button"
-													role="switch"
-													aria-checked={webVideoMadeForKids}
-													onClick={() => setWebVideoMadeForKids(v => !v)}
-													className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoMadeForKids ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
-												>
-													<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoMadeForKids ? 'translate-x-5' : 'translate-x-1'}`} />
-												</button>
-											</div>
+											<button
+												type="button"
+												role="switch"
+												aria-checked={webVideoMadeForKids}
+												onClick={() => setWebVideoMadeForKids(v => !v)}
+												className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoMadeForKids ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
+											>
+												<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoMadeForKids ? 'translate-x-5' : 'translate-x-1'}`} />
+											</button>
 										</div>
 
 										{/* Match Policy + Territories side-by-side - Only show for Content ID deliveries */}
@@ -1922,6 +2061,71 @@ export default function Releases() {
 										</div>
 									)}
 
+									{/* Asset Labels (shown for Content ID-related deliveries) */}
+									{(delivery === 'combined' || delivery === 'contentid') && (
+										<div>
+											<div className="mb-1 flex items-center gap-2">
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Asset Labels</label>
+												<span className="relative inline-flex items-center">
+													<span className="group inline-flex">
+														<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+														<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+															Add tags to your asset within YouTube Content ID for easier organization and management
+														</span>
+													</span>
+												</span>
+											</div>
+											<div className="w-full rounded-lg bg-white border border-slate-300 px-2 py-1 text-sm text-slate-700 focus-within:ring-2 focus-within:ring-indigo-500/60 focus-within:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200">
+												<div className="flex flex-wrap items-center gap-1">
+													{assetLabelsList.map((label, idx) => (
+														<span key={`${label}-${idx}`} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-[11px] ring-1 ring-indigo-200 dark:bg-indigo-950/30 dark:text-indigo-300 dark:ring-indigo-800">
+															<span className="truncate max-w-[10rem]" title={label}>{label}</span>
+															<button type="button" aria-label={`Remove ${label}`} onClick={() => setAssetLabelsList(prev => prev.filter((_, i) => i !== idx))} className="ml-0.5 rounded hover:bg-indigo-100/70 dark:hover:bg-indigo-900/60 p-0.5">
+																<svg className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6.28 6.22a.75.75 0 011.06 0L10 8.88l2.66-2.66a.75.75 0 111.06 1.06L11.06 10l2.66 2.66a.75.75 0 11-1.06 1.06L10 11.06l-2.66 2.66a.75.75 0 11-1.06-1.06L8.94 10 6.28 7.34a.75.75 0 010-1.12z" clipRule="evenodd"/></svg>
+															</button>
+														</span>
+													))}
+													<input
+														value={assetLabelsInput}
+														onChange={(e) => setAssetLabelsInput(e.target.value)}
+														onKeyDown={(e) => {
+															if (e.key === 'Enter' || e.key === ',') {
+																e.preventDefault();
+																const txt = assetLabelsInput.trim();
+																if (txt) {
+																	const parts = txt.split(',').map(t => t.trim()).filter(Boolean);
+																	setAssetLabelsList(prev => Array.from(new Set([...prev, ...parts])));
+																	setAssetLabelsInput('');
+																}
+															} else if (e.key === 'Backspace' && assetLabelsInput === '') {
+																setAssetLabelsList(prev => prev.slice(0, -1));
+															}
+														}}
+														onPaste={(e) => {
+															const data = e.clipboardData.getData('text');
+															if (data && data.includes(',')) {
+																e.preventDefault();
+																const parts = data.split(',').map(t => t.trim()).filter(Boolean);
+																if (parts.length) setAssetLabelsList(prev => Array.from(new Set([...prev, ...parts])));
+																setAssetLabelsInput('');
+															}
+														}}
+														onBlur={() => {
+															const txt = assetLabelsInput.trim();
+															if (txt) {
+																const parts = txt.split(',').map(t => t.trim()).filter(Boolean);
+																if (parts.length) setAssetLabelsList(prev => Array.from(new Set([...prev, ...parts])));
+																setAssetLabelsInput('');
+															}
+														}}
+														placeholder="Type a label, then comma"
+														className="min-w-[8rem] flex-1 bg-transparent px-2 py-1 outline-none placeholder-slate-400 dark:placeholder-slate-500"
+													/>
+												</div>
+											</div>
+										</div>
+									)}
+
 									{/* Thumbnail Upload (shown for YouTube deliveries) */}
 									{(delivery === 'combined' || delivery === 'video') && (
 										<div>
@@ -1988,7 +2192,17 @@ export default function Releases() {
 									{/* Visibility (only for YouTube deliveries) */}
 									{(delivery === 'combined' || delivery === 'video') && (
 										<div>
-											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Visibility <span className="text-rose-500">*</span></label>
+											<div className="mb-1 flex items-center gap-2">
+												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Visibility <span className="text-rose-500">*</span></label>
+												<span className="relative inline-flex items-center">
+													<span className="group inline-flex">
+														<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+														<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-normal rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700 max-w-xs w-max text-center">
+															Impacts the actual release of the video on YouTube. You can either keep the video unlisted, schedule it at some time in the future, or make it public for it to go live immediately.
+														</span>
+													</span>
+												</span>
+											</div>
 											<select
 												value={webVideoVisibility}
 												onChange={(e) => setWebVideoVisibility(e.target.value as any)}
@@ -2093,55 +2307,28 @@ export default function Releases() {
 										</div>
 									</div>
 
-									{/* Contains AI Content? and Made For Kids? side by side */}
-									<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-										{/* Contains AI Content? */}
-										<div className="flex flex-col items-start gap-1">
-											<div className="flex items-center gap-2">
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Contains AI Content?</label>
-												<span className="relative inline-flex items-center">
-													<span className="group inline-flex">
-														<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
-														<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
-															Mark if the video includes AI-generated material
-														</span>
+									{/* Made For Kids? */}
+									<div className="flex flex-col items-start gap-1">
+										<div className="flex items-center gap-2">
+											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Made For Kids?</label>
+											<span className="relative inline-flex items-center">
+												<span className="group inline-flex">
+													<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+													<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+														Mark if the video is directed at children
 													</span>
 												</span>
-											</div>
-											<button
-												type="button"
-												role="switch"
-												aria-checked={webVideoContainsAI}
-												onClick={() => setWebVideoContainsAI(v => !v)}
-												className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoContainsAI ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
-											>
-												<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoContainsAI ? 'translate-x-5' : 'translate-x-1'}`} />
-											</button>
+											</span>
 										</div>
-
-										{/* Made For Kids? */}
-										<div className="flex flex-col items-start gap-1">
-											<div className="flex items-center gap-2">
-												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Made For Kids?</label>
-												<span className="relative inline-flex items-center">
-													<span className="group inline-flex">
-														<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
-														<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
-															Mark if the video is directed at children
-														</span>
-													</span>
-												</span>
-											</div>
-											<button
-												type="button"
-												role="switch"
-												aria-checked={webVideoMadeForKids}
-												onClick={() => setWebVideoMadeForKids(v => !v)}
-												className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoMadeForKids ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
-											>
-												<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoMadeForKids ? 'translate-x-5' : 'translate-x-1'}`} />
-											</button>
-										</div>
+										<button
+											type="button"
+											role="switch"
+											aria-checked={webVideoMadeForKids}
+											onClick={() => setWebVideoMadeForKids(v => !v)}
+											className={`mt-1 relative inline-flex h-6 w-11 items-center rounded-full transition ${webVideoMadeForKids ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
+										>
+											<span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${webVideoMadeForKids ? 'translate-x-5' : 'translate-x-1'}`} />
+										</button>
 									</div>
 
 									{/* Match Policy + Territories side-by-side - Only show for Content ID deliveries */}
@@ -2347,7 +2534,7 @@ export default function Releases() {
 
 									{/* Featured Artist (optional) */}
 									<div>
-										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Featured Artist <span className="normal-case lowercase text-slate-400">(optional)</span></label>
+										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Featured Artist</label>
 										{musicFeaturedArtists.length > 0 ? (
 											<>
 												{musicFeaturedArtists.map((artist, index) => (
@@ -2399,6 +2586,17 @@ export default function Releases() {
 										)}
 									</div>
 
+									{/* Record Label (optional) */}
+									<div>
+										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Record Label</label>
+										<input
+											type="text"
+											value={musicRecordLabel}
+											onChange={(e) => setMusicRecordLabel(e.target.value)}
+											className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+										/>
+									</div>
+
 									{/* Genre and Subgenre side-by-side */}
 									<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 										{/* Genre */}
@@ -2432,7 +2630,7 @@ export default function Releases() {
 
 										{/* Subgenre (optional) */}
 										<div>
-											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Subgenre <span className="normal-case lowercase text-slate-400">(optional)</span></label>
+											<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Subgenre</label>
 											{showMusicSubgenre ? (
 												<div className="flex items-center gap-2">
 													<input
@@ -2507,18 +2705,26 @@ export default function Releases() {
 										</div>
 									</div>
 
-									{/* Release Date */}
-									<div>
-										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Release Date <span className="text-rose-500">*</span></label>
-										<input
-											type="date"
-											value={musicReleaseDate}
-											onChange={(e) => setMusicReleaseDate(e.target.value)}
-											className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
-										/>
+								{/* Release Date */}
+								<div>
+									<div className="mb-1 flex items-center gap-2">
+										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Release Date <span className="text-rose-500">*</span></label>
+										<span className="relative inline-flex items-center">
+											<span className="group inline-flex">
+												<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+												<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700 w-80 whitespace-normal">
+													This is purely metadata for the song and *does not* impact the visible release of the video going live on YouTube. For that, change the <code>Visibility</code> input.
+												</span>
+											</span>
+										</span>
 									</div>
-
-									{/* Composers */}
+									<input
+										type="date"
+										value={musicReleaseDate}
+										onChange={(e) => setMusicReleaseDate(e.target.value)}
+										className="w-full rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+									/>
+								</div>									{/* Composers */}
 									<div>
 										<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Composers</label>
 										<div className="w-full rounded-lg bg-white border border-slate-300 px-2 py-1 text-sm text-slate-700 focus-within:ring-2 focus-within:ring-indigo-500/60 focus-within:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200">
@@ -2707,87 +2913,135 @@ export default function Releases() {
 										</select>
 									</div>
 
-									{/* Audio ISRC, Video ISRC, and UPC/EAN - only shown when creating new, not when editing */}
-									{!isEditMode && (
-										<>
-											{/* Audio ISRC and Video ISRC side-by-side */}
-											<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-												{/* Audio ISRC */}
-												<div>
-													<div className="mb-1 flex items-center gap-2">
-														<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
-															Audio ISRC <span className="text-rose-500">*</span>
-															{musicAudioISRC && musicAudioISRC.length !== 12 && (
-																<span className="ml-1 text-rose-500 normal-case">({musicAudioISRC.length}/12 chars)</span>
-															)}
-														</label>
-														<span className="relative inline-flex items-center">
-															<span className="group inline-flex">
-																<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
-																<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
-																	This is the same ISRC you used to deliver the song itself through your distributor to the platforms.
+										{/* Audio ISRC, Video ISRC, and UPC/EAN - only shown when creating new, not when editing */}
+										{!isEditMode && (
+											<>
+												{/* Audio ISRC and Video ISRC side-by-side */}
+												<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+													{/* Video ISRC */}
+													<div>
+														<div className="mb-1 flex items-center gap-2">
+															<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+																Video ISRC <span className="text-rose-500">*</span>
+																{musicVideoISRC && musicVideoISRC.length !== 12 && (
+																	<span className="ml-1 text-rose-500 normal-case">({musicVideoISRC.length}/12 chars)</span>
+																)}
+															</label>
+															<span className="relative inline-flex items-center">
+																<span className="group inline-flex">
+																	<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+																	<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+																		This is a music video specific ISRC code that is different from the song ISRC code.
+																	</span>
 																</span>
 															</span>
-														</span>
-													</div>
-													<input
-														type="text"
-														value={musicAudioISRC}
-														onChange={(e) => {
-															const value = e.target.value;
-															if (value.length <= 12) {
-																setMusicAudioISRC(value);
-															}
-														}}
-														maxLength={12}
-														placeholder=""
-														className={`w-full rounded-lg bg-white border px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 ${
-															musicAudioISRC && musicAudioISRC.length !== 12 
-																? 'border-rose-300 dark:border-rose-700' 
-																: 'border-slate-300'
-														}`}
-													/>
-												</div>
-
-												{/* Video ISRC */}
-												<div>
-													<div className="mb-1 flex items-center gap-2">
-														<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
-															Video ISRC <span className="text-rose-500">*</span>
-															{musicVideoISRC && musicVideoISRC.length !== 12 && (
-																<span className="ml-1 text-rose-500 normal-case">({musicVideoISRC.length}/12 chars)</span>
+														</div>
+														<div className="relative flex items-stretch">
+															<input
+																type="text"
+																value={musicVideoISRC}
+																onChange={(e) => {
+																	const value = e.target.value;
+																	if (value.length <= 12 && !isVideoISRCGenerated) {
+																		setMusicVideoISRC(value);
+																	}
+																}}
+																maxLength={12}
+																placeholder=""
+																readOnly={isVideoISRCGenerated}
+																className={`flex-1 bg-white border px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 ${
+																	isVideoISRCGenerated 
+																		? 'cursor-not-allowed opacity-70 rounded-lg' 
+																		: musicVideoISRC && musicVideoISRC.length !== 12 
+																			? 'border-rose-300 dark:border-rose-700 rounded-l-lg' 
+																			: 'border-slate-300 rounded-l-lg'
+																}`}
+															/>
+															{!isVideoISRCGenerated && (
+																<button
+																	type="button"
+																	onClick={() => setShowVideoISRCConfirm(true)}
+																	disabled={isGeneratingVideoISRC}
+																	className="inline-flex items-center justify-center gap-1.5 rounded-r-lg border border-l-0 border-slate-300 dark:border-slate-700/60 px-3 py-2 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed dark:text-indigo-300 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 whitespace-nowrap"
+																>
+																	{isGeneratingVideoISRC ? (
+																		<>
+																			<div className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+																			Generating...
+																		</>
+																	) : (
+																		<>
+																			<Sparkles className="h-3.5 w-3.5" />
+																			Generate
+																		</>
+																	)}
+																</button>
 															)}
-														</label>
-														<span className="relative inline-flex items-center">
-															<span className="group inline-flex">
-																<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
-																<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
-																	This is a music video specific ISRC code that is different from the song ISRC code.
+														</div>
+													</div>
+													
+													{/* Audio ISRC */}
+													<div>
+														<div className="mb-1 flex items-center gap-2">
+															<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+																Audio ISRC <span className="text-rose-500">*</span>
+																{musicAudioISRC && musicAudioISRC.length !== 12 && (
+																	<span className="ml-1 text-rose-500 normal-case">({musicAudioISRC.length}/12 chars)</span>
+																)}
+															</label>
+															<span className="relative inline-flex items-center">
+																<span className="group inline-flex">
+																	<Info aria-hidden className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+																	<span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-50 hidden -translate-x-1/2 translate-y-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow group-hover:block dark:bg-slate-700">
+																		This is the same ISRC you used to deliver the song itself through your distributor to the platforms.
+																	</span>
 																</span>
 															</span>
-														</span>
+														</div>
+														<div className="relative flex items-stretch">
+															<input
+																type="text"
+																value={musicAudioISRC}
+																onChange={(e) => {
+																	const value = e.target.value;
+																	if (value.length <= 12 && !isAudioISRCGenerated) {
+																		setMusicAudioISRC(value);
+																	}
+																}}
+																maxLength={12}
+																placeholder=""
+																readOnly={isAudioISRCGenerated}
+																className={`flex-1 bg-white border px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 ${
+																	isAudioISRCGenerated 
+																		? 'cursor-not-allowed opacity-70 rounded-lg' 
+																		: musicAudioISRC && musicAudioISRC.length !== 12 
+																			? 'border-rose-300 dark:border-rose-700 rounded-l-lg' 
+																			: 'border-slate-300 rounded-l-lg'
+																}`}
+															/>
+															{!isAudioISRCGenerated && (
+																<button
+																	type="button"
+																	onClick={() => setShowAudioISRCConfirm(true)}
+																	disabled={isGeneratingAudioISRC}
+																	className="inline-flex items-center justify-center gap-1.5 rounded-r-lg border border-l-0 border-slate-300 dark:border-slate-700/60 px-3 py-2 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed dark:text-indigo-300 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 whitespace-nowrap"
+																>
+																	{isGeneratingAudioISRC ? (
+																		<>
+																			<div className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+																			Generating...
+																		</>
+																	) : (
+																		<>
+																			<Sparkles className="h-3.5 w-3.5" />
+																			Generate
+																		</>
+																	)}
+																</button>
+															)}
+														</div>
 													</div>
-													<input
-														type="text"
-														value={musicVideoISRC}
-														onChange={(e) => {
-															const value = e.target.value;
-															if (value.length <= 12) {
-																setMusicVideoISRC(value);
-															}
-														}}
-														maxLength={12}
-														placeholder=""
-														className={`w-full rounded-lg bg-white border px-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 ${
-															musicVideoISRC && musicVideoISRC.length !== 12 
-																? 'border-rose-300 dark:border-rose-700' 
-																: 'border-slate-300'
-														}`}
-													/>
-												</div>
-											</div>
-
-											{/* UPC/EAN */}
+												</div>											{/* UPC/EAN */}
 											<div>
 												<label className="block text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
 													UPC/EAN
@@ -2845,6 +3099,11 @@ export default function Releases() {
 								<button
 									onClick={() => {
 										// Validation for Web Video - check BEFORE showing dialog
+										if (thumbnailUploading) {
+											showToast('Please wait for the thumbnail to finish uploading', 'error');
+											return;
+										}
+										
 										if (!webVideoTitle.trim()) {
 											showToast('Video Title is required for Web Videos', 'error');
 											return;
@@ -2941,53 +3200,51 @@ export default function Releases() {
 										const finalData = {
 											video_file: selectedVideoId,
 											delivery_type: deliveryType,
-											delivery_method: delivery,
-											channel: selectedChannelId,
-											organization: selectedChannelOrg,
-											video_title: webVideoTitle,
-											description: webVideoDescription,
-											visibility: webVideoVisibility.toLowerCase(),
-											keywords: webVideoKeywordsList,
-											contains_ai_content: webVideoContainsAI,
-											made_for_kids: webVideoMadeForKids,
-											match_policy: webVideoMatchPolicy,
-											custom_id: (delivery === 'combined' || delivery === 'contentid') ? customId : undefined,
-											thumbnail: (delivery === 'combined' || delivery === 'video') && thumbnailObjectName ? thumbnailObjectName : undefined,
-											territories: territoriesToSubmit,
-											schedule_time,
-										};
-										
-										// POST or PATCH to API based on edit mode
+										delivery_method: delivery,
+										channel: selectedChannelId,
+										organization: selectedChannelOrg,
+										video_title: webVideoTitle,
+										description: webVideoDescription,
+										visibility: webVideoVisibility.toLowerCase(),
+										keywords: webVideoKeywordsList,
+										made_for_kids: webVideoMadeForKids,
+										match_policy: webVideoMatchPolicy,
+										custom_id: (delivery === 'combined' || delivery === 'contentid') ? customId : undefined,
+										asset_labels: (delivery === 'combined' || delivery === 'contentid') ? assetLabelsList : undefined,
+										thumbnail: (delivery === 'combined' || delivery === 'video') ? (thumbnailObjectName || '') : undefined,
+										territories: territoriesToSubmit,
+										schedule_time,
+									};										// POST or PATCH to API based on edit mode
 										if (isEditMode && editingReleaseId) {
 											updateVideoRelease(editingReleaseId, finalData).then((res) => {
 												if (res.ok) {
-													showToast('Release updated successfully', 'success');
+													showToast('Delivery updated successfully', 'success');
 													setShowConfirmDialog(false);
 													setIsDelivering(false);
 													navigate("/deliveries");
 												} else {
-													console.error('Failed to update video release');
-													showToast('Failed to update release', 'error');
+													console.error('Failed to update video delivery');
+													showToast('Failed to update delivery', 'error');
 													setIsDelivering(false);
 												}
 											}).catch(() => {
-												showToast('Failed to update release', 'error');
+												showToast('Failed to update delivery', 'error');
 												setIsDelivering(false);
 											});
 										} else {
 											createVideoRelease(finalData).then((res) => {
 												if (res.ok) {
-													showToast('Release created successfully', 'success');
+													showToast('Delivery queued successfully', 'success');
 													setShowConfirmDialog(false);
 													setIsDelivering(false);
 													navigate("/deliveries");
 												} else {
-													console.error('Failed to create video release');
-													showToast('Failed to create release', 'error');
+													console.error('Failed to queue video delivery');
+													showToast('Failed to queue delivery', 'error');
 													setIsDelivering(false);
 												}
 											}).catch(() => {
-												showToast('Failed to create release', 'error');
+												showToast('Failed to queue delivery', 'error');
 												setIsDelivering(false);
 											});
 										}
@@ -3003,6 +3260,11 @@ export default function Releases() {
 								<button
 									onClick={() => {
 										// Validation for Music Video - check BEFORE showing dialog
+										if (thumbnailUploading) {
+											showToast('Please wait for the thumbnail to finish uploading', 'error');
+											return;
+										}
+										
 										const missingFields: string[] = [];
 										
 										if (!musicSongTitle.trim()) {
@@ -3133,16 +3395,17 @@ export default function Releases() {
 											description: webVideoDescription,
 											visibility: webVideoVisibility.toLowerCase(),
 											keywords: webVideoKeywordsList,
-											contains_ai_content: webVideoContainsAI,
 											made_for_kids: webVideoMadeForKids,
 											match_policy: webVideoMatchPolicy,
 											custom_id: (delivery === 'combined' || delivery === 'contentid') ? customId : undefined,
-											thumbnail: (delivery === 'combined' || delivery === 'video') && thumbnailObjectName ? thumbnailObjectName : undefined,
+											asset_labels: (delivery === 'combined' || delivery === 'contentid') ? assetLabelsList : undefined,
+											thumbnail: (delivery === 'combined' || delivery === 'video') ? (thumbnailObjectName || '') : undefined,
 											territories: territoriesToSubmit,
 											schedule_time,
 											song_title: musicSongTitle,
 											artist: musicMainArtists.filter(a => a.trim()),
 											featured_artist: musicFeaturedArtists.filter(a => a.trim()),
+											label: musicRecordLabel || undefined,
 											genre: musicGenre,
 											subgenre: musicSubgenre || undefined,
 											copyright_year: musicCopyrightYear,
@@ -3161,33 +3424,33 @@ export default function Releases() {
 										if (isEditMode && editingReleaseId) {
 											updateVideoRelease(editingReleaseId, finalData).then((res) => {
 												if (res.ok) {
-													showToast('Release updated successfully', 'success');
+													showToast('Delivery updated successfully', 'success');
 													setShowConfirmDialog(false);
 													setIsDelivering(false);
 													navigate("/deliveries");
 												} else {
-													console.error('Failed to update video release');
-													showToast('Failed to update release', 'error');
+													console.error('Failed to update video delivery');
+													showToast('Failed to update delivery', 'error');
 													setIsDelivering(false);
 												}
 											}).catch(() => {
-												showToast('Failed to update release', 'error');
+												showToast('Failed to update delivery', 'error');
 												setIsDelivering(false);
 											});
 										} else {
 											createVideoRelease(finalData).then((res) => {
 												if (res.ok) {
-													showToast('Release created successfully', 'success');
+													showToast('Delivery created successfully', 'success');
 													setShowConfirmDialog(false);
 													setIsDelivering(false);
 													navigate("/deliveries");
 												} else {
-													console.error('Failed to create video release');
-													showToast('Failed to create release', 'error');
+													console.error('Failed to create video delivery');
+													showToast('Failed to create delivery', 'error');
 													setIsDelivering(false);
 												}
 											}).catch(() => {
-												showToast('Failed to create release', 'error');
+												showToast('Failed to create delivery', 'error');
 												setIsDelivering(false);
 											});
 										}
@@ -3471,6 +3734,80 @@ export default function Releases() {
 									className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-400/60"
 								>
 									Confirm
+								</button>
+							</div>
+						)}
+					</div>
+				</div>
+			)}
+
+			{/* Audio ISRC Confirmation Dialog */}
+			{showAudioISRCConfirm && (
+				<div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+					<div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-md w-full p-6 ring-1 ring-slate-200 dark:ring-slate-800">
+						<h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-2">Generate Audio ISRC</h3>
+						<p className="text-sm text-slate-600 dark:text-slate-400 mb-6">
+							Are you sure you want to generate a new Audio ISRC code? This code will be permanent and cannot be changed once generated.
+						</p>
+						
+						{isGeneratingAudioISRC ? (
+							<div className="flex items-center justify-center gap-3 py-4">
+								<svg className="h-6 w-6 animate-spin text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+									<circle cx="12" cy="12" r="10" opacity="0.25"/>
+									<path d="M12 2a10 10 0 0 1 10 10" />
+								</svg>
+								<span className="text-sm font-medium text-slate-700 dark:text-slate-300">Generating...</span>
+							</div>
+						) : (
+							<div className="flex items-center gap-3 justify-end">
+								<button
+									onClick={() => setShowAudioISRCConfirm(false)}
+									className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 active:bg-slate-100 dark:text-slate-300 dark:ring-slate-800 dark:hover:bg-slate-800"
+								>
+									Cancel
+								</button>
+								<button
+									onClick={generateAudioISRC}
+									className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/60"
+								>
+									Generate
+								</button>
+							</div>
+						)}
+					</div>
+				</div>
+			)}
+
+			{/* Video ISRC Confirmation Dialog */}
+			{showVideoISRCConfirm && (
+				<div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+					<div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-md w-full p-6 ring-1 ring-slate-200 dark:ring-slate-800">
+						<h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-2">Generate Video ISRC</h3>
+						<p className="text-sm text-slate-600 dark:text-slate-400 mb-6">
+							Are you sure you want to generate a new Video ISRC code? This code will be permanent and cannot be changed once generated.
+						</p>
+						
+						{isGeneratingVideoISRC ? (
+							<div className="flex items-center justify-center gap-3 py-4">
+								<svg className="h-6 w-6 animate-spin text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+									<circle cx="12" cy="12" r="10" opacity="0.25"/>
+									<path d="M12 2a10 10 0 0 1 10 10" />
+								</svg>
+								<span className="text-sm font-medium text-slate-700 dark:text-slate-300">Generating...</span>
+							</div>
+						) : (
+							<div className="flex items-center gap-3 justify-end">
+								<button
+									onClick={() => setShowVideoISRCConfirm(false)}
+									className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 active:bg-slate-100 dark:text-slate-300 dark:ring-slate-800 dark:hover:bg-slate-800"
+								>
+									Cancel
+								</button>
+								<button
+									onClick={generateVideoISRC}
+									className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/60"
+								>
+									Generate
 								</button>
 							</div>
 						)}
