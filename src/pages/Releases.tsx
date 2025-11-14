@@ -1439,10 +1439,10 @@ export default function Releases() {
 											</>
 										) : channelsError ? (
 											<div className="text-sm text-rose-600 dark:text-rose-400">{channelsError}</div>
-										) : (filteredChannels.slice(0, 3).length === 0 ? (
+										) : (filteredChannels.length === 0 ? (
 											<div className="text-sm text-slate-500 dark:text-slate-400">No channels found.</div>
 										) : (
-											filteredChannels.slice(0, 3).map((ch) => (
+											filteredChannels.map((ch) => (
 												<button
 													key={ch.id}
 													onClick={(e) => { 
@@ -2941,7 +2941,7 @@ export default function Releases() {
 																type="text"
 																value={musicVideoISRC}
 																onChange={(e) => {
-																	const value = e.target.value;
+																	const value = e.target.value.replace(/-/g, '');
 																	if (value.length <= 12 && !isVideoISRCGenerated) {
 																		setMusicVideoISRC(value);
 																	}
@@ -3003,7 +3003,7 @@ export default function Releases() {
 																type="text"
 																value={musicAudioISRC}
 																onChange={(e) => {
-																	const value = e.target.value;
+																	const value = e.target.value.replace(/-/g, '');
 																	if (value.length <= 12 && !isAudioISRCGenerated) {
 																		setMusicAudioISRC(value);
 																	}
