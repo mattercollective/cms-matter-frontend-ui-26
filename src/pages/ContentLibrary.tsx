@@ -1,5 +1,6 @@
 import { UploadCloud, Video, Library } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useBlocker } from 'react-router-dom';
 import { getCookie } from '@/api/data';
 import { uploadToSignedUrlWithProgress } from '@/api/matterAssets';
 import { getContentLibrary, type ContentLibraryItem, getSignedVideoDownload, deleteContentLibraryItem, updateContentLibraryItemName } from '@/api/contentLibrary';
@@ -144,6 +145,9 @@ export default function ContentLibrary() {
 	const [deleteTarget, setDeleteTarget] = useState<ContentLibraryItem | null>(null);
 	const [deleteError, setDeleteError] = useState<string | null>(null);
 	const [deletingConfirm, setDeletingConfirm] = useState(false);
+
+	// Block navigation when upload is in progress
+	const blocker = useBlocker(uploading);
 
 	const loadItems = useCallback(async (q?: string, order?: string) => {
 		setLoadingItems(true);
@@ -629,6 +633,40 @@ export default function ContentLibrary() {
 							</div>
 						</div>
 					)}
+
+			{/* Upload Navigation Blocker Modal */}
+			{blocker?.state === 'blocked' && (
+				<div className="fixed inset-0 z-50">
+					<div className="absolute inset-0 bg-black/40" />
+					<div className="absolute inset-0 grid place-items-center p-4">
+						<div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+							<h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Upload in Progress</h2>
+							<p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+								You have a video upload currently in progress ({Math.round(progress)}% complete). If you navigate away now, the upload will be cancelled and you'll need to start over.
+							</p>
+							<p className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+								Are you sure you want to cancel the upload and leave this page?
+							</p>
+							<div className="mt-5 flex justify-end gap-3">
+								<button
+									type="button"
+									onClick={() => blocker?.reset?.()}
+									className="inline-flex items-center rounded-lg border border-slate-300 bg-white/70 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300/60 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
+								>
+									Stay and Continue Upload
+								</button>
+								<button
+									type="button"
+									onClick={() => blocker?.proceed?.()}
+									className="inline-flex items-center rounded-lg border border-rose-500 bg-rose-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-400/60"
+								>
+									Cancel Upload and Leave
+								</button>
+							</div>
+						</div>
+					</div>
+				</div>
+			)}
 		</div>
 	);
 }
