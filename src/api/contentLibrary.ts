@@ -7,10 +7,18 @@ export interface ContentLibraryItem {
   created_at?: string;
   updated_at?: string;
   duration?: number;
+  filesize?: number;
 }
 
-// GET /api/content-library?search=...&order=...&method=... -> list of items
-export async function getContentLibrary(search?: string, order?: string, method?: string): Promise<DataResponse<ContentLibraryItem[]>> {
+export interface PaginatedContentLibraryResponse {
+  data: ContentLibraryItem[];
+  prev?: string | null;
+  next?: string | null;
+  total?: string | null;
+}
+
+// GET /api/content-library?search=...&order=...&method=...&cursor=...&dir=... -> list of items with pagination
+export async function getContentLibrary(search?: string, order?: string, method?: string, cursor?: string, dir?: 'next' | 'prev'): Promise<DataResponse<PaginatedContentLibraryResponse>> {
   const origin = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : 'http://localhost';
   const url = new URL('/api/content-library', origin);
   if (search && search.trim().length > 0) {
@@ -21,6 +29,10 @@ export async function getContentLibrary(search?: string, order?: string, method?
   }
   if (method && method.trim().length > 0) {
     url.searchParams.set('method', method.trim());
+  }
+  if (dir && cursor) {
+    url.searchParams.set('dir', dir);
+    url.searchParams.set('cursor', cursor);
   }
   const endpoint = url.toString();
   try {
@@ -34,11 +46,14 @@ export async function getContentLibrary(search?: string, order?: string, method?
     }
     let data: any = null;
     try { data = await res.json(); } catch (_e) {}
-    // Normalize to array if backend wraps result
-    const items: ContentLibraryItem[] = Array.isArray(data)
-      ? data
-      : (Array.isArray(data?.data) ? data.data : []);
-    return { ok: true, data: items };
+    // Normalize into PaginatedContentLibraryResponse
+    const payload: PaginatedContentLibraryResponse = {
+      data: Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []),
+      prev: typeof data?.prev === 'string' && data.prev.trim().length > 0 ? data.prev : null,
+      next: typeof data?.next === 'string' && data.next.trim().length > 0 ? data.next : null,
+      total: typeof data?.total === 'string' ? data.total : null,
+    };
+    return { ok: true, data: payload };
   } catch (_e) {
     return { ok: false };
   }

@@ -5,13 +5,32 @@ import type { DataResponse, OrganizationResult } from "@/api/data";
 // Keep in sync with source definition.
 export interface CreateOrganizationPayload { name: string; parent?: string; }
 
-// Returns either a single OrganizationResult (root) or an array of roots.
-export async function getOrganizations(search: string): Promise<DataResponse<OrganizationResult | OrganizationResult[]>> {
+export interface OrganizationListResponse {
+  data: OrganizationResult[];
+  page: number;
+  page_size: number;
+  total_pages: number;
+  total: number;
+}
+
+// Returns paginated list of organizations with page support
+export async function getOrganizations(search?: string, page?: number, parent?: string, isRoot?: boolean): Promise<DataResponse<OrganizationListResponse>> {
   const url: URL = new URL("/api/admin/organizations", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
-  if (search.length > 0) {
-    const params: URLSearchParams = url.searchParams;
+  const params: URLSearchParams = url.searchParams;
+  
+  if (search && search.length > 0) {
     params.set("search", search);
   }
+  if (page !== undefined && page > 0) {
+    params.set("page", page.toString());
+  }
+  if (parent) {
+    params.set("parent", parent);
+  }
+  if (isRoot !== undefined) {
+    params.set("is_root", isRoot.toString());
+  }
+  
   const endpoint: string = url.toString();
 
   try {
@@ -33,11 +52,17 @@ export async function getOrganizations(search: string): Promise<DataResponse<Org
   }
 }
 
-export async function downloadOrganizations(search: string) {
+export async function downloadOrganizations(search: string, parent?: string, isRoot?: boolean) {
   const url: URL = new URL("/api/admin/download/organizations", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+    const params: URLSearchParams = url.searchParams;
     if (search.length > 0) {
-        const params: URLSearchParams = url.searchParams;
         params.set("search", search);
+    }
+    if (parent) {
+        params.set("parent", parent);
+    }
+    if (isRoot !== undefined) {
+        params.set("is_root", isRoot.toString());
     }
     const endpoint: string = url.toString();
   try {
@@ -79,12 +104,31 @@ export async function downloadOrganizations(search: string) {
   }
 }
 
+// Get a single organization by ID
+export async function getOrganization(id: string): Promise<DataResponse<OrganizationResult>> {
+  const endpoint = '/api/admin/organizations/' + encodeURIComponent(id);
+  try {
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    if (!res.ok) {
+      return { ok: false };
+    }
+    let data: any = null;
+    try { data = await res.json(); } catch (_e) {}
+    return { ok: true, data };
+  } catch (_e) {
+    return { ok: false };
+  }
+}
+
 // Create a new organization. Accepts name and optional parent id.
 // Returns the created OrganizationResult (server should respond with it) inside DataResponse.
 export async function createOrganization(payload: CreateOrganizationPayload): Promise<DataResponse<OrganizationResult>> {
   const endpoint = '/api/admin/organizations';
   const csrf = getCookie('csrf');
-  console.log(csrf);
   try {
     const res = await fetch(endpoint, {
       method: 'POST',

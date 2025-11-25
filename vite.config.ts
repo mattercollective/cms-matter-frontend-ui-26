@@ -10,35 +10,6 @@ export default defineConfig({
       },
   },
   build: {
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          // Vendor chunks for large libraries
-          if (id.includes('node_modules')) {
-            if (id.includes('react-router-dom') || id.includes('react-dom') || id.includes('react')) {
-              return 'react-vendor';
-            }
-            if (id.includes('lucide-react')) {
-              return 'ui-vendor';
-            }
-            // Other large dependencies
-            return 'vendor';
-          }
-          
-          // Separate large page components
-          if (id.includes('/pages/Releases.')) {
-            return 'releases';
-          }
-          if (id.includes('/pages/ContentLibrary.')) {
-            return 'content-library';
-          }
-          if (id.includes('/pages/')) {
-            return 'pages';
-          }
-        },
-      },
-    },
-    // Increase chunk size warning limit to 1MB since we're now code splitting
     chunkSizeWarningLimit: 1000,
   },
   server: {

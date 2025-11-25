@@ -11,6 +11,7 @@ import {
 import { Sun, Moon } from "lucide-react";
 import { useTheme } from "../theme/ThemeProvider"; // <-- Add this import
 import { useAuth } from "../context/AuthProvider";
+import { HelpCircle } from "lucide-react";
 
 export default function AppDashboard() {
   const [sidebarHover, setSidebarHover] = React.useState(false);
@@ -43,8 +44,8 @@ export default function AppDashboard() {
 
   const navPrimary = [
     { label: "Content Library", icon: Library, to: "/" },
-    { label: "Deliveries", icon: Truck, to: "/deliveries" },
-    { label: "Channels", icon: TvMinimalPlay, to: "/channels" },
+    { label: "YouTube Deliveries", icon: Truck, to: "/deliveries" },
+    { label: "YouTube Channels", icon: TvMinimalPlay, to: "/channels" },
     //{ label: "Contracts", icon: FileText, to: "/contracts" },
     //{ label: "Royalties", icon: BadgeDollarSign, to: "/royalties" },
   ];
@@ -54,6 +55,7 @@ export default function AppDashboard() {
     { label: "Channels", icon: TvMinimalPlay, to: "/admin/channels" },
     { label: "Users", icon: Users, to: "/admin/users" },
     { label: "YouTube Assets", icon: Files, to: "/admin/youtube" },
+    { label: "Releases", icon: Truck, to: "/admin/releases" },
   ];
 
   const sidebarWidth = sidebarHover ? 240 : 48;
@@ -70,6 +72,15 @@ export default function AppDashboard() {
               className="h-8 w-auto object-contain"
               style={{ maxWidth: 120 }}
             />
+          </div>
+          <div className="flex items-center">
+            <NavLink
+              to="/help"
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <HelpCircle className="h-4 w-4" />
+              <span>Help & FAQs</span>
+            </NavLink>
           </div>
         </div>
       </header>

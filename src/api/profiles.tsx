@@ -5,6 +5,14 @@ export const ProfileAccess = { Admin: 'admin', Normal: 'normal' } as const;
 export type ProfileAccess = typeof ProfileAccess[keyof typeof ProfileAccess];
 export type ProfileOrder = 'name' | 'email';
 
+export interface ProfileListResponse {
+  data: ProfileResult[];
+  page: number;
+  page_size: number;
+  total_pages: number;
+  total: number;
+}
+
 // Creation payload (password omitted; adjust fields if backend expects different ones)
 export interface CreateProfilePayload {
   email: string;
@@ -16,15 +24,15 @@ export interface CreateProfilePayload {
 // Update payload (partial). Keep keys optional.
 export type EditProfilePayload = Partial<CreateProfilePayload>;
 
-// Fetch all profiles. Returns DataResponse holding an array of ProfileResult.
-// Mirrors the error-handling and parsing style used in orgs.tsx.
-export async function getProfiles(search: string = '', access: ProfileAccess | undefined, order: ProfileOrder): Promise<DataResponse<ProfileResult[]>> {
+// Fetch all profiles with pagination. Returns DataResponse holding ProfileListResponse.
+export async function getProfiles(search: string = '', access: ProfileAccess | undefined, order: ProfileOrder, page?: number): Promise<DataResponse<ProfileListResponse>> {
   const url = new URL('/api/admin/profiles', typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
   const trimmed = search.trim();
   if (trimmed.length > 0) url.searchParams.set('search', trimmed);
   if (access) url.searchParams.set('access', access);
   // required ordering constraint: 'name' | 'email'
   url.searchParams.set('order', order);
+  if (page !== undefined && page > 0) url.searchParams.set('page', page.toString());
   const endpoint = url.toString();
   try {
     const res = await fetch(endpoint, { method: 'GET', credentials: 'include', headers: { 'Content-Type': 'application/json' } });

@@ -16,15 +16,8 @@
         try {
           var persisted = localStorage.getItem('theme');
           var isDark = persisted === 'dark' || (persisted !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          var de = document.documentElement;
           if (isDark) {
-            de.classList.add('dark');
-            de.style.backgroundColor = '#020617';
-            de.style.colorScheme = 'dark';
-          } else {
-            de.classList.remove('dark');
-            de.style.backgroundColor = '#ffffff';
-            de.style.colorScheme = 'light';
+            document.documentElement.className = 'dark';
           }
         } catch (e) { /* no-op */ }
       })();

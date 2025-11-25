@@ -49,14 +49,14 @@ export function Toast({ message, type = 'error', duration = 5000, onClose }: Toa
 }
 
 export function useToast() {
-	const [toast, setToast] = useState<{ message: string; type: 'error' | 'success' | 'info' } | null>(null);
+	const [toast, setToast] = useState<{ message: string; type: 'error' | 'success' | 'info'; duration?: number } | null>(null);
 
-	const showToast = (message: string, type: 'error' | 'success' | 'info' = 'error') => {
-		setToast({ message, type });
+	const showToast = (message: string, type: 'error' | 'success' | 'info' = 'error', duration?: number) => {
+		setToast({ message, type, duration });
 	};
 
 	const ToastComponent = toast ? (
-		<Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />
+		<Toast message={toast.message} type={toast.type} duration={toast.duration} onClose={() => setToast(null)} />
 	) : null;
 
 	return { showToast, ToastComponent };

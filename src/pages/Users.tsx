@@ -1,8 +1,8 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
-import { Search, ShieldCheck, Mail, Copy, CheckCheck, UsersRound, Building2, Plus, Loader2, ChevronUp, ChevronDown } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Search, ShieldCheck, Mail, Copy, CheckCheck, UsersRound, Building2, Plus, Loader2, ChevronUp, X } from 'lucide-react';
 import { getProfiles, createProfile, editProfile, deleteProfile, ProfileAccess, type ProfileOrder } from '@/api/profiles';
-import { getOrganizations } from '@/api/orgs';
-import type { ProfileResult } from '@/api/data';
+import type { OrganizationResult } from '@/api/data';
 
 interface UserRec {
   id: string; email: string; name: string; is_admin: boolean; created_at: string; updated_at: string; organizations: { id: string; name: string }[];
@@ -17,15 +17,24 @@ export default function Users() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [order, setOrder] = useState<ProfileOrder>('name');
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const [total, setTotal] = useState(0);
   const debounceTimer = useRef<number | null>(null);
   // Create User modal state
   const [showCreate, setShowCreate] = useState(false);
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
   const [newIsAdmin, setNewIsAdmin] = useState(false);
-  const [orgOptions, setOrgOptions] = useState<Array<{ id: string; name: string; depth: number }>>([]);
   const [selectedOrgIds, setSelectedOrgIds] = useState<string[]>([]);
-  const [loadingOrgs, setLoadingOrgs] = useState(false);
+  const [selectedOrgs, setSelectedOrgs] = useState<Array<{ id: string; name: string }>>([]);
+  const [orgSearchQuery, setOrgSearchQuery] = useState('');
+  const [debouncedOrgSearch, setDebouncedOrgSearch] = useState('');
+  const [orgSearchResults, setOrgSearchResults] = useState<OrganizationResult[]>([]);
+  const [showOrgDropdown, setShowOrgDropdown] = useState(false);
+  const [searchingOrgs, setSearchingOrgs] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -41,8 +50,18 @@ export default function Users() {
   const [editName, setEditName] = useState('');
   const [editIsAdmin, setEditIsAdmin] = useState(false);
   const [editSelectedOrgIds, setEditSelectedOrgIds] = useState<string[]>([]);
+  const [editSelectedOrgs, setEditSelectedOrgs] = useState<Array<{ id: string; name: string }>>([]);
+  const [editOrgSearchQuery, setEditOrgSearchQuery] = useState('');
+  const [debouncedEditOrgSearch, setDebouncedEditOrgSearch] = useState('');
+  const [editOrgSearchResults, setEditOrgSearchResults] = useState<OrganizationResult[]>([]);
+  const [showEditOrgDropdown, setShowEditOrgDropdown] = useState(false);
+  const [searchingEditOrgs, setSearchingEditOrgs] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const editOrgDropdownRef = useRef<HTMLDivElement>(null);
+  const editOrgDropdownPortalRef = useRef<HTMLDivElement>(null);
+  const orgDropdownRef = useRef<HTMLDivElement>(null);
+  const orgDropdownPortalRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (debounceTimer.current) window.clearTimeout(debounceTimer.current);
@@ -57,18 +76,202 @@ export default function Users() {
     (async () => {
       setLoading(true); setError(null);
       const access = roleFilter === 'admin' ? ProfileAccess.Admin : roleFilter === 'normal' ? ProfileAccess.Normal : undefined;
-  const res = await getProfiles(debouncedSearch, access, order);
+      const res = await getProfiles(debouncedSearch, access, order, 1);
       if (cancelled) return;
       if (!res.ok || !res.data) {
         setError('Failed to load users');
         setUsers([]);
       } else {
-        setUsers(res.data as ProfileResult[]);
+        setUsers(res.data.data || []);
+        setCurrentPage(res.data.page);
+        setTotalPages(res.data.total_pages);
+        setPageSize(res.data.page_size);
+        setTotal(res.data.total);
       }
       setLoading(false);
     })();
     return () => { cancelled = true; };
   }, [debouncedSearch, roleFilter, order]);
+
+  // Helper function to load users for a specific page
+  const loadUsers = async (page: number) => {
+    setLoading(true); setError(null);
+    const access = roleFilter === 'admin' ? ProfileAccess.Admin : roleFilter === 'normal' ? ProfileAccess.Normal : undefined;
+    const res = await getProfiles(debouncedSearch, access, order, page);
+    if (!res.ok || !res.data) {
+      setError('Failed to load users');
+      setUsers([]);
+    } else {
+      setUsers(res.data.data || []);
+      setCurrentPage(res.data.page);
+      setTotalPages(res.data.total_pages);
+      setPageSize(res.data.page_size);
+      setTotal(res.data.total);
+    }
+    setLoading(false);
+  };
+
+  // Pagination handlers
+  const handleNext = () => {
+    if (currentPage < totalPages) loadUsers(currentPage + 1);
+  };
+
+  const handlePrev = () => {
+    if (currentPage > 1) loadUsers(currentPage - 1);
+  };
+
+  const renderCountText = () => {
+    if (loading) return 'Loading…';
+    if (total > 0) {
+      const startIdx = (currentPage - 1) * pageSize + 1;
+      const endIdx = Math.min(currentPage * pageSize, total);
+      const suffix = total === 1 ? 'user' : 'users';
+      return `${startIdx}-${endIdx} of ${total} ${suffix}`;
+    }
+    return '0 users';
+  };
+
+  const Pagination = () => (
+    <div className="flex items-center gap-1 text-xs">
+      <button
+        onClick={handlePrev}
+        disabled={currentPage <= 1 || loading}
+        className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/60"
+      >
+        <span className="sr-only">Previous</span>
+        <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5l-5 5 5 5"/></svg>
+      </button>
+      <span className="px-2 text-slate-600 dark:text-slate-400">Page {currentPage} of {totalPages}</span>
+      <button
+        onClick={handleNext}
+        disabled={currentPage >= totalPages || loading}
+        className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/60"
+      >
+        <span className="sr-only">Next</span>
+        <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5"/></svg>
+      </button>
+    </div>
+  );
+
+  // Debounce Create modal org search
+  useEffect(() => {
+    const handle = setTimeout(() => setDebouncedOrgSearch(orgSearchQuery.trim()), 350);
+    return () => clearTimeout(handle);
+  }, [orgSearchQuery]);
+
+  // Debounce Edit modal org search
+  useEffect(() => {
+    const handle = setTimeout(() => setDebouncedEditOrgSearch(editOrgSearchQuery.trim()), 350);
+    return () => clearTimeout(handle);
+  }, [editOrgSearchQuery]);
+
+  // Search for organizations (Create modal)
+  useEffect(() => {
+    if (!debouncedOrgSearch) {
+      setOrgSearchResults([]);
+      return;
+    }
+    
+    const searchOrgs = async () => {
+      setSearchingOrgs(true);
+      try {
+        const url = new URL('/api/admin/search/organizations', window.location.origin);
+        url.searchParams.set('search', debouncedOrgSearch);
+        
+        const res = await fetch(url.toString(), {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' }
+        });
+        
+        if (res.ok) {
+          const data = await res.json();
+          setOrgSearchResults(data || []);
+        }
+      } catch (e) {
+        console.error('Failed to search organizations:', e);
+      } finally {
+        setSearchingOrgs(false);
+      }
+    };
+    
+    searchOrgs();
+  }, [debouncedOrgSearch]);
+
+  // Search for organizations (Edit modal)
+  useEffect(() => {
+    if (!debouncedEditOrgSearch) {
+      setEditOrgSearchResults([]);
+      return;
+    }
+    
+    const searchOrgs = async () => {
+      setSearchingEditOrgs(true);
+      try {
+        const url = new URL('/api/admin/search/organizations', window.location.origin);
+        url.searchParams.set('search', debouncedEditOrgSearch);
+        
+        const res = await fetch(url.toString(), {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' }
+        });
+        
+        if (res.ok) {
+          const data = await res.json();
+          setEditOrgSearchResults(data || []);
+        }
+      } catch (e) {
+        console.error('Failed to search organizations:', e);
+      } finally {
+        setSearchingEditOrgs(false);
+      }
+    };
+    
+    searchOrgs();
+  }, [debouncedEditOrgSearch]);
+
+  // Close dropdown on click outside (Create modal)
+  useEffect(() => {
+    if (!showOrgDropdown) return;
+    
+    const handleClickOutside = (event: MouseEvent) => {
+      const isInsideInput = orgDropdownRef.current && orgDropdownRef.current.contains(event.target as Node);
+      const isInsidePortal = orgDropdownPortalRef.current && orgDropdownPortalRef.current.contains(event.target as Node);
+      
+      if (!isInsideInput && !isInsidePortal) {
+        setShowOrgDropdown(false);
+      }
+    };
+    
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showOrgDropdown]);
+
+  // Close dropdown on click outside (Edit modal)
+  useEffect(() => {
+    if (!showEditOrgDropdown) return;
+    
+    const handleClickOutside = (event: MouseEvent) => {
+      const isInsideInput = editOrgDropdownRef.current && editOrgDropdownRef.current.contains(event.target as Node);
+      const isInsidePortal = editOrgDropdownPortalRef.current && editOrgDropdownPortalRef.current.contains(event.target as Node);
+      
+      if (!isInsideInput && !isInsidePortal) {
+        setShowEditOrgDropdown(false);
+      }
+    };
+    
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showEditOrgDropdown]);
+
+  const closeEditModal = () => {
+    setShowEdit(false);
+    setEditOrgSearchQuery('');
+    setEditOrgSearchResults([]);
+    setShowEditOrgDropdown(false);
+    setEditSelectedOrgs([]);
+  };
 
   const filtered = useMemo(() => users, [users]);
 
@@ -101,27 +304,11 @@ export default function Users() {
               setNewName('');
               setNewIsAdmin(false);
               setSelectedOrgIds([]);
-              // Lazy load org options when opening
-              setLoadingOrgs(true);
-              try {
-                const res = await getOrganizations('');
-                if (res.ok && res.data) {
-                  const roots: any[] = Array.isArray(res.data) ? res.data : [res.data];
-                  const flat: Array<{ id: string; name: string; depth: number }> = [];
-                  const walk = (node: any, depth: number) => {
-                    if (!node) return;
-                    flat.push({ id: String(node.id), name: String(node.name), depth });
-                    if (Array.isArray(node.children)) node.children.forEach((c: any) => walk(c, depth + 1));
-                  };
-                  roots.forEach(r => walk(r, 0));
-                  setOrgOptions(flat);
-                } else {
-                  setOrgOptions([]);
-                }
-              } finally {
-                setLoadingOrgs(false);
-                setTimeout(() => { document.getElementById('create-user-email')?.focus(); }, 30);
-              }
+              setSelectedOrgs([]);
+              setOrgSearchQuery('');
+              setOrgSearchResults([]);
+              setShowOrgDropdown(false);
+              setTimeout(() => { document.getElementById('create-user-email')?.focus(); }, 30);
             }}
             className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/70 dark:bg-indigo-600/80 dark:hover:bg-indigo-600"
           >
@@ -166,20 +353,23 @@ export default function Users() {
           {/* Count badge removed as requested */}
         </div>
 
-        <div className="relative min-h-[240px]">
-          {loading && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/60 dark:bg-slate-950/40 backdrop-blur-[1px] rounded-xl z-10" aria-busy="true">
-              <Loader2 className="h-8 w-8 animate-spin text-indigo-600 dark:text-indigo-400" />
-              <span className="text-xs font-medium text-slate-600 dark:text-slate-300 tracking-wide">Loading users…</span>
-            </div>
-          )}
-          {error && !loading && (
-            <div className="py-16 text-center text-red-500 text-sm">{error}</div>
-          )}
-          {!loading && !error && (
-            <div className="overflow-x-auto">
-              {filtered.length > 0 ? (
-                <table className="w-full text-sm">
+        {/* Users Table */}
+        <div className="rounded-2xl border bg-white/70 backdrop-blur shadow-xl border-slate-200 dark:border-slate-800 dark:bg-slate-950/70">
+          {/* Top summary + pagination */}
+          <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+            <span>{renderCountText()}</span>
+            {!loading && !error && users.length > 0 && <Pagination />}
+          </div>
+          <div className="overflow-x-auto">
+            {loading ? (
+              <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2 text-indigo-600 dark:text-indigo-400" />
+                Loading users…
+              </div>
+            ) : error ? (
+              <div className="p-8 text-center text-red-500 text-sm">{error}</div>
+            ) : filtered.length > 0 ? (
+              <table className="w-full text-sm">
                   <thead>
                     <tr className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       <th className="text-left py-2 px-3" aria-sort={order === 'name' ? 'ascending' : 'none'}>
@@ -268,32 +458,14 @@ export default function Users() {
                                 setEditName(u.name);
                                 setEditIsAdmin(!!u.is_admin);
                                 setEditSelectedOrgIds(u.organizations?.map(o => String(o.id)) ?? []);
+                                setEditSelectedOrgs(u.organizations?.map(o => ({ id: String(o.id), name: o.name })) ?? []);
+                                setEditOrgSearchQuery('');
+                                setEditOrgSearchResults([]);
+                                setShowEditOrgDropdown(false);
                                 setEditError(null);
                                 // Show modal immediately for responsiveness
                                 setShowEdit(true);
                                 setTimeout(() => { document.getElementById('edit-user-name')?.focus(); }, 30);
-                                // Load org options in background
-                                (async () => {
-                                  setLoadingOrgs(true);
-                                  try {
-                                    const res = await getOrganizations('');
-                                    if (res.ok && res.data) {
-                                      const roots: any[] = Array.isArray(res.data) ? res.data : [res.data];
-                                      const flat: Array<{ id: string; name: string; depth: number }>=[];
-                                      const walk = (node: any, depth: number) => {
-                                        if (!node) return;
-                                        flat.push({ id: String(node.id), name: String(node.name), depth });
-                                        if (Array.isArray(node.children)) node.children.forEach((c: any) => walk(c, depth + 1));
-                                      };
-                                      roots.forEach(r => walk(r, 0));
-                                      setOrgOptions(flat);
-                                    } else {
-                                      setOrgOptions([]);
-                                    }
-                                  } finally {
-                                    setLoadingOrgs(false);
-                                  }
-                                })();
                               }}
                             >
                               Edit
@@ -318,13 +490,19 @@ export default function Users() {
                     ))}
                   </tbody>
                 </table>
-              ) : (
-                <div className="py-16 flex flex-col items-center justify-center text-center text-slate-500 dark:text-slate-400">
-                  <Search className="h-8 w-8 mb-3 opacity-40" />
-                  <p className="text-sm font-medium">No users match that search</p>
-                  <p className="text-xs opacity-70">Try another keyword or clear the search box</p>
-                </div>
-              )}
+            ) : (
+              <div className="py-16 flex flex-col items-center justify-center text-center text-slate-500 dark:text-slate-400">
+                <Search className="h-8 w-8 mb-3 opacity-40" />
+                <p className="text-sm font-medium">No users match that search</p>
+                <p className="text-xs opacity-70">Try another keyword or clear the search box</p>
+              </div>
+            )}
+          </div>
+          {/* Bottom pagination */}
+          {!loading && !error && users.length > 0 && (
+            <div className="flex items-center justify-between px-4 py-2 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+              <span>{renderCountText()}</span>
+              <Pagination />
             </div>
           )}
         </div>
@@ -365,8 +543,14 @@ export default function Users() {
                   }
                   // Refresh users list to reflect new record
                   const access = roleFilter === 'admin' ? ProfileAccess.Admin : roleFilter === 'normal' ? ProfileAccess.Normal : undefined;
-                  const refreshed = await getProfiles(debouncedSearch, access, order);
-                  if (refreshed.ok && refreshed.data) setUsers(refreshed.data as ProfileResult[]);
+                  const refreshed = await getProfiles(debouncedSearch, access, order, 1);
+                  if (refreshed.ok && refreshed.data) {
+                    setUsers(refreshed.data.data || []);
+                    setCurrentPage(refreshed.data.page);
+                    setTotalPages(refreshed.data.total_pages);
+                    setPageSize(refreshed.data.page_size);
+                    setTotal(refreshed.data.total);
+                  }
                   setShowCreate(false);
                 } catch (err: any) {
                   setCreateError(err?.message || 'Unexpected error');
@@ -433,17 +617,97 @@ export default function Users() {
                 </span>
               </div>
               <div className="space-y-2">
-                <label className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300 inline-flex items-center gap-2">
-                  <span>Organizations</span>
-                  {loadingOrgs && <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600 dark:text-indigo-400" />}
+                <label className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                  Organizations
                 </label>
-                <HierarchyMultiSelect
-                  selectedIds={selectedOrgIds}
-                  onChange={setSelectedOrgIds}
-                  options={orgOptions}
-                  placeholder={loadingOrgs ? 'Loading…' : 'Select organizations'}
-                  disabled={loadingOrgs}
-                />
+                
+                {/* Chips for selected organizations */}
+                <div className="flex flex-wrap gap-2 mb-2">
+                  {selectedOrgs.map(org => (
+                    <div key={org.id} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-sm border border-indigo-200 dark:border-indigo-800/50">
+                      <Building2 className="h-3.5 w-3.5" />
+                      <span className="font-medium">{org.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedOrgIds(prev => prev.filter(id => id !== org.id));
+                          setSelectedOrgs(prev => prev.filter(o => o.id !== org.id));
+                        }}
+                        className="ml-1 hover:bg-indigo-200 dark:hover:bg-indigo-800/60 rounded p-0.5 transition-colors"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Search input with dropdown */}
+                <div className="relative" ref={orgDropdownRef}>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={orgSearchQuery}
+                      onChange={e => setOrgSearchQuery(e.target.value)}
+                      onFocus={() => setShowOrgDropdown(true)}
+                      placeholder="Search to add organizations..."
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+                    />
+                  </div>
+
+                  {/* Dropdown portal */}
+                  {showOrgDropdown && createPortal(
+                    <div
+                      ref={orgDropdownPortalRef}
+                      style={{
+                        position: 'fixed',
+                        top: orgDropdownRef.current ? orgDropdownRef.current.getBoundingClientRect().bottom + 4 : 0,
+                        left: orgDropdownRef.current ? orgDropdownRef.current.getBoundingClientRect().left : 0,
+                        width: orgDropdownRef.current ? orgDropdownRef.current.getBoundingClientRect().width : 'auto',
+                        zIndex: 9999,
+                      }}
+                      className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600/70 rounded-lg shadow-lg max-h-60 overflow-y-auto"
+                    >
+                      {searchingOrgs ? (
+                        <div className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Searching...
+                        </div>
+                      ) : orgSearchResults.length === 0 ? (
+                        <div className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">
+                          {orgSearchQuery.trim() ? 'No organizations found' : 'Type to search organizations'}
+                        </div>
+                      ) : (
+                        orgSearchResults
+                          .filter(org => org && org.id && org.name)
+                          .filter(org => !selectedOrgIds.includes(String(org.id)))
+                          .map((org, idx, arr) => (
+                            <button
+                              key={org.id}
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setSelectedOrgIds(prev => [...prev, String(org.id)]);
+                                setSelectedOrgs(prev => [...prev, { id: String(org.id), name: org.name }]);
+                                setOrgSearchQuery('');
+                                setOrgSearchResults([]);
+                                setShowOrgDropdown(false);
+                              }}
+                              className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-700/60 flex items-center gap-2 ${
+                                idx < arr.length - 1 ? 'border-b border-slate-200 dark:border-slate-700' : ''
+                              }`}
+                            >
+                              <Building2 className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+                              <span className="text-slate-700 dark:text-slate-200">{org.name}</span>
+                            </button>
+                          ))
+                      )}
+                    </div>,
+                    document.body
+                  )}
+                </div>
+
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">You can associate the user with multiple organizations.</p>
               </div>
               {createError && <p className="text-xs text-red-600 dark:text-red-400">{createError}</p>}
@@ -525,14 +789,14 @@ export default function Users() {
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog" aria-modal="true" aria-labelledby="edit-user-title"
-          onKeyDown={(e) => { if (e.key === 'Escape' && !savingEdit) setShowEdit(false); }}
+          onKeyDown={(e) => { if (e.key === 'Escape' && !savingEdit) closeEditModal(); }}
         >
-          <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={() => !savingEdit && setShowEdit(false)} />
+          <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={() => !savingEdit && closeEditModal()} />
           <div className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-xl p-6 flex flex-col gap-5">
             <div className="flex items-center justify-between">
               <h2 id="edit-user-title" className="text-base font-semibold text-slate-800 dark:text-slate-100">Edit User</h2>
               <button
-                onClick={() => !savingEdit && setShowEdit(false)}
+                onClick={() => !savingEdit && closeEditModal()}
                 className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
                 aria-label="Close dialog"
               >&times;</button>
@@ -558,9 +822,15 @@ export default function Users() {
                   }
                   // Refresh list to reflect changes per current filters/order
                   const access = roleFilter === 'admin' ? ProfileAccess.Admin : roleFilter === 'normal' ? ProfileAccess.Normal : undefined;
-                  const refreshed = await getProfiles(debouncedSearch, access, order);
-                  if (refreshed.ok && refreshed.data) setUsers(refreshed.data as ProfileResult[]);
-                  setShowEdit(false);
+                  const refreshed = await getProfiles(debouncedSearch, access, order, currentPage);
+                  if (refreshed.ok && refreshed.data) {
+                    setUsers(refreshed.data.data || []);
+                    setCurrentPage(refreshed.data.page);
+                    setTotalPages(refreshed.data.total_pages);
+                    setPageSize(refreshed.data.page_size);
+                    setTotal(refreshed.data.total);
+                  }
+                  closeEditModal();
                   setEditTarget(null);
                 } catch (err: any) {
                   setEditError(err?.message || 'Unexpected error');
@@ -627,167 +897,108 @@ export default function Users() {
                 </span>
               </div>
               <div className="space-y-2">
-                <label className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300 inline-flex items-center gap-2">
-                  <span>Organizations</span>
-                  {loadingOrgs && <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600 dark:text-indigo-400" />}
+                <label className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                  Organizations
                 </label>
-                <HierarchyMultiSelect
-                  selectedIds={editSelectedOrgIds}
-                  onChange={setEditSelectedOrgIds}
-                  options={orgOptions}
-                  placeholder={loadingOrgs ? 'Loading…' : 'Select organizations'}
-                  disabled={loadingOrgs}
-                />
+                
+                {/* Chips for selected organizations */}
+                <div className="flex flex-wrap gap-2 mb-2">
+                  {editSelectedOrgs.map(org => (
+                    <div key={org.id} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-sm border border-indigo-200 dark:border-indigo-800/50">
+                      <Building2 className="h-3.5 w-3.5" />
+                      <span className="font-medium">{org.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditSelectedOrgIds(prev => prev.filter(id => id !== org.id));
+                          setEditSelectedOrgs(prev => prev.filter(o => o.id !== org.id));
+                        }}
+                        className="ml-1 hover:bg-indigo-200 dark:hover:bg-indigo-800/60 rounded p-0.5 transition-colors"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Search input with dropdown */}
+                <div className="relative" ref={editOrgDropdownRef}>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={editOrgSearchQuery}
+                      onChange={e => setEditOrgSearchQuery(e.target.value)}
+                      onFocus={() => setShowEditOrgDropdown(true)}
+                      placeholder="Search to add organizations..."
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+                    />
+                  </div>
+
+                  {/* Dropdown portal */}
+                  {showEditOrgDropdown && createPortal(
+                    <div
+                      ref={editOrgDropdownPortalRef}
+                      style={{
+                        position: 'fixed',
+                        top: editOrgDropdownRef.current ? editOrgDropdownRef.current.getBoundingClientRect().bottom + 4 : 0,
+                        left: editOrgDropdownRef.current ? editOrgDropdownRef.current.getBoundingClientRect().left : 0,
+                        width: editOrgDropdownRef.current ? editOrgDropdownRef.current.getBoundingClientRect().width : 'auto',
+                        zIndex: 9999,
+                      }}
+                      className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600/70 rounded-lg shadow-lg max-h-60 overflow-y-auto"
+                    >
+                      {searchingEditOrgs ? (
+                        <div className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Searching...
+                        </div>
+                      ) : editOrgSearchResults.length === 0 ? (
+                        <div className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">
+                          {editOrgSearchQuery.trim() ? 'No organizations found' : 'Type to search organizations'}
+                        </div>
+                      ) : (
+                        editOrgSearchResults
+                          .filter(org => org && org.id && org.name)
+                          .filter(org => !editSelectedOrgIds.includes(String(org.id)))
+                          .map((org, idx, arr) => (
+                            <button
+                              key={org.id}
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setEditSelectedOrgIds(prev => [...prev, String(org.id)]);
+                                setEditSelectedOrgs(prev => [...prev, { id: String(org.id), name: org.name }]);
+                                setEditOrgSearchQuery('');
+                                setEditOrgSearchResults([]);
+                                setShowEditOrgDropdown(false);
+                              }}
+                              className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-700/60 flex items-center gap-2 ${
+                                idx < arr.length - 1 ? 'border-b border-slate-200 dark:border-slate-700' : ''
+                              }`}
+                            >
+                              <Building2 className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+                              <span className="text-slate-700 dark:text-slate-200">{org.name}</span>
+                            </button>
+                          ))
+                      )}
+                    </div>,
+                    document.body
+                  )}
+                </div>
+
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">Associate the user with one or more organizations.</p>
               </div>
               {editError && <p className="text-xs text-red-600 dark:text-red-400">{editError}</p>}
               <div className="flex items-center justify-end gap-3 pt-2">
-                <button type="button" disabled={savingEdit} onClick={() => setShowEdit(false)} className="text-sm px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60">Cancel</button>
+                <button type="button" disabled={savingEdit} onClick={closeEditModal} className="text-sm px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60">Cancel</button>
                 <button type="submit" disabled={savingEdit || !editEmail.trim() || !editName.trim()} className="inline-flex items-center gap-2 text-sm px-4 py-2 rounded-md bg-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-indigo-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-400/60">
                   {savingEdit && <Loader2 className="h-4 w-4 animate-spin" />}
                   Save Changes
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Inline hierarchical multi-select component similar to Orgs HierarchySelect but supports multiple selections
-function HierarchyMultiSelect({
-  selectedIds,
-  onChange,
-  options,
-  placeholder,
-  disabled
-}: {
-  selectedIds: string[];
-  onChange: (ids: string[]) => void;
-  options: { id: string; name: string; depth: number }[];
-  placeholder: string;
-  disabled?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [filter, setFilter] = useState('');
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-  // Use a ref on the entire dropdown container so clicks on the filter input don't count as outside
-  const dropdownRef = useRef<HTMLDivElement | null>(null);
-
-  const close = () => { setOpen(false); buttonRef.current?.focus(); };
-
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (!open) return;
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node) && !buttonRef.current?.contains(e.target as Node)) {
-        close();
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [open]);
-
-  function handleKey(e: React.KeyboardEvent) {
-    if (!open) return;
-    if (e.key === 'Escape') { e.preventDefault(); close(); }
-  }
-
-  const label = selectedIds.length === 0
-    ? placeholder
-    : `${selectedIds.length} selected`;
-
-  const toggleId = (id: string) => {
-    onChange(selectedIds.includes(id) ? selectedIds.filter(x => x !== id) : [...selectedIds, id]);
-  };
-
-  // Reset filter whenever dropdown opens for a fresh search
-  useEffect(() => {
-    if (open) setFilter('');
-  }, [open]);
-
-  const filteredOptions = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return options;
-    // Include any option whose name matches, plus its ancestor chain
-    const include = new Set<number>();
-    for (let i = 0; i < options.length; i++) {
-      const opt = options[i];
-      if (opt.name.toLowerCase().includes(q)) {
-        include.add(i);
-        // Walk backwards to include parents (depth decreases as we go up)
-        let targetDepth = opt.depth;
-        for (let j = i - 1; j >= 0 && targetDepth > 0; j--) {
-          const prev = options[j];
-          if (prev.depth < targetDepth) {
-            include.add(j);
-            targetDepth = prev.depth;
-          }
-        }
-      }
-    }
-    return options.filter((_, idx) => include.has(idx));
-  }, [options, filter]);
-
-  return (
-    <div className="relative">
-      <button
-        ref={buttonRef}
-        type="button"
-        disabled={disabled}
-        className="w-full flex items-center justify-between rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/60 disabled:opacity-60"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => !disabled && setOpen(o => !o)}
-      >
-        <span className={`${selectedIds.length === 0 ? 'italic text-slate-500 dark:text-slate-400' : 'text-slate-700 dark:text-slate-200'} truncate`}>
-          {label}
-        </span>
-        <ChevronDown className={`h-4 w-4 ml-2 transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <div
-          ref={dropdownRef}
-          tabIndex={-1}
-          onKeyDown={handleKey}
-          className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800 shadow-lg text-sm"
-        >
-          {/* Sticky filter input */}
-          <div className="sticky top-0 z-10 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-2 py-1.5">
-            <input
-              type="text"
-              value={filter}
-              onChange={e => setFilter(e.target.value)}
-              placeholder="Filter organizations…"
-              className="w-full rounded-md bg-white dark:bg-slate-900/60 border border-slate-300 dark:border-slate-600/70 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-            />
-          </div>
-          <div role="listbox" className="py-1">
-            {(options.length === 0) && (
-              <div className="px-3 py-2 text-slate-500 dark:text-slate-400 italic">No organizations</div>
-            )}
-            {(options.length > 0 && filteredOptions.length === 0) && (
-              <div className="px-3 py-2 text-slate-500 dark:text-slate-400 italic">No matches</div>
-            )}
-            {filteredOptions.map((opt) => (
-              <div
-                key={opt.id}
-                role="option"
-                aria-selected={selectedIds.includes(opt.id)}
-                onClick={() => toggleId(opt.id)}
-                className={`cursor-pointer flex items-center gap-2 px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 ${selectedIds.includes(opt.id) ? 'bg-indigo-50 dark:bg-indigo-600/30 text-indigo-700 dark:text-white' : 'text-slate-700 dark:text-slate-200'}`}
-                style={{ paddingLeft: 12 + (opt.depth > 0 ? opt.depth * 14 : 0) }}
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedIds.includes(opt.id)}
-                  onChange={() => toggleId(opt.id)}
-                  onClick={(e) => e.stopPropagation()}
-                />
-                <span className="truncate">{opt.name}</span>
-              </div>
-            ))}
           </div>
         </div>
       )}

@@ -30,7 +30,9 @@ export interface OrganizationResult {
   created_at: string; // was Date – changed to string to reflect actual JSON payload shape
   updated_at: string; // was Date – changed to string for consistency
   parent: OrganizationResult | null;
-  children: OrganizationResult[];
+  children?: OrganizationResult[];
+  num_of_children?: number;
+  base_split?: number;
 }
 
 export interface ProfileResult {

@@ -8,6 +8,9 @@ import MLogoBlack from "@/assets/M_Logo_Black.png";
 
 // Dynamic imports for code splitting
 const ContentLibrary = lazy(() => import("@/pages/ContentLibrary"));
+const UserReleases = lazy(() => import("@/pages/UserReleases"));
+const Wizard = lazy(() => import("@/pages/Wizard"));
+const UserReleaseEdit = lazy(() => import("@/pages/UserReleaseEdit"));
 const Releases = lazy(() => import("@/pages/Releases"));
 // const Contracts = lazy(() => import("@/pages/Contracts"));
 // const Royalties = lazy(() => import("@/pages/Royalties"));
@@ -17,6 +20,7 @@ const UserChannels = lazy(() => import("@/pages/UserChannels"));
 const Users = lazy(() => import("@/pages/Users"));
 const YouTubeAssets = lazy(() => import("@/pages/YouTubeAssets"));
 const Login = lazy(() => import("@/pages/Login"));
+const Help = lazy(() => import("@/pages/Help"));
 
 function RequireAuth() {
   const { isAuthenticated, loading } = useAuth();
@@ -75,9 +79,11 @@ function RootLayout() {
     "/royalties": "Royalties",
     "/admin/orgs": "Organizations",
     "/admin/channels": "Channels",
+    "/admin/releases": "Releases",
     "/admin/users": "Users",
     "/admin/youtube": "YouTube Assets",
     "/login": "Login",
+    "/help": "Help & FAQs",
   };
 
   React.useEffect(() => {
@@ -90,12 +96,15 @@ function RootLayout() {
     document.title = page ? `${base} — ${page}` : base;
   }, [location.pathname]);
 
+  const { theme } = useTheme();
+  const logo = theme === "dark" ? MLogoWhite : MLogoBlack;
+
   return (
     <Suspense fallback={
       <div className="min-h-svh w-full flex items-center justify-center dark:bg-gradient-to-br dark:from-gray-950 dark:via-gray-950 dark:to-indigo-950">
         <div className="flex flex-col items-center gap-4">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
-          <span className="text-sm text-slate-600 dark:text-slate-400">Loading...</span>
+          <img src={logo} alt="Loading" className="h-20 w-20 pulse-scale-fast" />
+          <span className="sr-only">Loading…</span>
         </div>
       </div>
     }>
@@ -130,11 +139,12 @@ export const router = createBrowserRouter([
             element: <AppDashboard />,
             children: [
               { index: true, element: <ContentLibrary /> },
-              { path: "deliveries", element: <Releases /> },
-              { path: "deliveries/new", element: <Releases /> },
-              { path: "deliveries/edit/:id", element: <Releases /> },
+              { path: "deliveries", element: <UserReleases /> },
+              { path: "deliveries/new", element: <Wizard /> },
+              { path: "deliveries/edit/:id", element: <UserReleaseEdit /> },
               { path: "upload", element: <Navigate to="/deliveries" replace /> },
               { path: "channels", element: <UserChannels /> },
+              { path: "help", element: <Help /> },
             ],
           },
           {
@@ -146,6 +156,7 @@ export const router = createBrowserRouter([
                 children: [
                   { path: "orgs", element: <Orgs /> },
                   { path: "channels", element: <Channels /> },
+                  { path: "releases", element: <Releases /> },
                   { path: "users", element: <Users /> },
                   { path: "youtube", element: <YouTubeAssets /> },
                 ],
