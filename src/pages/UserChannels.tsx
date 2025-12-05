@@ -42,7 +42,7 @@ export default function UserChannels() {
 	const renderCountText = () => {
 		if (loading) return 'Loading…';
 		const rows = Array.isArray(channels) ? channels : [];
-		return `${rows.length} result${rows.length !== 1 ? 's' : ''}`;
+		return `${rows.length} item${rows.length !== 1 ? 's' : ''}`;
 	};
 
 	return (

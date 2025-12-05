@@ -207,6 +207,7 @@ export function uploadToSignedUrlWithProgress(
     let lastLoaded = 0;
     // Exponential moving average for speed
     let emaSpeed = 0; // bytes/sec
+    let lastProgressTime = 0;
 
     const onAbort = () => {
       try { xhr.abort(); } catch {}
@@ -222,6 +223,7 @@ export function uploadToSignedUrlWithProgress(
 
     xhr.open('PUT', signedURL, true);
     xhr.setRequestHeader('Content-Type', contentType);
+    xhr.timeout = 3600000; // 1 hour timeout to prevent infinite hangs
 
     xhr.upload.onprogress = (evt) => {
       if (!evt.lengthComputable) return;
@@ -237,13 +239,17 @@ export function uploadToSignedUrlWithProgress(
       lastTime = now;
       lastLoaded = evt.loaded;
 
-      opts?.onProgress?.({
-        loaded: evt.loaded,
-        total: evt.total,
-        percent: Math.min(100, Math.max(0, (evt.loaded / evt.total) * 100)),
-        speedBps: emaSpeed,
-        etaSeconds: isFinite(eta) ? eta : 0,
-      });
+      // Throttle updates to ~100ms to avoid flooding the UI/React
+      if (now - lastProgressTime >= 100 || evt.loaded === evt.total) {
+        lastProgressTime = now;
+        opts?.onProgress?.({
+          loaded: evt.loaded,
+          total: evt.total,
+          percent: Math.min(100, Math.max(0, (evt.loaded / evt.total) * 100)),
+          speedBps: emaSpeed,
+          etaSeconds: isFinite(eta) ? eta : 0,
+        });
+      }
     };
 
     xhr.onreadystatechange = () => {
@@ -280,6 +286,7 @@ export function uploadToSignedUrlWithProgress(
       resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, statusText: xhr.statusText, headers });
     };
     xhr.onerror = () => reject(new Error('Network error during upload'));
+    xhr.ontimeout = () => reject(new Error('Upload timed out'));
     xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'));
 
     try {

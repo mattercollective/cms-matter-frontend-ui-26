@@ -11,6 +11,7 @@ const ContentLibrary = lazy(() => import("@/pages/ContentLibrary"));
 const UserReleases = lazy(() => import("@/pages/UserReleases"));
 const Wizard = lazy(() => import("@/pages/Wizard"));
 const UserReleaseEdit = lazy(() => import("@/pages/UserReleaseEdit"));
+const VideoReleaseInfo = lazy(() => import("@/pages/VideoReleaseInfo"));
 const Releases = lazy(() => import("@/pages/Releases"));
 // const Contracts = lazy(() => import("@/pages/Contracts"));
 // const Royalties = lazy(() => import("@/pages/Royalties"));
@@ -73,6 +74,7 @@ function RootLayout() {
     "/deliveries": "Deliveries",
     "/deliveries/new": "New Delivery",
     "/deliveries/edit": "Edit Delivery",
+    "/deliveries/info": "Delivery Info",
     "/upload": "Deliveries",
     "/channels": "Channels",
     "/contracts": "Contracts",
@@ -142,6 +144,7 @@ export const router = createBrowserRouter([
               { path: "deliveries", element: <UserReleases /> },
               { path: "deliveries/new", element: <Wizard /> },
               { path: "deliveries/edit/:id", element: <UserReleaseEdit /> },
+              { path: "deliveries/info/:id", element: <VideoReleaseInfo /> },
               { path: "upload", element: <Navigate to="/deliveries" replace /> },
               { path: "channels", element: <UserChannels /> },
               { path: "help", element: <Help /> },

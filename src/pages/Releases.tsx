@@ -273,13 +273,13 @@ export default function Releases() {
 			const startIdx = (pageNumber - 1) * PAGE_SIZE + 1;
 			const endIdx = Math.min(startIdx + Math.max(rows.length, 1) - 1, initialTotal);
 			const suffix = initialTotal === 1 ? 'estimated row' : 'estimated rows';
-			return `${startIdx}-${endIdx}/${initialTotal} ${suffix}`;
+			return `Showing ${startIdx}-${endIdx} of ${initialTotal} ${suffix}`;
 		}
 		if (totalStr) {
 			const matches = totalStr.match(/\d+/g);
 			const lastNum = matches && matches.length > 0 ? parseInt(matches[matches.length - 1], 10) : NaN;
 			const suffix = lastNum === 1 ? 'estimated row' : 'estimated rows';
-			return `${totalStr} ${suffix}`;
+			return `Showing ${totalStr.replace('/', ' of ')} ${suffix}`;
 		}
 		return `${rows.length} result${rows.length !== 1 ? 's' : ''}`;
 	};

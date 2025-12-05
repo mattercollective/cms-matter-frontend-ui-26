@@ -103,13 +103,6 @@ export default function Help() {
                     <ol className="list-decimal list-inside space-y-2 text-base text-slate-700 dark:text-slate-300 leading-relaxed">
                       <li>Navigate to your Content Library in the side menu</li>
                     </ol>
-                    <div className="my-3 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
-                      <img 
-                        src="/upload1.png" 
-                        alt="Content Library navigation menu item"
-                        className="w-full"
-                      />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-base text-slate-700 dark:text-slate-300 leading-relaxed" start={2}>
                       <li>Click the Upload Video button</li>
                     </ol>
@@ -159,6 +152,77 @@ export default function Help() {
                 )}
               </div>
 
+              {/* Sub-section: Creating an audio video */}
+              <div className="border-l-2 border-slate-200 dark:border-slate-700">
+                <button
+                  onClick={() => toggleSection("create-audio-video")}
+                  className="flex w-full items-center justify-between px-4 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded"
+                >
+                  <span className={`text-base font-medium ${
+                    openSections.includes("create-audio-video") 
+                      ? "text-blue-600 dark:text-blue-400" 
+                      : "text-slate-700 dark:text-slate-300"
+                  }`}>
+                    Creating an audio video in your Content Library
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-slate-400 transition-transform ${
+                      openSections.includes("create-audio-video") ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {openSections.includes("create-audio-video") && (
+                  <div className="px-4 pb-3 pt-1 ml-4 bg-slate-50 dark:bg-slate-800/30 rounded-lg">
+                    <ol className="list-decimal list-inside space-y-2 text-base text-slate-700 dark:text-slate-300 leading-relaxed">
+                      <li>Navigate to your Content Library the side menu</li>
+                      <li>Click the Create Audio Video button</li>
+                    </ol>
+                    <div className="my-3 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                      <img src="/av1.png" alt="Create Audio Video button" className="w-full" />
+                    </div>
+                    <ol className="list-decimal list-inside space-y-2 text-base text-slate-700 dark:text-slate-300 leading-relaxed" start={3}>
+                      <li>Click and select a visual component.</li>
+                    </ol>
+                    <div className="my-3 rounded-lg bg-blue-50 border border-blue-200 px-3 py-2 dark:bg-blue-900/20 dark:border-blue-800">
+                      <p className="text-xs text-blue-800 dark:text-blue-300">
+                        <strong>FYI:</strong> This can be either an image file or a video clip file. The video clip will have its existing audio removed and loop for the duration of the added audio file if video file is shorter than the song itself.
+                      </p>
+                    </div>
+                    <div className="my-3 space-y-3">
+                      <div className="rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                        <img src="/av2.png" alt="Select visual component" className="w-full" />
+                      </div>
+                      <div className="rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                        <img src="/av3.png" alt="Visual component selection" className="w-full" />
+                      </div>
+                    </div>
+                    <ol className="list-decimal list-inside space-y-2 text-base text-slate-700 dark:text-slate-300 leading-relaxed" start={4}>
+                      <li>Click and select an audio component</li>
+                    </ol>
+                    <div className="my-3 space-y-3">
+                      <div className="rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                        <img src="/av4.png" alt="Select audio component" className="w-full" />
+                      </div>
+                      <div className="rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                        <img src="/av5.png" alt="Audio component selection" className="w-full" />
+                      </div>
+                    </div>
+                    <ol className="list-decimal list-inside space-y-2 text-base text-slate-700 dark:text-slate-300 leading-relaxed" start={5}>
+                      <li>Once both are done uploading, click Create</li>
+                      <div className="my-3 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                        <img src="/av6.png" alt="Audio video creation" className="w-full" />
+                      </div>
+                      <li>Wait for the audio video to be created.</li>
+                    </ol>
+                    <div className="mt-3 rounded-lg bg-blue-50 border border-blue-200 px-3 py-2 dark:bg-blue-900/20 dark:border-blue-800">
+                      <p className="text-xs text-blue-800 dark:text-blue-300">
+                        <strong>FYI:</strong> There is currently no way to monitor the progress of an audio video's creation due to its resource-intensive nature and variable encoding time. It can take anywhere from 15 minutes to two hours depending on the quality and size of the supplied audio and visual components.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Sub-section: First Delivery */}
               <div className="border-l-2 border-slate-200 dark:border-slate-700">
                 <button
@@ -183,13 +247,6 @@ export default function Help() {
                     <ol className="list-decimal list-inside space-y-2 text-base text-slate-700 dark:text-slate-300 leading-relaxed">
                       <li>Navigate to the YouTube Deliveries page</li>
                     </ol>
-                    <div className="my-3 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
-                      <img 
-                        src="/delivery1.png" 
-                        alt="YouTube Deliveries navigation"
-                        className="w-full"
-                      />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-base text-slate-700 dark:text-slate-300 leading-relaxed" start={2}>
                       <li>Click the New Delivery button</li>
                     </ol>
@@ -300,13 +357,6 @@ export default function Help() {
                     <ol className="list-decimal list-inside space-y-2 text-base text-slate-700 dark:text-slate-300 leading-relaxed">
                       <li>Navigate to the YouTube Deliveries page</li>
                     </ol>
-                    <div className="my-3 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
-                      <img 
-                        src="/delivery1.png" 
-                        alt="YouTube Deliveries navigation"
-                        className="w-full"
-                      />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-base text-slate-700 dark:text-slate-300 leading-relaxed" start={2}>
                       <li>Examine the "Sent" column</li>
                     </ol>
@@ -355,13 +405,6 @@ export default function Help() {
                     <ol className="list-decimal list-inside space-y-2 text-base text-slate-700 dark:text-slate-300 leading-relaxed">
                       <li>Navigate to the YouTube Deliveries page</li>
                     </ol>
-                    <div className="my-3 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
-                      <img 
-                        src="/delivery1.png" 
-                        alt="YouTube Deliveries navigation"
-                        className="w-full"
-                      />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-base text-slate-700 dark:text-slate-300 leading-relaxed" start={2}>
                       <li>Locate the row of the delivery that you want to update and click "Edit"</li>
                     </ol>
@@ -669,6 +712,34 @@ export default function Help() {
                   <div className="px-4 pb-3 pt-1 ml-4 bg-slate-50 dark:bg-slate-800/30 rounded-lg">
                     <p className="text-base text-slate-700 dark:text-slate-300 leading-relaxed">
                       Your Matter partner manager must give you access to channels. You can see the ones you have the ability to deliver to on the Channels page. Reach out to your Matter partner manager to get a channel added to your account.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Sub-section: Audio Video Creation Time */}
+              <div className="border-l-2 border-slate-200 dark:border-slate-700">
+                <button
+                  onClick={() => toggleSection("audio-video-time")}
+                  className="flex w-full items-center justify-between px-4 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded"
+                >
+                  <span className={`text-base font-medium ${
+                    openSections.includes("audio-video-time") 
+                      ? "text-blue-600 dark:text-blue-400" 
+                      : "text-slate-700 dark:text-slate-300"
+                  }`}>
+                    Why is my audio video taking so long to create?
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-slate-400 transition-transform ${
+                      openSections.includes("audio-video-time") ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {openSections.includes("audio-video-time") && (
+                  <div className="px-4 pb-3 pt-1 ml-4 bg-slate-50 dark:bg-slate-800/30 rounded-lg">
+                    <p className="text-base text-slate-700 dark:text-slate-300 leading-relaxed">
+                      Creating a video is a resource-intensive process and moreso when its components are large files. Due to this and variable encoding time for the videos, there is not a way currently to monitor its process. Rest assured, it will appear in your Content Library wihtin a reasonable amount of time based on the file sizes of the visual and audio components you selected. If more than 2 hours have passed and you believe there has been an error, reach out to your partner manager.
                     </p>
                   </div>
                 )}

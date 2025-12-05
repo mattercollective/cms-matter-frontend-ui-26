@@ -1,4 +1,4 @@
-import { UploadCloud, Video, Library, Truck } from 'lucide-react';
+import { UploadCloud, Video, Library, Truck, Music, Info } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useBlocker, useNavigate } from 'react-router-dom';
 import { getCookie } from '@/api/data';
@@ -157,6 +157,41 @@ function generateMonthYearOptions(): { value: string; label: string }[] {
 	return options;
 }
 
+const getMediaDimensions = (file: File): Promise<{ width: number; height: number }> => {
+	return new Promise((resolve, reject) => {
+		const url = URL.createObjectURL(file);
+		const cleanup = () => URL.revokeObjectURL(url);
+
+		if (file.type.startsWith('image/')) {
+			const img = new Image();
+			img.onload = () => {
+				cleanup();
+				resolve({ width: img.naturalWidth, height: img.naturalHeight });
+			};
+			img.onerror = () => {
+				cleanup();
+				reject(new Error('Failed to load image'));
+			};
+			img.src = url;
+		} else if (file.type.startsWith('video/')) {
+			const video = document.createElement('video');
+			video.preload = 'metadata';
+			video.onloadedmetadata = () => {
+				cleanup();
+				resolve({ width: video.videoWidth, height: video.videoHeight });
+			};
+			video.onerror = () => {
+				cleanup();
+				reject(new Error('Failed to load video'));
+			};
+			video.src = url;
+		} else {
+			cleanup();
+			reject(new Error('Unsupported file type'));
+		}
+	});
+};
+
 export default function ContentLibrary() {
 	const navigate = useNavigate();
 	
@@ -221,6 +256,7 @@ export default function ContentLibrary() {
 
 	const PAGE_SIZE = 10;
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
+	const activeParamsRef = useRef<{q?: string, order?: string, cursor?: string, dir?: 'next' | 'prev'}>({});
 	const [uploading, setUploading] = useState(false);
 	const [progress, setProgress] = useState(0);
 	const [status, setStatus] = useState<string | null>(null);
@@ -249,6 +285,24 @@ export default function ContentLibrary() {
 	const [deleteTarget, setDeleteTarget] = useState<ContentLibraryItem | null>(null);
 	const [deleteError, setDeleteError] = useState<string | null>(null);
 	const [deletingConfirm, setDeletingConfirm] = useState(false);
+	const [createAudioVideoOpen, setCreateAudioVideoOpen] = useState(false);
+
+	const [visualObjectName, setVisualObjectName] = useState<string | null>(null);
+	const [audioObjectName, setAudioObjectName] = useState<string | null>(null);
+	const [visualFilename, setVisualFilename] = useState<string | null>(null);
+	const [audioFilename, setAudioFilename] = useState<string | null>(null);
+	const [visualUploading, setVisualUploading] = useState(false);
+	const [audioUploading, setAudioUploading] = useState(false);
+	const [visualProgress, setVisualProgress] = useState(0);
+	const [audioProgress, setAudioProgress] = useState(0);
+	const [visualError, setVisualError] = useState<string | null>(null);
+	const [audioError, setAudioError] = useState<string | null>(null);
+	const [creatingAudioVideo, setCreatingAudioVideo] = useState(false);
+	const [createAudioVideoError, setCreateAudioVideoError] = useState<string | null>(null);
+	const [createSuccess, setCreateSuccess] = useState(false);
+
+	const visualInputRef = useRef<HTMLInputElement | null>(null);
+	const audioInputRef = useRef<HTMLInputElement | null>(null);
 
 	// Suppress media error logs globally
 	useEffect(() => {
@@ -275,16 +329,22 @@ export default function ContentLibrary() {
 	const blocker = useBlocker(uploading);
 
 	const loadItems = useCallback(async (q?: string, order?: string, cursor?: string, dir?: 'next' | 'prev') => {
+		activeParamsRef.current = { q, order, cursor, dir };
 		setLoadingItems(true);
 		setItemsError(null);
 		const method = order === 'name' ? 'asc' : undefined;
 		const res = await getContentLibrary(q, order, method, cursor, dir);
 		if (res.ok && res.data) {
-			setItems(res.data.data || []);
-			setNextCursor(res.data.next || null);
-			setPrevCursor(res.data.prev || null);
-			const t = typeof res.data.total === 'string' ? res.data.total : null;
-			setTotalStr(t);
+			const data = res.data;
+			setItems(prev => {
+				const next = data.data || [];
+				if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+				return next;
+			});
+			setNextCursor(prev => data.next === prev ? prev : (data.next || null));
+			setPrevCursor(prev => data.prev === prev ? prev : (data.prev || null));
+			const t = typeof data.total === 'string' ? data.total : null;
+			setTotalStr(prev => prev === t ? prev : t);
 			// Persist the first numeric total we can parse (e.g., "0-9/13" -> 13)
 			if (t) {
 				const match = /\/(\d+)/.exec(t);
@@ -299,6 +359,40 @@ export default function ContentLibrary() {
 			setTotalStr(null);
 		}
 		setLoadingItems(false);
+	}, []);
+
+	useEffect(() => {
+		const interval = setInterval(async () => {
+			const { q, order, cursor, dir } = activeParamsRef.current;
+			const method = order === 'name' ? 'asc' : undefined;
+			try {
+				const res = await getContentLibrary(q, order, method, cursor, dir);
+				if (res.ok && res.data) {
+					const data = res.data;
+					setItems(prev => {
+						const next = data.data || [];
+						if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+						return next;
+					});
+					setNextCursor(prev => data.next === prev ? prev : (data.next || null));
+					setPrevCursor(prev => data.prev === prev ? prev : (data.prev || null));
+					
+					const t = typeof data.total === 'string' ? data.total : null;
+					setTotalStr(prev => prev === t ? prev : t);
+					
+					if (t) {
+						const match = /\/(\d+)/.exec(t);
+						const parsed = match ? parseInt(match[1], 10) : NaN;
+						if (!Number.isNaN(parsed)) {
+							setInitialTotal(prev => (prev === parsed ? prev : parsed));
+						}
+					}
+				}
+			} catch (e) {
+				console.error(e);
+			}
+		}, 120000); // 2 minutes
+		return () => clearInterval(interval);
 	}, []);
 
 	useEffect(() => {
@@ -425,6 +519,168 @@ export default function ContentLibrary() {
 			if (fileInputRef.current) fileInputRef.current.value = '';
 		}
 	}, [debouncedSearch, orderBy, loadItems]);
+
+	const handleVisualFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+		const file = e.target.files?.[0];
+		if (!file) return;
+
+		setVisualError(null);
+
+		if (file.size > 100 * 1024 * 1024) {
+			setVisualError('Visual component must be less than 100MB.');
+			if (visualInputRef.current) visualInputRef.current.value = '';
+			return;
+		}
+
+		try {
+			const { width, height } = await getMediaDimensions(file);
+			if (width < 1280 || height < 720) {
+				setVisualError('Visual component must be at least 1280x720 pixels.');
+				if (visualInputRef.current) visualInputRef.current.value = '';
+				return;
+			}
+		} catch (err) {
+			console.error('Failed to check dimensions:', err);
+			setVisualError('Could not verify file dimensions.');
+			if (visualInputRef.current) visualInputRef.current.value = '';
+			return;
+		}
+
+		setVisualUploading(true);
+		setVisualProgress(0);
+		setVisualFilename(file.name);
+
+		try {
+			const csrf = getCookie('csrf');
+			const signedRes = await fetch('/api/signed-url/components', {
+				method: 'POST',
+				credentials: 'include',
+				headers: {
+					'Content-Type': 'application/json',
+					...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+				},
+				body: JSON.stringify({ filename: file.name }),
+			});
+
+			if (!signedRes.ok) throw new Error('Failed to get upload URL');
+			const { signedURL, objectName, contentType } = await signedRes.json();
+
+			const res = await uploadToSignedUrlWithProgress(signedURL, file, {
+				contentType: contentType || file.type || 'application/octet-stream',
+				onProgress: (info) => setVisualProgress(info.percent),
+			});
+
+			if (!res.ok) {
+				throw new Error(`Upload failed (${res.status} ${res.statusText})`);
+			}
+
+			setVisualObjectName(objectName);
+		} catch (err: any) {
+			setVisualError(err.message || 'Upload failed');
+		} finally {
+			setVisualUploading(false);
+			if (visualInputRef.current) visualInputRef.current.value = '';
+		}
+	}, []);
+
+	const handleAudioFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+		const file = e.target.files?.[0];
+		if (!file) return;
+
+		if (file.size > 100 * 1024 * 1024) {
+			setAudioError('Audio component must be less than 100MB.');
+			if (audioInputRef.current) audioInputRef.current.value = '';
+			return;
+		}
+
+		setAudioUploading(true);
+		setAudioProgress(0);
+		setAudioError(null);
+		setAudioFilename(file.name);
+
+		try {
+			const csrf = getCookie('csrf');
+			const signedRes = await fetch('/api/signed-url/audio', {
+				method: 'POST',
+				credentials: 'include',
+				headers: {
+					'Content-Type': 'application/json',
+					...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+				},
+				body: JSON.stringify({ filename: file.name }),
+			});
+
+			if (!signedRes.ok) throw new Error('Failed to get upload URL');
+			const { signedURL, objectName, contentType } = await signedRes.json();
+
+			const res = await uploadToSignedUrlWithProgress(signedURL, file, {
+				contentType: contentType || file.type || 'application/octet-stream',
+				onProgress: (info) => setAudioProgress(info.percent),
+			});
+
+			if (!res.ok) {
+				throw new Error(`Upload failed (${res.status} ${res.statusText})`);
+			}
+
+			setAudioObjectName(objectName);
+		} catch (err: any) {
+			setAudioError(err.message || 'Upload failed');
+		} finally {
+			setAudioUploading(false);
+			if (audioInputRef.current) audioInputRef.current.value = '';
+		}
+	}, []);
+
+	const handleCreateAudioVideo = useCallback(async () => {
+		if (!visualObjectName || !audioObjectName) return;
+
+		setCreatingAudioVideo(true);
+		setCreateAudioVideoError(null);
+
+		try {
+			const csrf = getCookie('csrf');
+			const res = await fetch('/api/content-library/audio-video', {
+				method: 'POST',
+				credentials: 'include',
+				headers: {
+					'Content-Type': 'application/json',
+					...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+				},
+				body: JSON.stringify({ 
+					componentpath: visualObjectName, 
+					audiopath: audioObjectName 
+				}),
+			});
+
+			if (!res.ok) {
+				throw new Error('Failed to create audio video');
+			}
+
+			// Success - show success message
+			setCreateSuccess(true);
+		} catch (err: any) {
+			setCreateAudioVideoError(err.message || 'Failed to create audio video');
+		} finally {
+			setCreatingAudioVideo(false);
+		}
+	}, [visualObjectName, audioObjectName, debouncedSearch, orderBy, loadItems]);
+
+	const closeCreateAudioVideo = useCallback(() => {
+		setCreateAudioVideoOpen(false);
+		// Reset state after a short delay to allow animation to finish if any, or immediately
+		setTimeout(() => {
+			setVisualObjectName(null);
+			setAudioObjectName(null);
+			setVisualFilename(null);
+			setAudioFilename(null);
+			setVisualProgress(0);
+			setAudioProgress(0);
+			setVisualError(null);
+			setAudioError(null);
+			setCreateSuccess(false);
+			setCreateAudioVideoError(null);
+		}, 300);
+	}, []);
 
 	const handleDelete = useCallback(async (id?: string | number): Promise<boolean> => {
 		if (id == null) return false;
@@ -565,13 +821,13 @@ export default function ContentLibrary() {
 			const startIdx = (pageNumber - 1) * PAGE_SIZE + 1;
 			const endIdx = Math.min(startIdx + Math.max(rows.length, 1) - 1, initialTotal);
 			const suffix = initialTotal === 1 ? 'estimated item' : 'estimated items';
-			return `${startIdx}-${endIdx}/${initialTotal} ${suffix}`;
+			return `Showing ${startIdx}-${endIdx} of ${initialTotal} ${suffix}`;
 		}
 		if (totalStr) {
 			const matches = totalStr.match(/\d+/g);
 			const lastNum = matches && matches.length > 0 ? parseInt(matches[matches.length - 1], 10) : NaN;
 			const suffix = lastNum === 1 ? 'estimated item' : 'estimated items';
-			return `${totalStr} ${suffix}`;
+			return `Showing ${totalStr.replace('/', ' of ')} ${suffix}`;
 		}
 		return `${rows.length} result${rows.length !== 1 ? 's' : ''}`;
 	};
@@ -589,33 +845,46 @@ export default function ContentLibrary() {
 						</div>
 					</div>
 
-			{/* Top action: Upload Video */}
+			{/* Top action: Upload Video & Create Audio Video */}
 			<div className="mb-6">
-				<button
-					type="button"
-					onClick={handleClickUpload}
-					disabled={uploading}
-					className="relative w-full inline-flex items-center justify-center gap-3 overflow-hidden rounded-2xl bg-indigo-600 px-6 py-4 text-lg font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/50 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/60 active:bg-indigo-800 disabled:opacity-70 disabled:cursor-not-allowed dark:bg-indigo-600 dark:hover:bg-indigo-500"
-				>
-					{/* Determinate progress background inside the button */}
-					{uploading && (
-						<span
-							aria-hidden
-							className="absolute left-0 top-0 bottom-0 bg-indigo-500/40 dark:bg-indigo-700/40"
-							style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
-						/>
-					)}
-					<span className="relative z-10 inline-flex items-center gap-2">
-						{uploading ? (
-							<svg className="h-5 w-5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
-						) : (
-							<UploadCloud className="h-6 w-6" />
+				<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+					<button
+						type="button"
+						onClick={handleClickUpload}
+						disabled={uploading}
+						className="relative w-full inline-flex items-center justify-center gap-3 overflow-hidden rounded-2xl bg-indigo-600 px-6 py-4 text-lg font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/50 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/60 active:bg-indigo-800 disabled:opacity-70 disabled:cursor-not-allowed dark:bg-indigo-600 dark:hover:bg-indigo-500"
+					>
+						{/* Determinate progress background inside the button */}
+						{uploading && (
+							<span
+								aria-hidden
+								className="absolute left-0 top-0 bottom-0 bg-indigo-500/40 dark:bg-indigo-700/40"
+								style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
+							/>
 						)}
-						<span className="truncate">
-							{uploading ? `Uploading ${Math.round(progress)}%` : 'Upload Video'}
+						<span className="relative z-10 inline-flex items-center gap-2">
+							{uploading ? (
+								<svg className="h-5 w-5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+							) : (
+								<UploadCloud className="h-6 w-6" />
+							)}
+							<span className="truncate">
+								{uploading ? `Uploading ${Math.round(progress)}%` : 'Upload Video'}
+							</span>
 						</span>
-					</span>
-				</button>
+					</button>
+
+					<button
+						type="button"
+						onClick={() => setCreateAudioVideoOpen(true)}
+						className="relative w-full inline-flex items-center justify-center gap-3 overflow-hidden rounded-2xl bg-indigo-600 px-6 py-4 text-lg font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/50 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/60 active:bg-indigo-800 disabled:opacity-70 disabled:cursor-not-allowed dark:bg-indigo-600 dark:hover:bg-indigo-500"
+					>
+						<span className="relative z-10 inline-flex items-center gap-2">
+							<Music className="h-6 w-6" />
+							<span className="truncate">Create Audio Video</span>
+						</span>
+					</button>
+				</div>
 
 				<input
 					ref={fileInputRef}
@@ -866,6 +1135,142 @@ export default function ContentLibrary() {
 							</div>
 						</div>
 					)}
+
+			{/* Create Audio Video Modal */}
+			{createAudioVideoOpen && (
+				<div className="fixed inset-0 z-40">
+					<div className="absolute inset-0 bg-black/40" onClick={closeCreateAudioVideo} />
+					<div className="absolute inset-0 grid place-items-center p-4">
+						<div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+							<h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-4">Create Audio Video</h2>
+							
+							{createSuccess ? (
+								<div className="space-y-4">
+									<div className="rounded-xl bg-green-50 p-4 dark:bg-green-900/20 border border-green-200 dark:border-green-800">
+										<p className="text-sm text-green-800 dark:text-green-200">
+											Your audio video is being created. This process can take anywhere from 15 minutes to 2 hours depending on the quality level of the visual and audio components. Check back later to review it and deliver it.
+										</p>
+									</div>
+									<div className="flex justify-center">
+										<button
+											type="button"
+											onClick={closeCreateAudioVideo}
+											className="inline-flex items-center rounded-lg border border-slate-300 bg-white/70 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300/60 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
+										>
+											Close
+										</button>
+									</div>
+								</div>
+							) : (
+								<>
+									<div className="space-y-4">
+										{/* Visual Upload */}
+										<div>
+											<div className="flex items-center gap-2 mb-1">
+												<label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Visual Component</label>
+												<div className="group relative flex items-center">
+													<Info className="h-4 w-4 text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 cursor-help" />
+													<div className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 w-64 rounded-lg bg-slate-800 p-2 text-xs text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 pointer-events-none z-50 text-center">
+														Upload a still image file or a video clip file that will loop repeatedly for the duration of the song as the visual component to the audio video
+														<div className="absolute top-full left-1/2 -mt-1 -translate-x-1/2 border-4 border-transparent border-t-slate-800"></div>
+													</div>
+												</div>
+											</div>
+											<button
+												type="button"
+												onClick={() => visualInputRef.current?.click()}
+												disabled={visualUploading}
+												className="relative w-full flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-sm font-medium text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400 dark:hover:bg-slate-800"
+											>
+												{visualUploading ? (
+													<>
+														<div className="absolute inset-0 bg-indigo-50 dark:bg-indigo-900/20" style={{ width: `${visualProgress}%` }} />
+														<span className="relative z-10">Uploading {Math.round(visualProgress)}%</span>
+													</>
+												) : visualObjectName ? (
+													<div className="flex flex-col items-center">
+														<span className="text-indigo-600 dark:text-indigo-400">Visual Uploaded</span>
+														{visualFilename && <span className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-[200px] truncate">{visualFilename}</span>}
+													</div>
+												) : (
+													<>
+														<UploadCloud className="h-5 w-5" />
+														Upload Visual
+													</>
+												)}
+											</button>
+											{visualError && <p className="mt-1 text-xs text-rose-600">{visualError}</p>}
+											<input ref={visualInputRef} type="file" accept="video/*,image/*" className="hidden" onChange={handleVisualFileSelected} />
+										</div>
+
+										{/* Audio Upload */}
+										<div>
+											<label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Audio Component</label>
+											<button
+												type="button"
+												onClick={() => audioInputRef.current?.click()}
+												disabled={audioUploading}
+												className="relative w-full flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-sm font-medium text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400 dark:hover:bg-slate-800"
+											>
+												{audioUploading ? (
+													<>
+														<div className="absolute inset-0 bg-indigo-50 dark:bg-indigo-900/20" style={{ width: `${audioProgress}%` }} />
+														<span className="relative z-10">Uploading {Math.round(audioProgress)}%</span>
+													</>
+												) : audioObjectName ? (
+													<div className="flex flex-col items-center">
+														<span className="text-indigo-600 dark:text-indigo-400">Audio Uploaded</span>
+														{audioFilename && <span className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-[200px] truncate">{audioFilename}</span>}
+													</div>
+												) : (
+													<>
+														<UploadCloud className="h-5 w-5" />
+														Upload Audio
+													</>
+												)}
+											</button>
+											{audioError && <p className="mt-1 text-xs text-rose-600">{audioError}</p>}
+											<input ref={audioInputRef} type="file" accept="audio/*" className="hidden" onChange={handleAudioFileSelected} />
+										</div>
+									</div>
+
+									{createAudioVideoError && (
+										<div className="mt-4 rounded-lg bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 px-4 py-3">
+											<p className="text-sm font-medium text-rose-800 dark:text-rose-200">{createAudioVideoError}</p>
+										</div>
+									)}
+
+									<div className="mt-6 flex justify-center gap-2">
+										<button
+											type="button"
+											onClick={closeCreateAudioVideo}
+											disabled={creatingAudioVideo}
+											className="inline-flex items-center rounded-lg border border-slate-300 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300/60 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
+										>
+											Cancel
+										</button>
+										{visualObjectName && audioObjectName && !visualUploading && !audioUploading && (
+											<button
+												type="button"
+												onClick={handleCreateAudioVideo}
+												disabled={creatingAudioVideo}
+												className="inline-flex items-center rounded-lg border border-indigo-500 bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/60 disabled:opacity-60"
+											>
+												{creatingAudioVideo ? (
+													<>
+														<svg className="mr-1 h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+														Creating…
+													</>
+												) : 'Create'}
+											</button>
+										)}
+									</div>
+								</>
+							)}
+						</div>
+					</div>
+				</div>
+			)}
 
 			{/* Upload Navigation Blocker Modal */}
 			{blocker?.state === 'blocked' && (

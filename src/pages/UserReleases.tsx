@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Info, Truck, Package } from 'lucide-react';
+import { Info, Truck, Package, Pencil } from 'lucide-react';
 import { getVideoReleases, downloadVideoReleases, takedownVideoRelease, type VideoRelease } from '@/api/videoReleases';
 import { getUserChannels } from '@/api/channels';
 import { useToast } from '@/components/Toast';
@@ -353,20 +353,17 @@ export default function UserReleases() {
 		if (loadingReleases) return 'Loading…';
 		const rows = Array.isArray(releases) ? releases : [];
 		if (initialTotal != null) {
-			if (initialTotal === 0) {
-				return '0 rows';
-			}
 			const PAGE_SIZE = 10;
 			const startIdx = (pageNumber - 1) * PAGE_SIZE + 1;
 			const endIdx = Math.min(startIdx + Math.max(rows.length, 1) - 1, initialTotal);
-			const suffix = initialTotal === 1 ? 'estimated row' : 'estimated rows';
-			return `${startIdx}-${endIdx}/${initialTotal} ${suffix}`;
+			const suffix = initialTotal === 1 ? 'estimated item' : 'estimated items';
+			return `Showing ${startIdx}-${endIdx} of ${initialTotal} ${suffix}`;
 		}
 		if (totalStr) {
 			const matches = totalStr.match(/\d+/g);
 			const lastNum = matches && matches.length > 0 ? parseInt(matches[matches.length - 1], 10) : NaN;
-			const suffix = lastNum === 1 ? 'estimated row' : 'estimated rows';
-			return `${totalStr} ${suffix}`;
+			const suffix = lastNum === 1 ? 'estimated item' : 'estimated items';
+			return `Showing ${totalStr.replace('/', ' of ')} ${suffix}`;
 		}
 		return `${rows.length} result${rows.length !== 1 ? 's' : ''}`;
 	};
@@ -588,7 +585,10 @@ export default function UserReleases() {
 										<td className="px-4 py-3">
 											<div className="flex flex-col gap-1.5">
 												{/* Video Title */}
-												<div className="text-slate-800 dark:text-slate-200 font-medium" title={release.video_title || '—'}>
+												<div 
+													className="text-left text-slate-800 dark:text-slate-200 font-medium" 
+													title={release.video_title || '—'}
+												>
 													{truncate(release.video_title || '—')}
 												</div>
 												
@@ -680,13 +680,16 @@ export default function UserReleases() {
 												<span title={release.upc || '—'}>{truncate(release.upc || '—')}</span>
 											</div>
 											</div>
-										</td>
-									<td className="px-4 py-3 text-right">
-										<div className="flex flex-col items-end gap-2">
-											<button onClick={() => handleEdit(release.id)} className="rounded-lg px-3 py-1 text-sm font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/20">Edit</button>
-											<button onClick={() => handleTakedown(release.id)} className="rounded-lg px-3 py-1 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-900/20">Takedown</button>
-										</div>
 									</td>
+								<td className="px-4 py-3 text-right">
+									<div className="flex flex-col items-end gap-2">
+										<button onClick={() => handleEdit(release.id)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-sm font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/20">
+											<Pencil className="h-3.5 w-3.5" />
+											Edit
+										</button>
+										<button onClick={() => handleTakedown(release.id)} className="rounded-lg px-3 py-1 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-900/20">Takedown</button>
+									</div>
+								</td>
 									</tr>
 								))}
 							</tbody>
