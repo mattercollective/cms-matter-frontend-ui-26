@@ -115,7 +115,8 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 						className="w-full h-full object-cover"
 						controls
 						preload="metadata"
-						src={url}
+						playsInline
+						src={`${url}#t=0.001`}
 						onError={handleVideoError}
 					/>
 				) : (
