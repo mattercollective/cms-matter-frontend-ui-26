@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import { getAdminVideoReleases, downloadAdminVideoReleases, type VideoRelease } from '@/api/videoReleases';
-import { getUserChannels } from '@/api/channels';
+import { getChannel, type ChannelItem } from '@/api/channels';
+import { getOrganization } from '@/api/orgs';
 
 function formatDeliveryType(deliveryType: string): string {
 	if (!deliveryType) return '—';
@@ -77,19 +78,6 @@ function getStatusColors(statusText: string): string {
 	return 'bg-slate-100 text-slate-700 dark:bg-slate-600/20 dark:text-slate-300';
 }
 
-function getChannelInfo(channelId: string, channelsMap: Map<string, { title: string; orgName: string; imageUrl: string | null }>) {
-	const channelInfo = channelsMap.get(channelId);
-	return channelInfo || { title: 'Unknown Channel', orgName: '', imageUrl: null };
-}
-
-function getOrganizationName(orgId: string, channelId: string, channelsMap: Map<string, { title: string; orgName: string; imageUrl: string | null }>): string {
-	const channelData = channelsMap.get(channelId);
-	if (channelData?.orgName) {
-		return channelData.orgName;
-	}
-	return orgId || '—';
-}
-
 function formatFileSize(bytes?: number): string {
 	if (bytes == null || bytes < 0) return 'N/A';
 	if (bytes === 0) return '0 B';
@@ -144,6 +132,82 @@ function generateMonthYearOptions(): { value: string; label: string }[] {
 	return options;
 }
 
+function truncate(str: string, maxLen: number = 50) {
+	if (!str || str === '—') return str;
+	return str.length > maxLen ? str.substring(0, maxLen) + '...' : str;
+}
+
+function ChannelCell({ channelId, initialOrgId }: { channelId: string; initialOrgId: string }) {
+	const [channel, setChannel] = useState<ChannelItem | null>(null);
+	const [orgName, setOrgName] = useState<string | null>(null);
+	const [loading, setLoading] = useState(true);
+
+	useEffect(() => {
+		let mounted = true;
+		
+		const fetchData = async () => {
+			const promises: Promise<any>[] = [getChannel(channelId)];
+			if (initialOrgId) {
+				promises.push(getOrganization(initialOrgId));
+			}
+			
+			const results = await Promise.all(promises);
+			const channelRes = results[0];
+			const orgRes = initialOrgId ? results[1] : null;
+
+			if (mounted) {
+				if (channelRes.ok && channelRes.data) {
+					setChannel(channelRes.data);
+				}
+				if (orgRes && orgRes.ok && orgRes.data) {
+					setOrgName(orgRes.data.name);
+				}
+				setLoading(false);
+			}
+		};
+		
+		fetchData();
+		return () => { mounted = false; };
+	}, [channelId, initialOrgId]);
+
+	if (loading) {
+		return (
+			<div className="flex flex-col gap-1.5 animate-pulse">
+				<div className="flex items-center gap-2">
+					<div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700"></div>
+					<div className="h-3 w-24 bg-slate-200 dark:bg-slate-700 rounded"></div>
+				</div>
+				<div className="h-2 w-16 bg-slate-200 dark:bg-slate-700 rounded"></div>
+			</div>
+		);
+	}
+
+	const title = channel?.title || 'Unknown Channel';
+	const imageUrl = channel?.image_url;
+	const displayOrgName = orgName || channel?.organization_name || initialOrgId || '—';
+
+	return (
+		<>
+			<div className="flex items-center gap-2" title={title}>
+				{imageUrl && (
+					<img 
+						src={imageUrl} 
+						alt=""
+						referrerPolicy="no-referrer"
+						className="w-5 h-5 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 flex-shrink-0"
+					/>
+				)}
+				<span className="text-slate-600 dark:text-slate-400 text-xs">
+					{truncate(title)}
+				</span>
+			</div>
+			<div className="text-slate-500 dark:text-slate-500 text-[10px]" title={displayOrgName}>
+				{truncate(displayOrgName)}
+			</div>
+		</>
+	);
+}
+
 export default function Releases() {
 	// Releases data
 	const [releases, setReleases] = useState<VideoRelease[]>([]);
@@ -158,9 +222,6 @@ export default function Releases() {
 	const [totalStr, setTotalStr] = useState<string | null>(null);
 	const [pageNumber, setPageNumber] = useState(1);
 	const [initialTotal, setInitialTotal] = useState<number | null>(null);
-
-	// Channels lookup for mapping IDs to names
-	const [channelsMap, setChannelsMap] = useState<Map<string, { title: string; orgName: string; imageUrl: string | null }>>(new Map());
 
 	const releasesDebounceRef = useRef<number | null>(null);
 
@@ -203,30 +264,6 @@ export default function Releases() {
 			setLoadingReleases(false);
 		}
 	}, []);
-
-	const loadChannels = useCallback(async () => {
-		try {
-			const res = await getUserChannels();
-			if (res.ok && Array.isArray(res.data)) {
-				const map = new Map<string, { title: string; orgName: string; imageUrl: string | null }>();
-				res.data.forEach((ch: any) => {
-					map.set(ch.id, {
-						title: ch.title || 'Unknown Channel',
-						orgName: ch.org_name || '',
-						imageUrl: ch.image_url || null,
-					});
-				});
-				setChannelsMap(map);
-			}
-		} catch (_e) {
-			// Fail silently
-		}
-	}, []);
-
-	// Load channels on mount
-	useEffect(() => {
-		loadChannels();
-	}, [loadChannels]);
 
 	// Reload releases when search or month filter changes
 	useEffect(() => {
@@ -290,11 +327,6 @@ export default function Releases() {
 			<button onClick={handleNext} disabled={!nextCursor || loadingReleases} className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/60"><span className="sr-only">Next</span><svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5"/></svg></button>
 		</div>
 	);
-
-	const truncate = (str: string, maxLen: number = 50) => {
-		if (!str || str === '—') return str;
-		return str.length > maxLen ? str.substring(0, maxLen) + '...' : str;
-	};
 
 	return (
 		<div className="space-y-6">
@@ -511,30 +543,9 @@ export default function Releases() {
 												{truncate(release.video_title || '—')}
 											</div>
 											
-											{/* Channel with image */}
-											{(() => {
-												const channelInfo = getChannelInfo(release.channel, channelsMap);
-													return (
-														<div className="flex items-center gap-2" title={channelInfo.title}>
-															{channelInfo.imageUrl && (
-																<img 
-																	src={channelInfo.imageUrl} 
-																	alt=""
-																	referrerPolicy="no-referrer"
-																	className="w-5 h-5 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 flex-shrink-0"
-																/>
-															)}
-															<span className="text-slate-600 dark:text-slate-400 text-xs">
-																{truncate(channelInfo.title)}
-															</span>
-														</div>
-													);
-												})()}
-												
-														{/* Organization */}
-														<div className="text-slate-500 dark:text-slate-500 text-[10px]" title={getOrganizationName(release.organization, release.channel, channelsMap)}>
-															{truncate(getOrganizationName(release.organization, release.channel, channelsMap))}
-														</div>												{/* Delivery Type and Method */}
+											{/* Channel with image and Organization */}
+											<ChannelCell channelId={release.channel} initialOrgId={release.organization} />
+												{/* Delivery Type and Method */}
 														<div className="flex flex-wrap items-center gap-1.5">
 															<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-600/20 dark:text-indigo-300">
 																{formatDeliveryType(release.delivery_type)}

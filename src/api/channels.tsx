@@ -144,3 +144,24 @@ export async function editChannel(channelId: string, updates: { organization: st
     return { ok: false };
   }
 }
+
+// Fetch a single channel by ID (admin)
+export async function getChannel(channelId: string): Promise<DataResponse<ChannelItem>> {
+  const endpoint = '/api/admin/channels/' + encodeURIComponent(channelId);
+  try {
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    if (!res.ok) {
+      return { ok: false };
+    }
+    let data: any = null;
+    try { data = await res.json(); } catch (_e) {}
+    return { ok: true, data };
+  } catch (_e) {
+    return { ok: false };
+  }
+}
+

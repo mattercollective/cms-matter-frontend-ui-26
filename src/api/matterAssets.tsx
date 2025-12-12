@@ -19,7 +19,9 @@ export interface MatterAssetItem {
   constituent_asset_id: string; // sometimes blank or space-separated ids
   embedded_asset_id: string;
   asset_label: string; // pipe-delimited tag string
-  org: MatterAssetOrg;
+  organization: string | null;
+  organization_id: string | null;
+  organization_name: string | null;
 }
 
 export interface MatterAssetsResponse {

@@ -621,9 +621,9 @@ export default function YouTubeAssets() {
       if (r.asset_id !== assetId) return r;
       if (!selected) {
         // No organization selected; remove org assignment
-        return { ...r, org: undefined } as any;
+        return { ...r, organization: null, organization_id: null, organization_name: null };
       }
-      return { ...r, org: { id: selected.id, name: selected.name } };
+      return { ...r, organization: selected.id, organization_id: selected.id, organization_name: selected.name };
     }));
     try {
       const res = await editMatterAsset(assetId, { organization: newOrgId });
@@ -893,8 +893,8 @@ export default function YouTubeAssets() {
                     <div className="flex items-center gap-2">
                       <div className="flex-1 min-w-0">
                         <RowOrgDropdown
-                          currentId={row.org?.id}
-                          currentName={row.org?.name}
+                          currentId={row.organization_id || undefined}
+                          currentName={row.organization_name || undefined}
                           onChange={(orgId, orgName) => handleRowOrgChange(row.asset_id, orgId, orgName)}
                         />
                       </div>
