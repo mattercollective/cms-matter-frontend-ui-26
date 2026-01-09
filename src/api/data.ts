@@ -29,7 +29,8 @@ export interface OrganizationResult {
   name: string;
   created_at: string; // was Date – changed to string to reflect actual JSON payload shape
   updated_at: string; // was Date – changed to string for consistency
-  parent: OrganizationResult | null;
+  parent_id?: string | null;
+  parent_name?: string | null;
   children?: OrganizationResult[];
   num_of_children?: number;
   base_split?: number;

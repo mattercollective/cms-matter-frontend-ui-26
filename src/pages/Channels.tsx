@@ -3,7 +3,6 @@ import { useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { Loader2, Tv2, Search } from 'lucide-react';
 import { getChannels, downloadChannels, type ChannelItem, editChannel } from '@/api/channels';
-import { getOrganizations } from '@/api/orgs';
 import type { OrganizationResult } from '@/api/data';
 
 // Top-level organization filter sentinels (match YouTubeAssets semantics)
@@ -25,8 +24,6 @@ export default function Channels() {
 		const [pageNumber, setPageNumber] = useState(1);
 	const [totalStr, setTotalStr] = useState<string | null>(null);
 	const [initialTotal, setInitialTotal] = useState<number | null>(null);
-	const [orgOptionsFlat, setOrgOptionsFlat] = useState<{ id: string; name: string; depth: number; parentId?: string | null; }[]>([]);
-	const [orgsLoaded, setOrgsLoaded] = useState(false);
 	const [savingOrgByChannel, setSavingOrgByChannel] = useState<Record<string, boolean>>({});
   // Selected org for top-of-page filter; null = All channels; ANY_ORG_SENTINEL = any org present; NO_ORG_SENTINEL = no org
   const [selectedOrgId, setSelectedOrgId] = useState<string | null>(() => {
@@ -126,7 +123,7 @@ export default function Channels() {
 		);
 
 		// Top-of-page organization filter dropdown (compact variant)
-		function OrgFilterDropdown({ valueId, valueName, options, onChange }: { valueId: string | null; valueName: string | null; options: { id: string; name: string; depth: number; parentId?: string | null; }[]; onChange: (id: string | null, name?: string | null) => void; }) {
+		function OrgFilterDropdown({ valueId, valueName, onChange }: { valueId: string | null; valueName: string | null; onChange: (id: string | null, name?: string | null) => void; }) {
 			const [open, setOpen] = useState(false);
 			const [filter, setFilter] = useState('');
 			const [debouncedFilter, setDebouncedFilter] = useState('');
@@ -189,46 +186,12 @@ export default function Channels() {
 					window.removeEventListener('pointerdown', onPointer);
 				};
 			}, [open]);
-			const byId = new Map(options.map(o => [o.id, o] as const));
 			
-			// Use search results when searching, otherwise use local filtering
-			const filtered = (() => {
-				if (debouncedFilter && searchResults.length > 0) {
-					// Flatten search results to match options structure
-					const flattened: { id: string; name: string; depth: number; parentId?: string | null }[] = [];
-					const flatten = (orgs: OrganizationResult[], depth = 0, parentId: string | null = null) => {
-						for (const org of orgs) {
-							flattened.push({ id: org.id, name: org.name, depth, parentId });
-							if (org.children) {
-								flatten(org.children, depth + 1, org.id);
-							}
-						}
-					};
-					flatten(searchResults);
-					return flattened;
-				}
-				
-				const q = filter.trim().toLowerCase();
-				if (!q) return options;
-				const matches = new Set<string>();
-				for (const o of options) {
-					if (o && o.name && o.name.toLowerCase().includes(q)) {
-						// include the match and its ancestors for context
-						let cur: { id: string; name: string; depth: number; parentId?: string | null } | undefined = o;
-						while (cur) {
-							if (!matches.has(cur.id)) matches.add(cur.id);
-							cur = cur.parentId ? byId.get(cur.parentId) as any : undefined;
-						}
-					}
-				}
-				return options.filter(o => matches.has(o.id));
-			})();
+			// Flatten search results for display
+			const filtered = flattenOrgs(searchResults);
 			
-			// Try to find current org name from options or filtered results
-			let current = (valueId && byId.get(valueId)) || null;
-			if (!current && valueId && filtered.length > 0) {
-				current = filtered.find(o => o.id === valueId) || null;
-			}
+			// Try to find current org name from filtered results
+			let current = (valueId && filtered.length > 0) ? filtered.find(o => o.id === valueId) : null;
 			
 			const currentLabel = valueId == null
 				? 'All channels'
@@ -309,8 +272,7 @@ export default function Channels() {
 		}
 
 			const renderCountText = () => {
-				const globalLoading = loading || !orgsLoaded;
-				if (globalLoading) return 'Loading…';
+			if (loading) return 'Loading…';
 			const rows = Array.isArray(channels) ? channels : [];
 			if (initialTotal != null) {
 				const startIdx = (pageNumber - 1) * PAGE_SIZE + 1;
@@ -327,7 +289,7 @@ export default function Channels() {
 			return `${rows.length} result${rows.length !== 1 ? 's' : ''}`;
 		};
 
-				// Fetch organization tree and flatten like YouTubeAssets
+				// Helper function to flatten organization search results
 				function flattenOrgs(nodes: OrganizationResult[], depth = 0, acc: { id: string; name: string; depth: number; parentId?: string | null; }[] = [], parentId?: string | null) {
 					for (const n of nodes) {
 						acc.push({ id: n.id, name: n.name, depth, parentId: parentId ?? null });
@@ -338,36 +300,6 @@ export default function Channels() {
 					return acc;
 				}
 
-				useEffect(() => {
-							(async () => {
-								try {
-									const resp = await getOrganizations("");
-									if (resp.ok && resp.data) {
-										const raw: any = resp.data;
-										const roots: OrganizationResult[] = Array.isArray(raw) ? raw : (raw ? [raw] : []);
-										const flat = flattenOrgs(roots);
-										setOrgOptionsFlat(flat);
-									} else {
-										setOrgOptionsFlat([]);
-									}
-								} finally {
-									setOrgsLoaded(true);
-								}
-							})();
-				}, []);
-
-	// Set selectedOrgName when orgs are loaded and selectedOrgId exists (from navigation state)
-	useEffect(() => {
-		if (orgsLoaded && selectedOrgId && !selectedOrgName) {
-			if (selectedOrgId !== ANY_ORG_SENTINEL && selectedOrgId !== NO_ORG_SENTINEL) {
-				const org = orgOptionsFlat.find(o => o.id === selectedOrgId);
-				if (org) {
-					setSelectedOrgName(org.name);
-				}
-			}
-		}
-	}, [orgsLoaded, selectedOrgId, selectedOrgName, orgOptionsFlat]);
-
 				// Row-level organization dropdown (copied style from YouTubeAssets RowOrgDropdown)
 					function RowOrgDropdown({ currentId, currentName, onChange }: { currentId?: string; currentName?: string; onChange: (id: string, name?: string) => void; }) {
 						const [open, setOpen] = useState(false);
@@ -375,6 +307,7 @@ export default function Channels() {
 						const [debouncedFilter, setDebouncedFilter] = useState('');
 						const [searchResults, setSearchResults] = useState<OrganizationResult[]>([]);
 						const [searching, setSearching] = useState(false);
+						const [lastSearchedQuery, setLastSearchedQuery] = useState('');
 						const rootRef = useRef<HTMLDivElement | null>(null);
 						const anchorBtnRef = useRef<HTMLButtonElement | null>(null);
 						const menuRef = useRef<HTMLDivElement | null>(null);
@@ -391,6 +324,7 @@ export default function Channels() {
 						useEffect(() => {
 							if (!debouncedFilter) {
 								setSearchResults([]);
+								setLastSearchedQuery('');
 								return;
 							}
 							
@@ -409,9 +343,11 @@ export default function Channels() {
 									if (res.ok) {
 										const data = await res.json();
 										setSearchResults(data || []);
+										setLastSearchedQuery(debouncedFilter);
 									}
 								} catch (e) {
 									console.error('Failed to search organizations:', e);
+									setLastSearchedQuery(debouncedFilter);
 								} finally {
 									setSearching(false);
 								}
@@ -451,16 +387,11 @@ export default function Channels() {
 								window.removeEventListener('resize', onResize);
 							};
 						}, [open]);
-				const current = orgOptionsFlat.find(o => o.id === currentId) || null;
-				const noOrgSelected = (!currentId || currentId === '') && !currentName;
-				// If we have a currentName (from row data) but no match in orgOptionsFlat, use the name
-				const currentLabel = noOrgSelected ? 'No organization' : (current?.name || currentName || 'Select organization');
-					
-					// Show search results if we have a search query, otherwise show the flat list
-					// Flatten search results to match orgOptionsFlat structure
-					const displayOrgs = debouncedFilter 
-						? flattenOrgs(searchResults)
-						: orgOptionsFlat;
+			const noOrgSelected = (!currentId || currentId === '') && !currentName;
+			const currentLabel = noOrgSelected ? 'No organization' : (currentName || 'Select organization');
+				
+				// Show search results from API
+				const displayOrgs = flattenOrgs(searchResults);
 					return (
 						<div ref={rootRef} className="relative text-[11px]">
 							<button
@@ -503,7 +434,7 @@ export default function Channels() {
 													No organization
 												</button>
 											</li>
-											{debouncedFilter && !searching && displayOrgs.length === 0 ? (
+											{debouncedFilter && !searching && displayOrgs.length === 0 && debouncedFilter === lastSearchedQuery ? (
 												<li className="px-2 py-1 text-slate-500 dark:text-slate-400 italic text-center">
 													No organizations found
 												</li>
@@ -529,58 +460,52 @@ export default function Channels() {
 				}
 
 				const handleRowOrgChange = async (channelId: string, newOrgId: string, orgName?: string) => {
-					// optimistic update UI - use provided orgName if available
-					let selected: { id: string; name: string } | null = null;
-					if (newOrgId) {
-						const fromFlat = orgOptionsFlat.find(o => o.id === newOrgId);
-						if (fromFlat) {
-							selected = { id: fromFlat.id, name: fromFlat.name };
-						} else if (orgName) {
-							// Use the name from the dropdown selection
-							selected = { id: newOrgId, name: orgName };
-						}
+				// optimistic update UI - use provided orgName
+				let selected: { id: string; name: string } | null = null;
+				if (newOrgId && orgName) {
+					selected = { id: newOrgId, name: orgName };
+			}
+			
+			setSavingOrgByChannel(prev => ({ ...prev, [channelId]: true }));
+			setChannels(prev => {
+				const arr = Array.isArray(prev) ? prev.slice() : [];
+				return arr.map(ch => {
+					if (ch.id !== channelId) return ch;
+					if (!selected) {
+						return { ...ch, organization: undefined } as any;
 					}
-					
-					setSavingOrgByChannel(prev => ({ ...prev, [channelId]: true }));
-					setChannels(prev => {
-						const arr = Array.isArray(prev) ? prev.slice() : [];
-						return arr.map(ch => {
-							if (ch.id !== channelId) return ch;
-							if (!selected) {
-								return { ...ch, organization: undefined } as any;
-							}
-							return { ...ch, organization: { id: selected.id, name: selected.name } } as any;
-						});
-					});
-					try {
-						const res = await editChannel(channelId, { organization: newOrgId });
-						if (!res.ok) {
-							throw new Error('Failed to update organization');
-						}
-					} catch (e: any) {
-						console.error(e);
-						if (typeof window !== 'undefined') {
-							alert(e?.message || 'Failed to update organization');
-						}
-						// refetch current page as a simple revert strategy
-						loadWithCursor();
-					} finally {
-						setSavingOrgByChannel(prev => ({ ...prev, [channelId]: false }));
-					}
-				};
+					return { ...ch, organization: { id: selected.id, name: selected.name } } as any;
+				});
+			});
+			try {
+				const res = await editChannel(channelId, { organization: newOrgId });
+				if (!res.ok) {
+					throw new Error('Failed to update organization');
+				}
+			} catch (e: any) {
+				console.error(e);
+				if (typeof window !== 'undefined') {
+					alert(e?.message || 'Failed to update organization');
+				}
+				// refetch current page as a simple revert strategy
+				loadWithCursor();
+			} finally {
+				setSavingOrgByChannel(prev => ({ ...prev, [channelId]: false }));
+			}
+		};
 
-		return (
-		<div className="w-full mx-auto p-6">
-					<div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-				<div className="flex items-center gap-3">
-					<div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
-						<Tv2 className="h-5 w-5" />
-					</div>
-					<div>
-						<h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">YouTube Channels</h1>
-						<p className="text-xs text-slate-500 dark:text-slate-400">List of content channels</p>
-					</div>
+	return (
+	<div className="w-full mx-auto p-6">
+				<div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+			<div className="flex items-center gap-3">
+				<div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
+					<Tv2 className="h-5 w-5" />
 				</div>
+				<div>
+					<h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">YouTube Channels</h1>
+					<p className="text-xs text-slate-500 dark:text-slate-400">List of content channels</p>
+				</div>
+			</div>
 										<div className="flex items-center gap-3 w-full md:w-auto">
 											<div className="relative flex-1 md:w-80">
 										<Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
@@ -596,7 +521,7 @@ export default function Channels() {
 												<OrgFilterDropdown
 														valueId={selectedOrgId}
 														valueName={selectedOrgName}
-														options={orgOptionsFlat}
+
 														onChange={(id, name) => { setSelectedOrgId(id); setSelectedOrgName(name || null); }}
 													/>
 											</div>
@@ -639,31 +564,31 @@ export default function Channels() {
 							{/* Top summary + pagination (match YouTubeAssets) */}
 							<div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
                 <span>{renderCountText()}</span>
-                {!(loading || !orgsLoaded) && channels && channels.length > 0 && <Pagination />}
+                {!loading && channels && channels.length > 0 && <Pagination />}
               </div>
 						<div className="relative min-h-[240px] px-4 py-5">
-						{(loading || !orgsLoaded) && (
+						{loading && (
 						<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/60 dark:bg-slate-950/40 backdrop-blur-[1px] rounded-xl z-10" aria-busy="true">
 							<Loader2 className="h-8 w-8 animate-spin text-indigo-600 dark:text-indigo-400" />
 								<span className="text-xs font-medium text-slate-600 dark:text-slate-300 tracking-wide">Loading…</span>
 						</div>
 					)}
 
-						{!(loading || !orgsLoaded) && error && (
-						<div className="py-10 text-center">
-							<p className="text-sm text-red-600 dark:text-red-400 font-medium mb-3">{error}</p>
-							<button
-								onClick={() => loadWithCursor(undefined, undefined)}
-								className="inline-flex items-center gap-2 rounded-md bg-red-600/90 hover:bg-red-600 text-white text-xs font-semibold px-3 py-1.5"
-							>Retry</button>
-						</div>
-					)}
+					{!loading && error && (
+					<div className="py-10 text-center">
+						<p className="text-sm text-red-600 dark:text-red-400 font-medium mb-3">{error}</p>
+						<button
+							onClick={() => loadWithCursor(undefined, undefined)}
+							className="inline-flex items-center gap-2 rounded-md bg-red-600/90 hover:bg-red-600 text-white text-xs font-semibold px-3 py-1.5"
+						>Retry</button>
+					</div>
+				)}
 
-						{!(loading || !orgsLoaded) && !error && channels && channels.length === 0 && (
-						<div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">No channels found.</div>
-					)}
+					{!loading && !error && channels && channels.length === 0 && (
+					<div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">No channels found.</div>
+				)}
 
-										{!(loading || !orgsLoaded) && !error && channels && channels.length > 0 && (
+									{!loading && !error && channels && channels.length > 0 && (
 											<div className="overflow-x-auto overflow-y-visible">
 													<table className="min-w-full text-sm">
 								<thead>
@@ -676,41 +601,43 @@ export default function Channels() {
 																								<tbody>
 																										{channels.map((c) => {
 																											// Prefer showing the organization name; if the server provided only an ID string
-																											// attempt to resolve it against the loaded org options.
-																											let currentId: string | undefined;
-																											let currentName: string | undefined;
-																											if (c.organization && typeof c.organization === 'object') {
-																												currentId = c.organization.id || undefined;
-																												currentName = c.organization.name || undefined;
-																											} else if (typeof c.organization === 'string' && c.organization.length > 0) {
-																												const byId = orgOptionsFlat.find(o => o.id === c.organization);
-																												if (byId) {
-																													currentId = byId.id;
-																													currentName = byId.name;
-																												} else {
-																													const byName = orgOptionsFlat.find(o => o.name === c.organization);
-																													if (byName) {
-																														currentId = byName.id;
-																														currentName = byName.name;
-																													} else {
-																														// Fallback: treat the string as a display name
-																														currentName = c.organization;
-																													}
-																												}
+																										// Get organization ID and name from the channel data
+																										let currentId: string | undefined;
+																										let currentName: string | undefined;
+																										if (c.organization && typeof c.organization === 'object') {
+																											currentId = c.organization.id || undefined;
+																											currentName = c.organization.name || undefined;
+																										} else if (typeof c.organization === 'string' && c.organization.length > 0) {
+																											// If it's a string, treat it as the name
+																											currentName = c.organization;
 																											}
 																											const saving = Boolean(savingOrgByChannel[c.id]);
 																			return (
 																				<tr key={c.id} className="border-b last:border-b-0 border-slate-100 dark:border-slate-800/70">
-																					<td className="px-3 py-2 text-slate-700 dark:text-slate-200 align-middle">{c.id}</td>
+																					<td className="px-3 py-2 text-slate-700 dark:text-slate-200 align-middle">
+																						<a 
+																							href={`https://www.youtube.com/channel/${c.id}`}
+																							target="_blank"
+																							rel="noopener noreferrer"
+																							className="text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400"
+																						>
+																							{c.id}
+																						</a>
+																					</td>
 																					<td className="px-3 py-2 text-slate-700 dark:text-slate-200">
-																						<div className="flex items-center gap-3">
+																						<a 
+																							href={`https://www.youtube.com/channel/${c.id}`}
+																							target="_blank"
+																							rel="noopener noreferrer"
+																							className="flex items-center gap-3 text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400"
+																						>
 																							{c.image_url ? (
 																								<img src={c.image_url} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded object-cover bg-slate-200 dark:bg-slate-700" />
 																							) : (
 																								<div className="h-8 w-8 rounded bg-slate-200 dark:bg-slate-700" />
 																							)}
 																							<span className="truncate max-w-[40ch]" title={c.title}>{c.title}</span>
-																						</div>
+																						</a>
 																					</td>
 																																											<td className="px-3 py-2 text-slate-700 dark:text-slate-200 align-middle">
 																																												<div className="flex items-center gap-2">
@@ -737,7 +664,7 @@ export default function Channels() {
 										{/* Bottom summary + pagination (match YouTubeAssets) */}
 										<div className="flex items-center justify-between gap-4 px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
 			                <span>{renderCountText()}</span>
-			                {!(loading || !orgsLoaded) && channels && channels.length > 0 && <Pagination />}
+		                {!loading && channels && channels.length > 0 && <Pagination />}
 			              </div>
 									</div>
 		</div>

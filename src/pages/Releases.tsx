@@ -91,12 +91,12 @@ function formatFileSize(bytes?: number): string {
 function calculateEstimatedDeliveryTime(bytes?: number): string {
 	if (bytes == null || bytes < 0) return 'N/A';
 	const gigabytes = bytes / (1024 * 1024 * 1024);
-	// 1.15 GB per 30 minutes = 30 / 1.15 = 26.09 minutes per GB
 	const totalMinutes = Math.ceil(gigabytes * (30 / 1.15));
-	// Round to nearest 5 minutes
 	const roundedMinutes = Math.ceil(totalMinutes / 5) * 5;
-	const hours = Math.floor(roundedMinutes / 60);
-	const minutes = roundedMinutes % 60;
+	// Add 5 minutes to the final calculated time
+	const adjustedMinutes = roundedMinutes + 5;
+	const hours = Math.floor(adjustedMinutes / 60);
+	const minutes = adjustedMinutes % 60;
 	if (hours > 0) {
 		return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
 	}
@@ -197,9 +197,14 @@ function ChannelCell({ channelId, initialOrgId }: { channelId: string; initialOr
 						className="w-5 h-5 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 flex-shrink-0"
 					/>
 				)}
-				<span className="text-slate-600 dark:text-slate-400 text-xs">
+				<a 
+					href={`https://www.youtube.com/channel/${channelId}`}
+					target="_blank"
+					rel="noopener noreferrer"
+					className="text-slate-600 dark:text-slate-400 text-xs hover:text-indigo-600 dark:hover:text-indigo-400"
+				>
 					{truncate(title)}
-				</span>
+				</a>
 			</div>
 			<div className="text-slate-500 dark:text-slate-500 text-[10px]" title={displayOrgName}>
 				{truncate(displayOrgName)}
@@ -215,7 +220,12 @@ export default function Releases() {
 	const [releasesError, setReleasesError] = useState<string | null>(null);
 	const [releasesSearch, setReleasesSearch] = useState<string>('');
 	const [debouncedReleasesSearch, setDebouncedReleasesSearch] = useState<string>('');
-	const [selectedMonthYear, setSelectedMonthYear] = useState<string>('all');
+	const [selectedMonthYear, setSelectedMonthYear] = useState<string>(() => {
+		const now = new Date();
+		const year = now.getFullYear();
+		const month = String(now.getMonth() + 1).padStart(2, '0');
+		return `${year}-${month}`;
+	});
 	const [downloading, setDownloading] = useState(false);
 	const [nextCursor, setNextCursor] = useState<string | null>(null);
 	const [prevCursor, setPrevCursor] = useState<string | null>(null);
@@ -560,7 +570,19 @@ export default function Releases() {
 											<div className="flex flex-col gap-1">
 														<div className="flex items-center gap-2">
 															<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Video ID:</span>
-															<span title={release.video_id || '—'}>{truncate(release.video_id || '—', 30)}</span>
+															{release.video_id && release.video_id !== '—' ? (
+																<a 
+																	href={`https://www.youtube.com/watch?v=${release.video_id}`}
+																	target="_blank"
+																	rel="noopener noreferrer"
+																	className="text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400"
+																	title={release.video_id}
+																>
+																	{truncate(release.video_id, 30)}
+																</a>
+															) : (
+																<span title={release.video_id || '—'}>{truncate(release.video_id || '—', 30)}</span>
+															)}
 														</div>
 													<div className="flex items-center gap-2">
 														<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Asset ID:</span>

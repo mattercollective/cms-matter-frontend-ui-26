@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, Search, Plus, RotateCw, Loader2, Edit, Trash2, X } from 'lucide-react';
+import { Building2, Search, Plus, RotateCw, Loader2, Edit, Trash2, X, Copy } from 'lucide-react';
 import { getOrganizations, downloadOrganizations, createOrganization, editOrganization, deleteOrganization, getOrganization } from '@/api/orgs';
 import type { OrganizationResult } from '@/api/data';
 
@@ -12,22 +12,44 @@ function OrgRow({ org, onEdit, onDelete, onChannels, onViewChildren }: {
 	onChannels: (org: OrganizationResult) => void; 
 	onViewChildren: (org: OrganizationResult) => void;
 }) {
+	const [copied, setCopied] = useState(false);
 	const hasChildren = (org.num_of_children || 0) > 0;
-	const hasParent = org.parent != null;
+	const hasParent = org.parent_id != null;
 	
+	const handleCopyId = () => {
+		navigator.clipboard.writeText(org.id);
+		setCopied(true);
+		setTimeout(() => setCopied(false), 2000);
+	};
+
 	return (
 		<tr className="group border-b border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
 			<td className="px-4 py-3.5 text-sm text-slate-700 dark:text-slate-200 font-medium">
-				{org.name}
+				<div className="flex items-center gap-2">
+					<span>{org.name}</span>
+					<button
+						type="button"
+						onClick={handleCopyId}
+						title={org.id}
+						className="opacity-0 group-hover:opacity-100 transition-opacity text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+					>
+						<Copy className="h-4 w-4" />
+					</button>
+					{copied && (
+						<span className="text-xs text-green-600 dark:text-green-400 font-medium">
+							Copied!
+						</span>
+					)}
+				</div>
 			</td>
 			<td className="px-4 py-3.5 text-sm text-slate-600 dark:text-slate-300">
 				{hasParent ? (
 					<button
 						type="button"
-						onClick={() => onViewChildren(org.parent!)}
+						onClick={() => onViewChildren({ id: org.parent_id!, name: org.parent_name! } as OrganizationResult)}
 						className="text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300 underline font-medium"
 					>
-						{org.parent!.name}
+						{org.parent_name}
 					</button>
 				) : (
 					<span>—</span>
@@ -358,8 +380,8 @@ export default function Orgs() {
 	function handleEdit(org: OrganizationResult) {
 		setEditTarget(org);
 		setEditName(org.name);
-		setEditParent(org.parent?.id || '');
-		setEditParentName(org.parent?.name || '');
+		setEditParent(org.parent_id || '');
+		setEditParentName(org.parent_name || '');
 		setEditParentSearchQuery('');
 		setEditParentSearchResults([]);
 		setShowEditParentDropdown(false);
@@ -393,8 +415,8 @@ async function handleViewChildren(org: OrganizationResult) {
 	const newBreadcrumbs: { id: string; name: string }[] = [];
 	
 	// If org has a parent, add it first
-	if (fullOrg.parent && fullOrg.parent.id && fullOrg.parent.name) {
-		newBreadcrumbs.push({ id: fullOrg.parent.id, name: fullOrg.parent.name });
+	if (fullOrg.parent_id && fullOrg.parent_name) {
+		newBreadcrumbs.push({ id: fullOrg.parent_id, name: fullOrg.parent_name });
 	}
 	
 	// Add the clicked org
@@ -429,8 +451,8 @@ async function handleBreadcrumbClick(index: number) {
 		const newBreadcrumbs: { id: string; name: string }[] = [];
 		
 		// If org has a parent, add it first
-		if (fullOrg && fullOrg.parent && fullOrg.parent.id && fullOrg.parent.name) {
-			newBreadcrumbs.push({ id: fullOrg.parent.id, name: fullOrg.parent.name });
+		if (fullOrg && fullOrg.parent_id && fullOrg.parent_name) {
+			newBreadcrumbs.push({ id: fullOrg.parent_id, name: fullOrg.parent_name });
 		}
 		
 		// Add the clicked org

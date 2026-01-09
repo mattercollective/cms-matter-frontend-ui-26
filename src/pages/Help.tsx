@@ -1,8 +1,12 @@
-import { ChevronDown, BookOpen } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, BookOpen, Play, PlayCircle } from "lucide-react";
+import { useState, useRef } from "react";
 
 export default function Help() {
   const [openSections, setOpenSections] = useState<string[]>(["getting-started", "faqs", "intro"]);
+  const [selectedVideo, setSelectedVideo] = useState(0);
+  const [hasUserSelectedVideo, setHasUserSelectedVideo] = useState(false);
+  const [showPlayOverlay, setShowPlayOverlay] = useState(true);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   const toggleSection = (section: string) => {
     setOpenSections((prev) =>
@@ -11,6 +15,31 @@ export default function Help() {
         : [...prev, section]
     );
   };
+
+  const handleVideoSelect = (index: number) => {
+    setSelectedVideo(index);
+    setHasUserSelectedVideo(true);
+    setShowPlayOverlay(false);
+  };
+
+  const handlePlayOverlayClick = () => {
+    setShowPlayOverlay(false);
+    setHasUserSelectedVideo(true);
+    if (videoRef.current) {
+      videoRef.current.currentTime = 0;
+      videoRef.current.play();
+    }
+  };
+
+  const videos = [
+    { id: 1, title: "Uploading a Video", file: "1_upload_video.m4v", description: "Learn how to upload videos to your content library" },
+    { id: 2, title: "Creating an Audio Video", file: "2_create_audio_video.m4v", description: "Create audio videos from images/video clips and sound files" },
+    { id: 3, title: "Delivering a Video to YouTube", file: "3_video_delivery_to_youtube.m4v", description: "Deliver your content to YouTube with ease" },
+    { id: 4, title: "Monitoring a YouTube Delivery", file: "4_monitoring_delivery.m4v", description: "Track your delivery status and progress" },
+    { id: 5, title: "Editing an Existing YouTube Delivery", file: "5_edit_release.m4v", description: "Update and manage your YouTube releases" },
+    { id: 6, title: "Taking down an Existing YouTube Delivery", file: "6_takedown.m4v", description: "Remove content from YouTube when needed" },
+    { id: 7, title: "Viewing Your Accessible Channels", file: "7_channels.m4v", description: "Manage your YouTube channels effectively" },
+  ];
 
   return (
     <div className="space-y-6 px-6 md:px-12 py-4">
@@ -28,6 +57,142 @@ export default function Help() {
         </div>
       </div>
 
+      {/* Getting Started Video Section */}
+      <div className="rounded-2xl border border-slate-200 bg-black shadow-2xl dark:border-slate-800 overflow-hidden">
+        <div className="px-6 py-5 border-b border-slate-700/50 bg-gradient-to-r from-slate-900 to-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white grid place-items-center shadow-lg">
+              <Play className="h-5 w-5 ml-0.5" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-white">
+                Getting Started
+              </h2>
+              <p className="text-xs text-slate-400">
+                Watch these quick tutorials to master the Matter CMS
+              </p>
+            </div>
+          </div>
+        </div>
+        
+        <div className="p-0 bg-gradient-to-br from-slate-950 to-black">
+          {/* Theater Layout */}
+          <div className="flex flex-col lg:flex-row gap-0">
+            {/* Main Video Player - Theater Screen */}
+            <div className="flex-1 bg-black p-6 lg:p-8">
+              <div className="rounded-xl overflow-hidden shadow-2xl ring-1 ring-slate-700/50 bg-slate-900">
+                <div className="relative">
+                  <video
+                    ref={videoRef}
+                    key={videos[selectedVideo].file}
+                    controls
+                    autoPlay={hasUserSelectedVideo}
+                    className="w-full aspect-video object-contain bg-black"
+                    preload="metadata"
+                    onPlay={() => setShowPlayOverlay(false)}
+                  >
+                    <source src={`/${videos[selectedVideo].file}${!hasUserSelectedVideo ? '#t=0.5' : ''}`} type="video/mp4" />
+                    Your browser does not support the video tag.
+                  </video>
+                  {showPlayOverlay && (
+                    <div 
+                      className="absolute inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center cursor-pointer group"
+                      onClick={handlePlayOverlayClick}
+                    >
+                      <div className="h-24 w-24 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white grid place-items-center shadow-2xl ring-4 ring-white/20 group-hover:scale-110 group-hover:from-blue-600 group-hover:to-indigo-700 transition-all duration-300">
+                        <Play className="h-12 w-12 ml-1.5" fill="currentColor" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="p-5 bg-gradient-to-br from-slate-900 to-slate-950 border-t border-slate-700/50">
+                  <div className="flex items-start gap-2 mb-2">
+                    <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white text-sm font-bold grid place-items-center shadow-md flex-shrink-0">
+                      {videos[selectedVideo].id}
+                    </div>
+                    <div className="flex-1">
+                      <h3 className="text-lg font-bold text-white mb-1">
+                        {videos[selectedVideo].title}
+                      </h3>
+                      <p className="text-sm text-slate-400 leading-relaxed">
+                        {videos[selectedVideo].description}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Playlist Sidebar */}
+            <div className="lg:w-[380px] bg-gradient-to-br from-slate-900 to-slate-950 border-l border-slate-700/30">
+              <div className="p-5 border-b border-slate-700/50">
+                <div className="flex items-center gap-2 mb-1">
+                  <PlayCircle className="h-5 w-5 text-blue-400" />
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wide">
+                    Tutorial Playlist
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-500">
+                  {videos.length} videos
+                </p>
+              </div>
+              <div className="overflow-y-auto max-h-[600px] custom-scrollbar">
+                {videos.map((video, index) => (
+                  <button
+                    key={video.id}
+                    onClick={() => handleVideoSelect(index)}
+                    className={`w-full text-left p-4 border-b border-slate-700/30 transition-all duration-200 ${
+                      selectedVideo === index
+                        ? 'bg-gradient-to-r from-blue-600/20 to-indigo-600/20 border-l-4 border-l-blue-500'
+                        : 'hover:bg-slate-800/50 border-l-4 border-l-transparent'
+                    }`}
+                  >
+                    <div className="flex gap-3">
+                      <div className="relative flex-shrink-0">
+                        <div className="w-28 aspect-video rounded-lg overflow-hidden bg-slate-800 ring-1 ring-slate-700">
+                          <video
+                            className="w-full h-full object-cover"
+                            preload="metadata"
+                          >
+                            <source src={`/${video.file}#t=0.5`} type="video/mp4" />
+                          </video>
+                        </div>
+                        {selectedVideo === index && (
+                          <div className="absolute inset-0 bg-blue-500/20 rounded-lg flex items-center justify-center">
+                            <div className="h-8 w-8 rounded-full bg-blue-500 text-white grid place-items-center shadow-lg">
+                              <Play className="h-4 w-4 ml-0.5" fill="currentColor" />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-start gap-2 mb-1">
+                          <span className={`text-xs font-bold flex-shrink-0 ${
+                            selectedVideo === index ? 'text-blue-400' : 'text-slate-500'
+                          }`}>
+                            {video.id}.
+                          </span>
+                          <h4 className={`text-sm font-semibold leading-snug line-clamp-2 ${
+                            selectedVideo === index ? 'text-white' : 'text-slate-300'
+                          }`}>
+                            {video.title}
+                          </h4>
+                        </div>
+                        <p className={`text-xs leading-relaxed line-clamp-2 ${
+                          selectedVideo === index ? 'text-slate-400' : 'text-slate-500'
+                        }`}>
+                          {video.description}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Accordions Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* Getting Started */}
@@ -38,7 +203,7 @@ export default function Help() {
               className="flex w-full items-center justify-between px-6 py-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60"
             >
               <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
-                Getting Started
+                How-To's
               </h2>
               <ChevronDown
                 className={`h-5 w-5 text-slate-500 transition-transform ${

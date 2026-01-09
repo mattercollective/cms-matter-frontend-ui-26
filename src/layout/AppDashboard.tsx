@@ -7,7 +7,7 @@ import { motion } from "framer-motion";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Library,
-  Building2, Files, ChevronDown, Users, TvMinimalPlay, Truck
+  Building2, Files, ChevronDown, Users, TvMinimalPlay, Truck, //Shield
 } from "lucide-react";
 import { Sun, Moon } from "lucide-react";
 import { useTheme } from "../theme/ThemeProvider"; // <-- Add this import
@@ -47,6 +47,7 @@ export default function AppDashboard() {
     { label: "Content Library", icon: Library, to: "/" },
     { label: "YouTube Deliveries", icon: Truck, to: "/deliveries" },
     { label: "YouTube Channels", icon: TvMinimalPlay, to: "/channels" },
+    //{ label: "Licensing & Claims", icon: Shield, to: "/licensing" },
     { label: "Help & FAQs", icon: HelpCircle, to: "/help" },
     //{ label: "Contracts", icon: FileText, to: "/contracts" },
     //{ label: "Royalties", icon: BadgeDollarSign, to: "/royalties" },

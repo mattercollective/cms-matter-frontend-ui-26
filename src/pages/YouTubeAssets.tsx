@@ -86,12 +86,58 @@ function flattenOrgs(nodes: OrganizationResult[], depth = 0, acc: FlattenedOrg[]
 // Filter-by-org dropdown using hierarchical options
 const NO_ORG_SENTINEL = "__NO_ORG__";
 const ANY_ORG_SENTINEL = "__ANY_ORG__";
-function OrgFilterDropdown({ valueId, options, onChange }: { valueId: string | null; options: FlattenedOrg[]; onChange: (id: string | null) => void; }) {
+function OrgFilterDropdown({ valueId, valueName, onChange }: { valueId: string | null; valueName: string | null; onChange: (id: string | null, name?: string | null) => void; }) {
   const [open, setOpen] = React.useState(false);
   const [filter, setFilter] = React.useState('');
+  const [debouncedFilter, setDebouncedFilter] = React.useState('');
+  const [searchResults, setSearchResults] = React.useState<OrganizationResult[]>([]);
+  const [searching, setSearching] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement | null>(null);
+  const searchInputRef = React.useRef<HTMLInputElement | null>(null);
+  
+  // Debounce filter
+  React.useEffect(() => {
+    const handle = setTimeout(() => setDebouncedFilter(filter.trim()), 350);
+    return () => clearTimeout(handle);
+  }, [filter]);
+  
+  // Search for organizations
+  React.useEffect(() => {
+    if (!debouncedFilter) {
+      setSearchResults([]);
+      return;
+    }
+    
+    const searchOrgs = async () => {
+      setSearching(true);
+      try {
+        const url = new URL('/api/admin/search/organizations', window.location.origin);
+        url.searchParams.set('search', debouncedFilter);
+        
+        const res = await fetch(url.toString(), {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' }
+        });
+        
+        if (res.ok) {
+          const data = await res.json();
+          setSearchResults(data || []);
+        }
+      } catch (e) {
+        console.error('Failed to search organizations:', e);
+      } finally {
+        setSearching(false);
+      }
+    };
+    
+    searchOrgs();
+  }, [debouncedFilter]);
+  
   React.useEffect(() => {
     if (!open) return;
+    // Focus search input when dropdown opens
+    setTimeout(() => searchInputRef.current?.focus(), 50);
     const onPointer = (e: MouseEvent | PointerEvent) => {
       if (!rootRef.current) return;
       if (!rootRef.current.contains(e.target as Node)) setOpen(false);
@@ -103,54 +149,51 @@ function OrgFilterDropdown({ valueId, options, onChange }: { valueId: string | n
       window.removeEventListener('pointerdown', onPointer);
     };
   }, [open]);
-  const current = options.find(o => o.id === valueId) || null;
+  
+  // Flatten search results for display
+  const filtered = flattenOrgs(searchResults);
+  
+  // Try to find current org name from filtered results
+  let current = (valueId && filtered.length > 0) ? filtered.find(o => o.id === valueId) : null;
+  
   const currentLabel = valueId == null
     ? 'All assets'
     : (valueId === ANY_ORG_SENTINEL
         ? 'Any organization'
-        : (valueId === NO_ORG_SENTINEL ? 'No organization' : (current?.name || 'Filter by org'))
+        : (valueId === NO_ORG_SENTINEL ? 'No organization' : (valueName ? `Filtered by org: ${valueName}` : (current?.name ? `Filtered by org: ${current.name}` : 'Filter by org')))
       );
-  const filtered = React.useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return options;
-    const matches = new Set<string>();
-    const byId = new Map(options.map(o => [o.id, o] as const));
-    for (const o of options) {
-      if (o.name.toLowerCase().includes(q)) {
-        // add this match and all of its ancestors
-        let cur: FlattenedOrg | undefined = o;
-        while (cur) {
-          if (!matches.has(cur.id)) matches.add(cur.id);
-          cur = cur.parentId ? byId.get(cur.parentId) : undefined;
-        }
-      }
-    }
-    return options.filter(o => matches.has(o.id));
-  }, [filter, options]);
   return (
-    <div ref={rootRef} className="relative text-sm">
+    <div ref={rootRef} className="relative text-sm min-w-[220px]">
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between text-left rounded-xl border border-slate-300 bg-white/70 px-3 pr-8 py-2 text-sm text-slate-700 shadow-inner backdrop-blur hover:bg-white/90 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
+        className="w-full flex items-center justify-between text-left rounded-lg border border-slate-300 bg-white/70 px-3 pr-7 py-2 text-sm text-slate-700 shadow-inner backdrop-blur hover:bg-white/90 focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
       >
         <span className="truncate">{currentLabel}</span>
-        <svg className={`pointer-events-none absolute right-3 h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7l6 6 6-6" /></svg>
+        <svg className={`pointer-events-none absolute right-2 h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7l6 6 6-6" /></svg>
       </button>
       {open && (
-        <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-slate-300 bg-white shadow-lg ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-800">
-          <div className="p-2 border-b border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 sticky top-0">
+      <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-slate-300 bg-white shadow-lg ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-800">
+        <div className="p-2 border-b border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 sticky top-0">
+          <div className="relative">
             <input
+              ref={searchInputRef}
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Search organizations..."
               className="w-full rounded-md border border-slate-300 bg-white/70 px-2 py-1 text-xs text-slate-700 shadow-inner outline-none backdrop-blur placeholder:text-slate-400 focus:border-slate-400 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-slate-500"
             />
+            {searching && (
+              <div className="absolute right-2 top-1/2 -translate-y-1/2">
+                <Loader2 className="h-3 w-3 animate-spin text-slate-400" />
+              </div>
+            )}
           </div>
+        </div>
           <ul className="divide-y divide-slate-200 dark:divide-slate-700">
             <li>
               <button
-                onClick={() => { onChange(null); setOpen(false); }}
+                onClick={() => { onChange(null, null); setOpen(false); }}
                 className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 italic text-slate-500 dark:text-slate-400 ${valueId == null ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
               >
                 All assets
@@ -158,7 +201,7 @@ function OrgFilterDropdown({ valueId, options, onChange }: { valueId: string | n
             </li>
             <li>
               <button
-                onClick={() => { onChange(ANY_ORG_SENTINEL); setOpen(false); }}
+                onClick={() => { onChange(ANY_ORG_SENTINEL, null); setOpen(false); }}
                 className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 italic text-slate-500 dark:text-slate-400 ${valueId === ANY_ORG_SENTINEL ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
               >
                 Any organization
@@ -166,24 +209,24 @@ function OrgFilterDropdown({ valueId, options, onChange }: { valueId: string | n
             </li>
             <li>
               <button
-                onClick={() => { onChange(NO_ORG_SENTINEL); setOpen(false); }}
+                onClick={() => { onChange(NO_ORG_SENTINEL, null); setOpen(false); }}
                 className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 italic text-slate-500 dark:text-slate-400 ${valueId === NO_ORG_SENTINEL ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
               >
-                No organization
+              No organization
+            </button>
+          </li>
+        {filtered.filter(opt => opt && opt.id && opt.name).map(opt => (
+          <li key={opt.id}>
+            <button
+              onClick={() => { onChange(opt.id, opt.name); setOpen(false); }}
+              className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 ${opt.id === valueId ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+              style={{ paddingLeft: `${12 + opt.depth * 16}px` }}
+              title={opt.name}
+            >
+                {opt.name}
               </button>
             </li>
-            {filtered.map(opt => (
-              <li key={opt.id}>
-                <button
-                  onClick={() => { onChange(opt.id); setOpen(false); }}
-                  className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 ${opt.id === valueId ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
-                  style={{ paddingLeft: `${12 + opt.depth * 16}px` }}
-                  title={opt.name}
-                >
-                  {opt.name}
-                </button>
-              </li>
-            ))}
+          ))}
           </ul>
         </div>
       )}
@@ -205,6 +248,7 @@ export default function YouTubeAssets() {
   const [search, setSearch] = React.useState("");
   const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const [selectedOrgId, setSelectedOrgId] = React.useState<string | null>(null);
+  const [selectedOrgName, setSelectedOrgName] = React.useState<string | null>(null);
   const [orgOptionsFlat, setOrgOptionsFlat] = React.useState<FlattenedOrg[]>([]);
   const [downloadingCSV, setDownloadingCSV] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
@@ -450,6 +494,7 @@ export default function YouTubeAssets() {
     const [debouncedFilter, setDebouncedFilter] = React.useState('');
     const [searchResults, setSearchResults] = React.useState<OrganizationResult[]>([]);
     const [searching, setSearching] = React.useState(false);
+    const [lastSearchedQuery, setLastSearchedQuery] = React.useState('');
     const rootRef = React.useRef<HTMLDivElement | null>(null);
     const anchorBtnRef = React.useRef<HTMLButtonElement | null>(null);
     const menuRef = React.useRef<HTMLDivElement | null>(null);
@@ -466,6 +511,7 @@ export default function YouTubeAssets() {
     React.useEffect(() => {
       if (!debouncedFilter) {
         setSearchResults([]);
+        setLastSearchedQuery('');
         return;
       }
       
@@ -484,9 +530,11 @@ export default function YouTubeAssets() {
           if (res.ok) {
             const data = await res.json();
             setSearchResults(data || []);
+            setLastSearchedQuery(debouncedFilter);
           }
         } catch (e) {
           console.error('Failed to search organizations:', e);
+          setLastSearchedQuery(debouncedFilter);
         } finally {
           setSearching(false);
         }
@@ -578,7 +626,7 @@ export default function YouTubeAssets() {
                   No organization
                 </button>
               </li>
-              {debouncedFilter && !searching && displayOrgs.length === 0 ? (
+              {debouncedFilter && !searching && displayOrgs.length === 0 && debouncedFilter === lastSearchedQuery ? (
                 <li className="px-2 py-1 text-slate-500 dark:text-slate-400 italic text-center">
                   No organizations found
                 </li>
@@ -702,8 +750,11 @@ export default function YouTubeAssets() {
                   <label className="block text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">Organization</label>
                   <OrgFilterDropdown
                     valueId={selectedOrgId}
-                    options={orgOptionsFlat}
-                    onChange={(id) => setSelectedOrgId(id)}
+                    valueName={selectedOrgName}
+                    onChange={(id, name) => {
+                      setSelectedOrgId(id);
+                      setSelectedOrgName(name ?? null);
+                    }}
                   />
                 </div>
                 <div className="flex-none">

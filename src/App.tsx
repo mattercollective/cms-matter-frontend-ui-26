@@ -22,6 +22,7 @@ const Users = lazy(() => import("@/pages/Users"));
 const YouTubeAssets = lazy(() => import("@/pages/YouTubeAssets"));
 const Login = lazy(() => import("@/pages/Login"));
 const Help = lazy(() => import("@/pages/Help"));
+const Licensing = lazy(() => import("@/pages/Licensing"));
 
 function RequireAuth() {
   const { isAuthenticated, loading } = useAuth();
@@ -77,6 +78,7 @@ function RootLayout() {
     "/deliveries/info": "Delivery Info",
     "/upload": "Deliveries",
     "/channels": "Channels",
+    "/licensing": "Licensing & Claims",
     "/contracts": "Contracts",
     "/royalties": "Royalties",
     "/admin/orgs": "Organizations",
@@ -147,6 +149,7 @@ export const router = createBrowserRouter([
               { path: "deliveries/info/:id", element: <VideoReleaseInfo /> },
               { path: "upload", element: <Navigate to="/deliveries" replace /> },
               { path: "channels", element: <UserChannels /> },
+              { path: "licensing", element: <Licensing /> },
               { path: "help", element: <Help /> },
             ],
           },

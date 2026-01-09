@@ -26,7 +26,7 @@ export default function UserReleaseEdit() {
 	// Check if delivery method includes video delivery (show Description, Thumbnail, Visibility)
 	const isVideoDelivery = release?.delivery_method === 'video' || release?.delivery_method === 'combined';
 	
-	// Check if delivery method includes Content ID delivery (show Asset Labels, Custom ID, Match Policy, etc.)
+	// Check if delivery method includes Content ID delivery (show Custom ID, Match Policy, etc.)
 	const isContentIDDelivery = release?.delivery_method === 'contentid' || release?.delivery_method === 'combined';
 
 	// Form state
@@ -38,8 +38,6 @@ export default function UserReleaseEdit() {
 	const [scheduledTimezone, setScheduledTimezone] = useState(DateTime.local().zoneName);
 	const [keywords, setKeywords] = useState<string[]>([]);
 	const [keywordsInput, setKeywordsInput] = useState('');
-	const [assetLabels, setAssetLabels] = useState<string[]>([]);
-	const [assetLabelsInput, setAssetLabelsInput] = useState('');
 	const [customId, setCustomId] = useState('');
 	const [matchPolicy, setMatchPolicy] = useState('Monetize');
 	const [territories, setTerritories] = useState<string[]>([]);
@@ -177,7 +175,6 @@ export default function UserReleaseEdit() {
 				setDescription(data.description || '');
 				setVisibility(data.visibility || 'unlisted');
 				setKeywords(data.keywords || []);
-				setAssetLabels(data.asset_labels || []);
 				setCustomId(data.custom_id || '');
 				setMatchPolicy(data.match_policy || 'Monetize');
 				setTerritories(data.territories || []);
@@ -284,9 +281,6 @@ export default function UserReleaseEdit() {
 				payload.match_policy = matchPolicy;
 				payload.custom_id = customId || undefined;
 				payload.territories = territories.length > 0 ? territories : undefined;
-				if (assetLabels.length > 0) {
-					payload.asset_labels = assetLabels;
-				}
 				payload.made_for_kids = madeForKids;
 			}
 
@@ -643,70 +637,6 @@ export default function UserReleaseEdit() {
 						</div>
 					</div>
 
-					{/* Asset Labels */}
-					{isContentIDDelivery && (
-					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
-							<span className="inline-flex items-center gap-1">
-								Asset Labels
-								<div className="relative group inline-flex">
-									<Info className="h-3 w-3 text-slate-400 dark:text-slate-500 cursor-help" />
-									<div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 dark:bg-slate-700 text-white text-xs rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
-										Add tags to your asset within YouTube Content ID for easier organization and management
-										<div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900 dark:border-t-slate-700"></div>
-									</div>
-								</div>
-							</span>
-						</label>
-						<div className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-lg focus-within:ring-2 focus-within:ring-indigo-400 focus-within:border-transparent min-h-[48px]">
-							<div className="flex flex-wrap gap-2 items-center">
-								{assetLabels.map((label, idx) => (
-									<span
-										key={idx}
-										className="inline-flex items-center gap-1 px-3 py-1 bg-blue-900/30 text-blue-300 rounded-full text-sm"
-									>
-										{label}
-										<button
-											type="button"
-											onClick={() => setAssetLabels(assetLabels.filter((_, i) => i !== idx))}
-											className="hover:text-blue-200 transition-colors"
-										>
-											×
-										</button>
-									</span>
-								))}
-								<input
-									type="text"
-									value={assetLabelsInput}
-									onChange={(e) => setAssetLabelsInput(e.target.value)}
-									onKeyDown={(e) => {
-										if (e.key === 'Enter' || e.key === ',') {
-											e.preventDefault();
-											const labels = assetLabelsInput.split(',').map(l => l.trim()).filter(Boolean);
-											if (labels.length) {
-												setAssetLabels([...assetLabels, ...labels]);
-												setAssetLabelsInput('');
-											}
-										} else if ((e.key === 'Backspace' || e.key === 'Delete') && assetLabelsInput === '' && assetLabels.length > 0) {
-											e.preventDefault();
-											setAssetLabels(assetLabels.slice(0, -1));
-										}
-									}}
-									onBlur={() => {
-										const labels = assetLabelsInput.split(',').map(l => l.trim()).filter(Boolean);
-										if (labels.length) {
-											setAssetLabels([...assetLabels, ...labels]);
-											setAssetLabelsInput('');
-										}
-									}}
-									placeholder={assetLabels.length === 0 ? "Type and enter a comma to add" : ""}
-									className="flex-1 min-w-[200px] bg-transparent text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
-								/>
-							</div>
-						</div>
-					</div>
-					)}
-
 					{/* Custom ID */}
 					{isContentIDDelivery && (
 					<div>
@@ -779,7 +709,7 @@ export default function UserReleaseEdit() {
 								<div className="relative group inline-flex">
 									<Info className="h-3 w-3 text-slate-400 dark:text-slate-500 cursor-help" />
 									<div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 dark:bg-slate-700 text-white text-xs rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
-										Indicate whether or not the video is intentionally directed at a children audience
+										Indicate whether or not the video is intentionally directed at a children audience. Videos marked as "Made for Kids" use contextual ads rather than personalized ones to protect children's privacy, which often results in significantly lower revenue. Choosing "Not Made for Kids" simply means your primary audience is not children—it doesn't imply your content is inappropriate, but rather that it is intended for a general or mature audience.
 										<div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900 dark:border-t-slate-700"></div>
 									</div>
 								</div>

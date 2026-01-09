@@ -12,67 +12,63 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 	const [url, setUrl] = useState<string | null>(() => videoUrlCache.get(filepath) || null);
 	const [loading, setLoading] = useState<boolean>(() => !videoUrlCache.has(filepath));
 	const [err, setErr] = useState<string | null>(null);
+	const [videoReady, setVideoReady] = useState<boolean>(false);
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 	const hasErroredRef = useRef<boolean>(false);
+	const abortControllerRef = useRef<AbortController | null>(null);
 
 	useEffect(() => {
 		let isMounted = true;
+		
 		const cached = videoUrlCache.get(filepath);
 		if (cached) {
 			setUrl(cached);
 			setLoading(false);
-			return () => { isMounted = false; };
+			// Don't set videoReady here - let onLoadedMetadata handle it
+			return;
 		}
+		
+		// Reset error state and video ready when filepath changes
+		hasErroredRef.current = false;
+		setVideoReady(false);
+		
 		(async () => {
 			setLoading(true);
 			setErr(null);
-			const res = await getSignedVideoDownload(filepath);
-			if (!isMounted) return;
-			if (res.ok && res.data?.signedURL) {
-				const signedURL = res.data.signedURL;
-				
-				// Test if video is playable before caching and displaying
-				const testVideo = document.createElement('video');
-				testVideo.muted = true;
-				testVideo.preload = 'metadata';
-				testVideo.style.display = 'none';
-				
-				const playabilityTest = new Promise<boolean>((resolve) => {
-					const timeout = setTimeout(() => {
-						resolve(false); // Assume not playable if timeout
-					}, 3000);
-					
-					testVideo.onloadedmetadata = () => {
-						clearTimeout(timeout);
-						resolve(true); // Video loaded successfully
-					};
-					
-					testVideo.onerror = () => {
-						clearTimeout(timeout);
-						resolve(false); // Video failed to load
-					};
-					
-					document.body.appendChild(testVideo);
-					testVideo.src = signedURL;
-				});
-				
-				const isPlayable = await playabilityTest;
-				testVideo.remove();
+			
+			// Create new abort controller for this request
+			abortControllerRef.current = new AbortController();
+			
+			try {
+				const res = await getSignedVideoDownload(filepath);
 				
 				if (!isMounted) return;
 				
-				if (isPlayable) {
+				if (res.ok && res.data?.signedURL) {
+					const signedURL = res.data.signedURL;
+					// Cache the URL immediately - let the video element handle playability
 					videoUrlCache.set(filepath, signedURL);
 					setUrl(signedURL);
 				} else {
-					setErr('Cannot play video, likely due to Apple ProRes codec not being compatible for playback in this browser. Don\'t worry, you can still delivery this video.');
+					setErr('Failed to load preview');
 				}
-			} else {
+			} catch (error) {
+				if (!isMounted) return;
 				setErr('Failed to load preview');
+			} finally {
+				if (isMounted) {
+					setLoading(false);
+				}
 			}
-			setLoading(false);
 		})();
-		return () => { isMounted = false; };
+		
+		return () => { 
+			isMounted = false;
+			// Abort any pending requests
+			if (abortControllerRef.current) {
+				abortControllerRef.current.abort();
+			}
+		};
 	}, [filepath]);
 
 	const handleVideoError = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
@@ -80,22 +76,33 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 		if (hasErroredRef.current) return;
 		hasErroredRef.current = true;
 		
+		const video = e.currentTarget;
+		const error = video.error;
+		
+		// Ignore abort errors (NS_BINDING_ABORTED)
+		if (error && error.code === MediaError.MEDIA_ERR_ABORTED) {
+			return;
+		}
+		
 		// Prevent default error behavior and stop propagation
 		e.preventDefault();
 		e.stopPropagation();
 		
-		// Immediately remove the video element from the DOM
+		// Clear the video source
 		if (videoRef.current) {
 			videoRef.current.removeAttribute('src');
-			videoRef.current.load(); // Force the video to stop loading
+			videoRef.current.load();
 		}
 		
-		// Suppress console errors and show user-friendly message
-		setErr('Cannot play video');
-		setUrl(null); // Clear URL to prevent re-render with same source
-		// Remove from cache so it doesn't keep retrying
-		videoUrlCache.delete(filepath);
-	}, [filepath]);
+		// Show user-friendly message for genuine errors
+		setErr('Cannot play video, likely due to Apple ProRes codec not being compatible for playback in this browser. Don\'t worry, you can still delivery this video.');
+		
+		// Don't remove from cache - it might work on next render
+	}, []);
+
+	const handleLoadedMetadata = useCallback(() => {
+		setVideoReady(true);
+	}, []);
 
 	return (
 		<div className="w-full">
@@ -110,20 +117,78 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 						</div>
 					</div>
 				) : url ? (
-					<video
-						ref={videoRef}
-						className="w-full h-full object-cover"
-						controls
-						preload="metadata"
-						playsInline
-						src={`${url}#t=0.001`}
-						onError={handleVideoError}
-					/>
+					<>
+						{!videoReady && (
+							<div className="w-full h-full animate-pulse bg-slate-200/80 dark:bg-slate-700/60" />
+						)}
+						<video
+							ref={videoRef}
+							className={`w-full h-full object-cover transition-opacity duration-300 ${
+								videoReady ? 'opacity-100' : 'opacity-0 absolute'
+							}`}
+							controls
+							preload="metadata"
+							playsInline
+							src={`${url}#t=0.001`}
+							onError={handleVideoError}
+							onLoadedMetadata={handleLoadedMetadata}
+						/>
+					</>
 				) : (
 					<div className="w-full h-full grid place-items-center text-slate-400">
 						<Video className="h-6 w-6" />
 					</div>
 				)}
+			</div>
+		</div>
+	);
+});
+
+const VideoCreationProgress = React.memo(function VideoCreationProgress({ createdAt }: { createdAt?: string }) {
+	const [progress, setProgress] = useState(0);
+
+	useEffect(() => {
+		const calculateProgress = () => {
+			if (!createdAt) return 0;
+			const createdTime = new Date(createdAt).getTime();
+			const now = Date.now();
+			const elapsed = now - createdTime;
+			const twoAndHalfHours = 1.5 * 60 * 60 * 1000; // in milliseconds
+			const calculatedProgress = Math.min(99, (elapsed / twoAndHalfHours) * 100);
+			return Math.max(0, calculatedProgress);
+		};
+
+		// Initial calculation
+		setProgress(calculateProgress());
+
+		// Update every second
+		const interval = setInterval(() => {
+			setProgress(calculateProgress());
+		}, 1000);
+
+		return () => clearInterval(interval);
+	}, [createdAt]);
+
+	return (
+		<div className="w-full">
+			<div className="overflow-hidden rounded-lg ring-1 ring-slate-200 dark:ring-slate-800 bg-slate-100 dark:bg-slate-800" style={{ aspectRatio: '16 / 9' }}>
+				<div className="w-full h-full flex flex-col items-center justify-center p-4">
+					<div className="text-center mb-3">
+						<Video className="h-6 w-6 mx-auto mb-1 text-indigo-500 dark:text-indigo-400" />
+						<div className="text-xs font-medium text-slate-700 dark:text-slate-300">Creating video...</div>
+					</div>
+					<div className="w-full max-w-[80%]">
+						<div className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+							<div 
+								className="h-full bg-indigo-500 dark:bg-indigo-400 transition-all duration-1000 ease-linear"
+								style={{ width: `${progress}%` }}
+							/>
+						</div>
+						<div className="text-[10px] text-center mt-1 text-slate-500 dark:text-slate-400">
+							{Math.round(progress)}%
+						</div>
+					</div>
+				</div>
 			</div>
 		</div>
 	);
@@ -288,6 +353,7 @@ export default function ContentLibrary() {
 	const [deletingConfirm, setDeletingConfirm] = useState(false);
 	const [createAudioVideoOpen, setCreateAudioVideoOpen] = useState(false);
 
+	const [videoName, setVideoName] = useState<string>('');
 	const [visualObjectName, setVisualObjectName] = useState<string | null>(null);
 	const [audioObjectName, setAudioObjectName] = useState<string | null>(null);
 	const [visualFilename, setVisualFilename] = useState<string | null>(null);
@@ -633,7 +699,7 @@ export default function ContentLibrary() {
 	}, []);
 
 	const handleCreateAudioVideo = useCallback(async () => {
-		if (!visualObjectName || !audioObjectName) return;
+		if (!videoName.trim() || !visualObjectName || !audioObjectName) return;
 
 		setCreatingAudioVideo(true);
 		setCreateAudioVideoError(null);
@@ -648,6 +714,7 @@ export default function ContentLibrary() {
 					...(csrf ? { 'X-CSRF-Token': csrf } : {}),
 				},
 				body: JSON.stringify({ 
+					name: videoName.trim(),
 					componentpath: visualObjectName, 
 					audiopath: audioObjectName 
 				}),
@@ -664,12 +731,14 @@ export default function ContentLibrary() {
 		} finally {
 			setCreatingAudioVideo(false);
 		}
-	}, [visualObjectName, audioObjectName, debouncedSearch, orderBy, loadItems]);
+	}, [videoName, visualObjectName, audioObjectName, debouncedSearch, orderBy, loadItems]);
 
 	const closeCreateAudioVideo = useCallback(() => {
+		const wasSuccess = createSuccess;
 		setCreateAudioVideoOpen(false);
 		// Reset state after a short delay to allow animation to finish if any, or immediately
 		setTimeout(() => {
+			setVideoName('');
 			setVisualObjectName(null);
 			setAudioObjectName(null);
 			setVisualFilename(null);
@@ -680,8 +749,21 @@ export default function ContentLibrary() {
 			setAudioError(null);
 			setCreateSuccess(false);
 			setCreateAudioVideoError(null);
+			
+			// Reload items if creation was successful
+			if (wasSuccess) {
+				setPageNumber(1);
+				setInitialTotal(null);
+				let searchQuery = debouncedSearch;
+				if (selectedMonthYear && selectedMonthYear !== 'all') {
+					const [year, month] = selectedMonthYear.split('-');
+					const monthYearFilter = `month:${month} year:${year}`;
+					searchQuery = searchQuery ? `${searchQuery} ${monthYearFilter}` : monthYearFilter;
+				}
+				loadItems(searchQuery, orderBy);
+			}
 		}, 300);
-	}, []);
+	}, [createSuccess, debouncedSearch, selectedMonthYear, orderBy, loadItems]);
 
 	const handleDelete = useCallback(async (id?: string | number): Promise<boolean> => {
 		if (id == null) return false;
@@ -702,11 +784,11 @@ export default function ContentLibrary() {
 			await loadItems(searchQuery, orderBy);
 			return true;
 		} else {
-			setItemsError('Failed to delete item');
+			setItemsError('Failed to delete item because it is associated with a YouTube delivery.');
 			return false;
 		}
 	} catch {
-		setItemsError('Failed to delete item');
+		setItemsError('Failed to delete item because it is associated with a YouTube delivery.');
 		return false;
 	} finally {
 		setDeletingIds(prev => {
@@ -736,7 +818,7 @@ export default function ContentLibrary() {
 			const ok = await handleDelete(deleteTarget.id);
 			setDeletingConfirm(false);
 			if (ok) closeDelete();
-			else setDeleteError('Failed to delete item');
+			else setDeleteError('Failed to delete item because it is associated with a YouTube delivery.');
 		}, [deleteTarget, handleDelete, closeDelete]);
 
 		const openRename = useCallback((item: ContentLibraryItem) => {
@@ -977,7 +1059,11 @@ export default function ContentLibrary() {
 							{items.map((item) => (
 								<div key={(item.id ?? item.filepath) as React.Key} className="group rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 p-4 shadow-sm hover:shadow-md transition-shadow">
 									<div className="flex flex-col gap-2">
-										<VideoPreview filepath={item.filepath} />
+										{(item.filepath === 'AV_IN_PROGRESS' || item.filepath === 'AV_IN_PROCESS') && item.duration === 0 && item.filesize === 0 ? (
+											<VideoCreationProgress createdAt={item.created_at} />
+										) : (
+											<VideoPreview filepath={item.filepath} />
+										)}
 										<div className="min-w-0">
 											<div className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">Name</div>
 											<div className="text-sm font-semibold text-slate-800 truncate dark:text-slate-100" title={item.name}>{item.name || 'Untitled'}</div>
@@ -1005,34 +1091,40 @@ export default function ContentLibrary() {
 											</div>
 										</div>
 										<div className="mt-3 flex items-center gap-2">
-											<button
-												type="button"
-												onClick={() => navigate('/deliveries/new', { state: { preselectedVideo: item } })}
-												className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 shadow-sm hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 dark:border-indigo-400/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
-											>
-												<Truck className="h-3.5 w-3.5" />
-												Deliver
-											</button>
-											<button
-												type="button"
-												onClick={() => openRename(item)}
-												className="inline-flex items-center rounded-lg border border-slate-300 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400/50 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
-											>
-												Rename
-											</button>
-																<button
-												type="button"
-																	onClick={() => openDelete(item)}
-												disabled={item.id == null || deletingIds.has(item.id)}
-												className="inline-flex items-center rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 shadow-sm hover:bg-rose-100 focus:outline-none focus:ring-2 focus:ring-rose-400/40 disabled:opacity-60 disabled:cursor-not-allowed dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
-											>
-												{deletingIds.has(item.id as any) ? (
-													<>
-														<svg className="mr-1 h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
-														Deleting…
-													</>
-												) : 'Delete'}
-											</button>
+											{!(getFilenameFromPath(item.filepath) === 'AV_IN_PROCESS' && item.duration === 0 && item.filesize === 0) && (
+												<button
+													type="button"
+													onClick={() => navigate('/deliveries/new', { state: { preselectedVideo: item } })}
+													className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 shadow-sm hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 dark:border-indigo-400/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+												>
+													<Truck className="h-3.5 w-3.5" />
+													Deliver
+												</button>
+											)}
+											{!((item.filepath === 'AV_IN_PROGRESS' || item.filepath === 'AV_IN_PROCESS') && item.duration === 0 && item.filesize === 0) && (
+												<button
+													type="button"
+													onClick={() => openRename(item)}
+													className="inline-flex items-center rounded-lg border border-slate-300 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400/50 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
+												>
+													Rename
+												</button>
+											)}
+											{!((item.filepath === 'AV_IN_PROGRESS' || item.filepath === 'AV_IN_PROCESS') && item.duration === 0 && item.filesize === 0) && (
+												<button
+													type="button"
+													onClick={() => openDelete(item)}
+													disabled={item.id == null || deletingIds.has(item.id)}
+													className="inline-flex items-center rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 shadow-sm hover:bg-rose-100 focus:outline-none focus:ring-2 focus:ring-rose-400/40 disabled:opacity-60 disabled:cursor-not-allowed dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+												>
+													{deletingIds.has(item.id as any) ? (
+														<>
+															<svg className="mr-1 h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+															Deleting…
+														</>
+													) : 'Delete'}
+												</button>
+											)}
 										</div>
 									</div>
 										</div>
@@ -1165,6 +1257,22 @@ export default function ContentLibrary() {
 							) : (
 								<>
 									<div className="space-y-4">
+										{/* Video Name */}
+										<div>
+											<label htmlFor="video-name" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+												Video Name <span className="text-rose-500">*</span>
+											</label>
+											<input
+												id="video-name"
+												type="text"
+												value={videoName}
+												onChange={(e) => setVideoName(e.target.value)}
+												placeholder="Enter video name"
+												required
+												className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500"
+											/>
+										</div>
+
 										{/* Visual Upload */}
 										<div>
 											<div className="flex items-center gap-2 mb-1">
@@ -1250,7 +1358,7 @@ export default function ContentLibrary() {
 										>
 											Cancel
 										</button>
-										{visualObjectName && audioObjectName && !visualUploading && !audioUploading && (
+										{videoName.trim() && visualObjectName && audioObjectName && !visualUploading && !audioUploading && (
 											<button
 												type="button"
 												onClick={handleCreateAudioVideo}

@@ -438,26 +438,24 @@ export default function UserReleases() {
 						))}
 					</select>
 				</div>
-				<div className="flex-none">
-					<label className="block text-[10px] font-medium uppercase tracking-wide text-transparent mb-1 select-none">Download</label>
-					<button
-						type="button"
-						className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 disabled:opacity-50 disabled:cursor-not-allowed dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-200"
-						aria-label={downloading ? 'Downloading CSV' : 'Download CSV'}
-						disabled={downloading}
-						onClick={handleDownload}
-					>
-						{downloading ? (
-							<svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
-						) : (
-							<svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-						)}
-						<span>{downloading ? 'Downloading…' : 'Download CSV'}</span>
-					</button>
-				</div>
+			<div className="flex-none">
+				<label className="block text-[10px] font-medium uppercase tracking-wide text-transparent mb-1 select-none">Download</label>
+				<button
+					type="button"
+					className="w-auto px-3 py-2 rounded-lg border border-indigo-300 bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-700 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-indigo-500/30 dark:bg-indigo-600/20 dark:hover:bg-indigo-600/30 dark:text-indigo-400 whitespace-nowrap flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+					aria-label={downloading ? 'Downloading CSV' : 'Download CSV'}
+					disabled={downloading}
+					onClick={handleDownload}
+				>
+					{downloading ? (
+						<svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+					) : (
+						<svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+					)}
+					<span>{downloading ? 'Downloading…' : 'Download CSV'}</span>
+				</button>
 			</div>
-
-			{/* Releases Table */}
+		</div>			{/* Releases Table */}
 			<div className="rounded-2xl border bg-white/70 backdrop-blur shadow-xl border-slate-200 dark:border-slate-800 dark:bg-slate-950/70">
 				{/* Top summary + pagination */}
 				<div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
@@ -592,27 +590,30 @@ export default function UserReleases() {
 													{truncate(release.video_title || '—')}
 												</div>
 												
-												{/* Channel with image */}
-												{(() => {
-													const channelInfo = getChannelInfo(release.channel, channelsMap);
-													return (
-														<div className="flex items-center gap-2" title={channelInfo.title}>
-															{channelInfo.imageUrl && (
-																<img 
-																	src={channelInfo.imageUrl} 
-																	alt=""
-																	referrerPolicy="no-referrer"
-																	className="w-5 h-5 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 flex-shrink-0"
-																/>
-															)}
-															<span className="text-slate-600 dark:text-slate-400 text-xs">
-																{truncate(channelInfo.title)}
-															</span>
-														</div>
-													);
-											})()}
-											
-											{/* Organization */}
+											{/* Channel with image */}
+											{(() => {
+												const channelInfo = getChannelInfo(release.channel, channelsMap);
+												return (
+													<div className="flex items-center gap-2" title={channelInfo.title}>
+														{channelInfo.imageUrl && (
+															<img 
+																src={channelInfo.imageUrl} 
+																alt=""
+																referrerPolicy="no-referrer"
+																className="w-5 h-5 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 flex-shrink-0"
+															/>
+														)}
+													<a 
+														href={`https://www.youtube.com/channel/${release.channel}`}
+														target="_blank"
+														rel="noopener noreferrer"
+														className="text-slate-600 dark:text-slate-400 text-xs hover:text-indigo-600 dark:hover:text-indigo-400"
+													>
+														{truncate(channelInfo.title)}
+													</a>
+													</div>
+												);
+										})()}											{/* Organization */}
 											<div className="text-slate-500 dark:text-slate-500 text-[10px]" title={getOrganizationName(release.organization, release.channel, channelsMap)}>
 												{truncate(getOrganizationName(release.organization, release.channel, channelsMap))}
 											</div>
@@ -642,7 +643,19 @@ export default function UserReleases() {
 									<div className="flex flex-col gap-1">
 											<div className="flex items-center gap-2">
 												<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Video ID:</span>
-												<span title={release.video_id || '—'}>{truncate(release.video_id || '—', 30)}</span>
+												{release.video_id && release.video_id !== '—' ? (
+													<a 
+														href={`https://www.youtube.com/watch?v=${release.video_id}`}
+														target="_blank"
+														rel="noopener noreferrer"
+														className="text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400"
+														title={release.video_id}
+													>
+														{truncate(release.video_id, 30)}
+													</a>
+												) : (
+													<span title={release.video_id || '—'}>{truncate(release.video_id || '—', 30)}</span>
+												)}
 											</div>
 											<div className="flex items-center gap-2">
 												<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Asset ID:</span>

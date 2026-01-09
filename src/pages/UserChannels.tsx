@@ -123,16 +123,30 @@ export default function UserChannels() {
 
 										return (
 											<tr key={c.id} className="border-b last:border-b-0 border-slate-100 dark:border-slate-800/70">
-												<td className="px-3 py-2 text-slate-700 dark:text-slate-200 align-middle">{c.id}</td>
+												<td className="px-3 py-2 text-slate-700 dark:text-slate-200 align-middle">
+													<a 
+														href={`https://www.youtube.com/channel/${c.id}`}
+														target="_blank"
+														rel="noopener noreferrer"
+														className="text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400"
+													>
+														{c.id}
+													</a>
+												</td>
 												<td className="px-3 py-2 text-slate-700 dark:text-slate-200">
-													<div className="flex items-center gap-3">
+													<a 
+														href={`https://www.youtube.com/channel/${c.id}`}
+														target="_blank"
+														rel="noopener noreferrer"
+														className="flex items-center gap-3 text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400"
+													>
 														{c.image_url ? (
 															<img src={c.image_url} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded object-cover bg-slate-200 dark:bg-slate-700" />
 														) : (
 															<div className="h-8 w-8 rounded bg-slate-200 dark:bg-slate-700" />
 														)}
 														<span className="truncate max-w-[40ch]" title={c.title}>{c.title}</span>
-													</div>
+													</a>
 												</td>
 												<td className="px-3 py-2 text-slate-700 dark:text-slate-200 align-middle">
 													<span className="text-slate-600 dark:text-slate-400" title={orgDisplay}>{orgDisplay}</span>
