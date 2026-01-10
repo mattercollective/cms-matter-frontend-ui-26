@@ -111,20 +111,20 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 	}, []);
 
 	return (
-		<div className="w-full aspect-video rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800">
+		<div className="w-full aspect-video rounded-sm overflow-hidden bg-zinc-900 relative">
 			{loading ? (
-				<div className="w-full h-full animate-pulse bg-slate-200/80 dark:bg-slate-700/60" />
+				<div className="w-full h-full animate-pulse bg-zinc-800" />
 			) : err ? (
-				<div className="w-full h-full grid place-items-center text-slate-400">
+				<div className="w-full h-full grid place-items-center text-zinc-600">
 					<div className="text-center">
 						<Video className="h-6 w-6 mx-auto mb-1 opacity-50" />
-						<div className="text-[10px] text-slate-500">{err}</div>
+						<div className="text-[10px] font-medium">{err}</div>
 					</div>
 				</div>
 			) : url ? (
 				<>
 					{!videoReady && (
-						<div className="w-full h-full animate-pulse bg-slate-200/80 dark:bg-slate-700/60" />
+						<div className="w-full h-full animate-pulse bg-zinc-800" />
 					)}
 					<video
 						ref={videoRef}
@@ -140,7 +140,7 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 					/>
 				</>
 			) : (
-				<div className="w-full h-full grid place-items-center text-slate-400">
+				<div className="w-full h-full grid place-items-center text-zinc-700">
 					<Video className="h-6 w-6" />
 				</div>
 			)}
@@ -563,6 +563,11 @@ export default function Wizard() {
 				if (!scheduledTime) missingFields.push('Scheduled Time');
 				if (!scheduledTimezone) missingFields.push('Timezone');
 			}
+
+			// Check Content ID specific fields
+			if (deliveryMethod === 'contentid' || deliveryMethod === 'combined') {
+				if (territories.length === 0) missingFields.push('Territories');
+			}
 			
 			if (missingFields.length > 0) {
 				const fieldList = missingFields.join(', ');
@@ -805,29 +810,29 @@ export default function Wizard() {
 	);
 
 	return (
-		<div className="w-full mx-auto p-6">
+		<div className="w-full mx-auto p-8 bg-black min-h-screen text-zinc-300 font-sans selection:bg-orange-900 selection:text-white">
 			{ToastComponent}
 
 			{/* ISRC Confirmation Dialog */}
 			{showISRCConfirm && (
-				<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-					<div className="bg-white dark:bg-slate-800 rounded-lg shadow-xl max-w-md w-full mx-4 p-6 space-y-4">
-						<h3 className="text-lg font-semibold text-slate-900 dark:text-white">
+				<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+					<div className="bg-black border border-zinc-800 rounded-sm shadow-2xl max-w-md w-full p-8">
+						<h3 className="text-xl font-bold uppercase text-white mb-4">
 							Generate {pendingISRCType === 'audio' ? 'Audio' : 'Video'} ISRC Code?
 						</h3>
-						<p className="text-sm text-slate-600 dark:text-slate-300">
+						<p className="text-sm font-medium text-zinc-400 mb-6 leading-relaxed">
 							Once generated, this field will be locked and cannot be edited. Are you sure you want to continue?
 						</p>
 						<div className="flex gap-3 justify-end">
 							<button
 								onClick={cancelGenerateISRC}
-								className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-lg transition-colors"
+								className="px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500 hover:text-white transition-colors"
 							>
 								Cancel
 							</button>
 							<button
 								onClick={confirmGenerateISRC}
-								className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
+								className="px-6 py-2 bg-orange-600 text-white hover:bg-orange-700 text-[10px] font-bold uppercase tracking-widest rounded-sm transition-colors"
 							>
 								Generate
 							</button>
@@ -837,57 +842,69 @@ export default function Wizard() {
 			)}
 
 			{/* Header */}
-			<div className="mb-8">
-				{/* Progress Steps */}
-				<div className="max-w-3xl mx-auto">
-					<div className="flex items-center justify-between gap-2">
-						{[1, 2, 3, 4, 5].map((s) => {
-							// Get the selected value for this step
-							let selectedValue = '';
-							if (s === 1 && selectedVideoId) {
-								const selectedItem = items.find(item => item.id === selectedVideoId);
-								selectedValue = selectedItem?.name || '';
-							} else if (s === 2 && deliveryType) {
-								selectedValue = deliveryType === 'web' ? 'Web Video' : 'Music Video';
-							} else if (s === 3 && deliveryMethod) {
-								selectedValue = deliveryMethod === 'combined' ? 'YouTube + Content ID' : deliveryMethod === 'video' ? 'YouTube Only' : 'Content ID Only';
-							} else if (s === 4 && selectedChannelId) {
-								const selectedChannel = channels.find(ch => ch.id === selectedChannelId);
-								selectedValue = selectedChannel?.title || '';
-							}
+			<div className="mb-8 flex items-end justify-between border-b border-zinc-900 pb-6">
+				<div>
+					<h1 className="text-3xl font-bold text-white tracking-tight uppercase flex items-center gap-2">
+						<span className="text-orange-600">NEW</span> DELIVERY
+					</h1>
+					<p className="text-[10px] font-bold text-zinc-500 tracking-[0.2em] mt-2 uppercase">
+						Create a new video delivery
+					</p>
+				</div>
+				
+				<div className="flex items-start pb-1">
+					{[1, 2, 3, 4, 5].map((s) => {
+						// Get the selected value for this step
+						let selectedValue = '';
+						if (s === 1 && selectedVideoId) {
+							const selectedItem = items.find(item => item.id === selectedVideoId);
+							selectedValue = selectedItem?.name || '';
+						} else if (s === 2 && deliveryType) {
+							selectedValue = deliveryType === 'web' ? 'Web Video' : 'Music Video';
+						} else if (s === 3 && deliveryMethod) {
+							selectedValue = deliveryMethod === 'combined' ? 'YouTube + Content ID' : deliveryMethod === 'video' ? 'YouTube Only' : 'Content ID Only';
+						} else if (s === 4 && selectedChannelId) {
+							const selectedChannel = channels.find(ch => ch.id === selectedChannelId);
+							selectedValue = selectedChannel?.title || '';
+						}
 
-							return (
-								<React.Fragment key={s}>
-									<div className="flex flex-col items-center gap-1.5 min-w-0">
-										<div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium transition-all duration-200 ${
-											s < step ? 'bg-green-500/90 text-white shadow-sm' :
-											s === step ? 'bg-indigo-500 text-white shadow-sm ring-2 ring-indigo-200 dark:ring-indigo-800' :
-											'bg-slate-200/80 dark:bg-slate-700/60 text-slate-400 dark:text-slate-500'
-										}`}>
-											{s < step ? <Check className="w-4 h-4" /> : s}
-										</div>
-										<div className="text-center min-w-0">
-											<div className={`text-[10px] font-medium uppercase tracking-wide ${
-												s === step ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400 dark:text-slate-500'
-											}`}>
-												{s === 1 && 'Video'}
-												{s === 2 && 'Type'}
-												{s === 3 && 'Method'}
-												{s === 4 && 'Channel'}
-												{s === 5 && 'Details'}
-											</div>
-											{selectedValue && s < step && (
-												<div className="text-[9px] text-slate-500 dark:text-slate-400 mt-0.5 truncate max-w-[100px]">
-													{selectedValue}
-												</div>
-											)}
-										</div>
+						return (
+							<React.Fragment key={s}>
+								<div className="flex flex-col items-center gap-1 w-16">
+									<div className={`w-5 h-5 rounded-sm flex items-center justify-center text-[10px] font-bold transition-all duration-200 ${
+										s < step ? 'bg-orange-600 text-black shadow-sm' :
+										s === step ? 'bg-white text-black ring-1 ring-orange-600' :
+										'bg-zinc-900 text-zinc-600 border border-zinc-800'
+									}`}>
+										{s < step ? <Check className="w-3 h-3" /> : s}
 									</div>
-									{s < 5 && <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700/60 min-w-[20px] max-w-[60px]" />}
-								</React.Fragment>
-							);
-						})}
-					</div>
+									<div className="text-center w-full">
+										<div className={`text-[8px] font-bold uppercase tracking-widest mt-1 ${
+											s === step ? 'text-white' : 'text-zinc-600'
+										}`}>
+											{s === 1 && 'Video'}
+											{s === 2 && 'Type'}
+											{s === 3 && 'Method'}
+											{s === 4 && 'Channel'}
+											{s === 5 && 'Details'}
+										</div>
+										{selectedValue && s < step && (
+											<div className="text-[8px] font-bold text-zinc-500 truncate w-full uppercase tracking-wide">
+												{selectedValue}
+											</div>
+										)}
+									</div>
+								</div>
+								{s < 5 && (
+									<div className="pt-2.5 w-6">
+										<div className={`h-px w-full ${
+											s < step ? 'bg-orange-900/50' : 'bg-zinc-900'
+										}`} />
+									</div>
+								)}
+							</React.Fragment>
+						);
+					})}
 				</div>
 			</div>
 
@@ -895,337 +912,389 @@ export default function Wizard() {
 			<div className="space-y-6">
 				{/* Step 1: Select Video */}
 				{step === 1 && (
-					<div className="max-w-4xl mx-auto space-y-8 py-12">
-						<div className="text-center space-y-4">
-							<p className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-								STEP 1 OF 5
-							</p>
-							<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100">
-								Choose a video
-							</h2>
-							<div className="max-w-2xl mx-auto space-y-1">
-								<p className="text-sm text-slate-600 dark:text-slate-400">
-									Search and select a video from your Content Library to continue.
-								</p>
-								<p className="text-sm text-slate-600 dark:text-slate-400">
-									The most recent 3 videos you've updated are shown for convenience.
-								</p>
-					</div>
-				</div>
-
-				<div className="max-w-md mx-auto">
-					<div className="relative">
-						<svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-						<input
-							type="text"
-							placeholder="Search videos…"
-							value={search}
-							onChange={(e) => setSearch(e.target.value)}
-							className="w-full rounded-lg bg-white border border-slate-300 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
-						/>
-					</div>
-				</div>
-
-				<div className="flex flex-wrap gap-4 justify-center">
-					{loadingItems ? (
-						<>
-							{Array.from({ length: 3 }).map((_, i) => (
-								<div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 p-4 shadow-sm w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.667rem)]">
-									<div className="h-36 rounded-lg bg-slate-200/80 dark:bg-slate-700/60 mb-3" />
-									<div className="h-4 w-3/5 rounded bg-slate-200/80 dark:bg-slate-700/60 mb-2" />
-									<div className="h-3 w-4/5 rounded bg-slate-200/70 dark:bg-slate-700/50" />
-								</div>
-							))}
-						</>
-					) : items.length === 0 ? (
-						<div className="text-sm text-slate-500 dark:text-slate-400">No videos found.</div>
-					) : (
-						items
-							.filter((item) => {
-								const filename = item.filepath.split(/[\\/]/).pop() || '';
-								return !(filename === 'AV_IN_PROCESS' && item.duration === 0 && item.filesize === 0);
-							})
-							.slice(0, 3)
-							.map((item) => (
-							<button
-								key={item.id}
-								onClick={() => {
-									if (item.id != null) {
-										setSelectedVideoId(item.id);
-										setVideoDuration(item.duration || null);
-										setTimeout(() => goToStep(2), 300);
-									}
-								}}
-								className="group text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 p-4 shadow-sm hover:shadow-md transition-shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/50 w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.667rem)]"
-							>
-								<div className="flex flex-col gap-2">
-									<VideoPreview filepath={item.filepath} />
-									<div className="min-w-0">
-										<div className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">Name</div>
-										<div className="text-sm font-semibold text-slate-800 truncate dark:text-slate-100" title={item.name}>{item.name || 'Untitled'}</div>
-										<div className="mt-2 text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">Filename</div>
-										<div
-											className="text-xs text-slate-500 truncate dark:text-slate-400"
-											title={item.filepath.split(/[\\/]/).pop() ?? ''}
-										>
-											{item.filepath.split(/[\\/]/).pop()}
-										</div>
+					<div className="w-full py-8">
+						<div className="flex flex-col lg:flex-row gap-12 items-start">
+							<div className="w-full lg:w-1/3 flex-shrink-0">
+								<div className="mb-12">
+									<p className="text-[10px] font-bold text-orange-600 uppercase tracking-widest mb-4">
+										STEP 1 OF 5
+									</p>
+									<h2 className="text-3xl font-bold text-white uppercase tracking-tight mb-4">
+										Choose a video
+									</h2>
+									<div className="max-w-2xl space-y-1">
+										<p className="text-sm font-medium text-zinc-400">
+											Search and select a video from your Content Library to continue.
+										</p>
+										<p className="text-sm font-medium text-zinc-500">
+											The most recent 3 videos you've updated are shown for convenience.
+										</p>
 									</div>
 								</div>
-							</button>
-						))
-					)}
-				</div>
-			</div>
+
+								<div className="max-w-md">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">SEARCH</label>
+									<div className="relative group">
+										<svg className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+										<input
+											type="text"
+											placeholder="SEARCH VIDEOS..."
+											value={search}
+											onChange={(e) => setSearch(e.target.value)}
+											className="w-full bg-transparent border-b border-zinc-800 pl-8 pr-3 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide uppercase"
+										/>
+									</div>
+								</div>
+							</div>
+
+							<div className="w-full lg:w-2/3">
+								<div className="flex flex-wrap gap-6 justify-start">
+									{loadingItems ? (
+										<>
+											{Array.from({ length: 3 }).map((_, i) => (
+												<div key={i} className="rounded-sm border border-zinc-800 bg-zinc-900/30 p-4 w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)]">
+													<div className="h-36 rounded-sm bg-zinc-900 mb-4" />
+													<div className="h-4 w-3/5 rounded-sm bg-zinc-900 mb-2" />
+													<div className="h-3 w-4/5 rounded-sm bg-zinc-900" />
+												</div>
+											))}
+										</>
+									) : items.length === 0 ? (
+										<div className="text-sm font-bold uppercase tracking-wide text-zinc-600 border border-dashed border-zinc-800 p-12 w-full text-center">No videos found</div>
+									) : (
+										items
+											.filter((item) => {
+												const filename = item.filepath.split(/[\\/]/).pop() || '';
+												return !(filename === 'AV_IN_PROCESS' && item.duration === 0 && item.filesize === 0);
+											})
+											.slice(0, 3)
+											.map((item) => (
+											<button
+												key={item.id}
+												onClick={() => {
+													if (item.id != null) {
+														setSelectedVideoId(item.id);
+														setVideoDuration(item.duration || null);
+														setTimeout(() => goToStep(2), 300);
+													}
+												}}
+												className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)]"
+											>
+												<div className="flex flex-col gap-4">
+													<VideoPreview filepath={item.filepath} />
+													<div className="min-w-0">
+														<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Name</div>
+														<div className="text-sm font-bold text-white truncate uppercase tracking-tight" title={item.name}>{item.name || 'Untitled'}</div>
+														<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Filename</div>
+														<div
+															className="text-xs font-mono text-zinc-500 truncate"
+															title={item.filepath.split(/[\\/]/).pop() ?? ''}
+														>
+															{item.filepath.split(/[\\/]/).pop()}
+														</div>
+													</div>
+												</div>
+											</button>
+										))
+									)}
+								</div>
+							</div>
+						</div>
+					</div>
 				)}
 
 				{/* Step 2: Choose Type */}
 				{step === 2 && (
-					<div className="max-w-4xl mx-auto space-y-8 py-12">
-						<div className="text-center space-y-4">
-							<p className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-								STEP 2 OF 5
-							</p>
-							<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100">
-								What type of delivery is this?
-							</h2>
-							<div className="max-w-2xl mx-auto">
-								<p className="text-sm text-slate-600 dark:text-slate-400">
-									Choose the release category to continue
-								</p>
+					<div className="w-full py-8">
+						<div className="flex flex-col gap-8 items-start">
+							<div className="w-full">
+								<div className="mb-4">
+									<p className="text-[10px] font-bold text-orange-600 uppercase tracking-widest mb-4">
+										STEP 2 OF 5
+									</p>
+									<h2 className="text-3xl font-bold text-white uppercase tracking-tight mb-4">
+										What type of delivery is this?
+									</h2>
+									<div className="max-w-2xl space-y-1">
+										<p className="text-sm font-medium text-zinc-400">
+											Choose the release category to continue.
+										</p>
+									</div>
+								</div>
 							</div>
-						</div>
 
-						<div className="grid grid-cols-1 sm:grid-cols-2 gap-6 place-items-stretch max-w-2xl mx-auto">
-							<button
-								onClick={() => {
-									setDeliveryType('web');
-									setTimeout(() => goToStep(3), 300);
-								}}
-								className="group relative rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 p-6 text-left hover:border-indigo-300 hover:shadow-lg hover:shadow-indigo-500/10 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 transition"
-							>
-								<div className="flex items-center gap-4">
-									<div className="h-12 w-12 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
-										<Youtube className="h-6 w-6" />
-									</div>
-									<div>
-										<div className="text-base font-semibold text-slate-800 dark:text-slate-100">Web Video</div>
-										<div className="text-xs text-slate-500 dark:text-slate-400">Longer-form videos, promos, livestream clips</div>
-									</div>
-								</div>
-							</button>
+							<div className="w-full">
+								<div className="flex flex-wrap gap-6 justify-start">
+									<button
+										onClick={() => {
+											setDeliveryType('web');
+											setTimeout(() => goToStep(3), 300);
+										}}
+										className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full sm:w-[calc(50%-0.75rem)]"
+									>
+										<div className="flex gap-4 items-center h-full">
+											<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
+												<Youtube className="h-8 w-8 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
+											</div>
+											<div className="min-w-0 flex-1">
+												<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Category</div>
+												<div className="text-sm font-bold text-white truncate uppercase tracking-tight">Web Video</div>
+												<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Description</div>
+												<div className="text-xs font-mono text-zinc-500 leading-tight">
+													Longer-form videos, promos, livestream clips
+												</div>
+											</div>
+										</div>
+									</button>
 
-							<button
-								onClick={() => {
-									setDeliveryType('music');
-									setTimeout(() => goToStep(3), 300);
-								}}
-								className="group relative rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 p-6 text-left hover:border-indigo-300 hover:shadow-lg hover:shadow-indigo-500/10 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 transition"
-							>
-								<div className="flex items-center gap-4">
-									<div className="h-12 w-12 rounded-xl bg-pink-100 text-pink-600 ring-1 ring-pink-200 grid place-items-center dark:bg-pink-600/20 dark:text-pink-300 dark:ring-pink-500/30">
-										<Music2 className="h-6 w-6" />
-									</div>
-									<div>
-										<div className="text-base font-semibold text-slate-800 dark:text-slate-100">Music Video</div>
-										<div className="text-xs text-slate-500 dark:text-slate-400">Official music videos, visualizers, lyrics</div>
-									</div>
+									<button
+										onClick={() => {
+											setDeliveryType('music');
+											setTimeout(() => goToStep(3), 300);
+										}}
+										className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full sm:w-[calc(50%-0.75rem)]"
+									>
+										<div className="flex gap-4 items-center h-full">
+											<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
+												<Music2 className="h-8 w-8 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
+											</div>
+											<div className="min-w-0 flex-1">
+												<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Category</div>
+												<div className="text-sm font-bold text-white truncate uppercase tracking-tight">Music Video</div>
+												<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Description</div>
+												<div className="text-xs font-mono text-zinc-500 leading-tight">
+													Official music videos, visualizers, lyrics
+												</div>
+											</div>
+										</div>
+									</button>
 								</div>
-							</button>
+							</div>
 						</div>
 					</div>
 				)}
 
 				{/* Step 3: Choose Method */}
 				{step === 3 && (
-					<div className="max-w-4xl mx-auto space-y-8 py-12">
-					<div className="text-center space-y-4">
-						<p className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-							STEP 3 OF 5
-						</p>
-						<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100">
-							How do you want to deliver it?
-						</h2>
-						<div className="max-w-2xl mx-auto">
-							<p className="text-sm text-slate-600 dark:text-slate-400">
-								Choose your delivery configuration
-							</p>
+					<div className="w-full py-8">
+						<div className="flex flex-col gap-8 items-start">
+							<div className="w-full">
+								<div className="mb-4">
+									<p className="text-[10px] font-bold text-orange-600 uppercase tracking-widest mb-4">
+										STEP 3 OF 5
+									</p>
+									<h2 className="text-3xl font-bold text-white uppercase tracking-tight mb-4">
+										How do you want to deliver it?
+									</h2>
+									<div className="max-w-2xl space-y-1">
+										<p className="text-sm font-medium text-zinc-400">
+											Choose your delivery configuration.
+										</p>
+									</div>
+								</div>
+							</div>
+
+							<div className="w-full">
+								<div className="flex flex-wrap gap-6 justify-start">
+									<button
+										onClick={() => {
+											setDeliveryMethod('combined');
+											setTimeout(() => goToStep(4), 300);
+										}}
+										className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full md:w-[calc(33.333%-1rem)]"
+									>
+										<div className="flex gap-4 items-center h-full">
+											<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0 gap-1">
+												<Youtube className="h-6 w-6 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
+												<Fingerprint className="h-6 w-6 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
+											</div>
+											<div className="min-w-0 flex-1">
+												<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Configuration</div>
+												<div className="text-sm font-bold text-white truncate uppercase tracking-tight">YouTube + Content ID</div>
+												<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Description</div>
+												<div className="text-xs font-mono text-zinc-500 leading-tight">
+													Deliver to YouTube and enable fingerprinting
+												</div>
+											</div>
+										</div>
+									</button>
+
+									<button
+										onClick={() => {
+											setDeliveryMethod('video');
+											setTimeout(() => goToStep(4), 300);
+										}}
+										className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full md:w-[calc(33.333%-1rem)]"
+									>
+										<div className="flex gap-4 items-center h-full">
+											<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
+												<Youtube className="h-8 w-8 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
+											</div>
+											<div className="min-w-0 flex-1">
+												<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Configuration</div>
+												<div className="text-sm font-bold text-white truncate uppercase tracking-tight">YouTube Only</div>
+												<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Description</div>
+												<div className="text-xs font-mono text-zinc-500 leading-tight">
+													Deliver to YouTube without Content ID
+												</div>
+											</div>
+										</div>
+									</button>
+
+									<button
+										onClick={() => {
+											setDeliveryMethod('contentid');
+											setTimeout(() => goToStep(4), 300);
+										}}
+										className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full md:w-[calc(33.333%-1rem)]"
+									>
+										<div className="flex gap-4 items-center h-full">
+											<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
+												<Fingerprint className="h-8 w-8 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
+											</div>
+											<div className="min-w-0 flex-1">
+												<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Configuration</div>
+												<div className="text-sm font-bold text-white truncate uppercase tracking-tight">Content ID Only</div>
+												<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Description</div>
+												<div className="text-xs font-mono text-zinc-500 leading-tight">
+													Enable fingerprinting without delivery
+												</div>
+											</div>
+										</div>
+									</button>
+								</div>
+							</div>
 						</div>
 					</div>
-
-					<div className="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-4xl mx-auto">
-						<button
-							onClick={() => {
-								setDeliveryMethod('combined');
-								setTimeout(() => goToStep(4), 300);
-							}}
-							className={`flex flex-col rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 ${
-								deliveryMethod === 'combined'
-									? 'border-indigo-400 ring-indigo-300/60 bg-indigo-50/50 dark:bg-indigo-950/20'
-									: 'border-slate-200 hover:border-indigo-300 dark:border-slate-800 hover:shadow-lg hover:shadow-indigo-500/10 bg-white/70 dark:bg-slate-900/50'
-							}`}
-						>
-							<div className="flex gap-3 mb-3 align-top">
-								<div className="h-10 w-10 flex-shrink-0 rounded-lg bg-red-100 text-red-600 ring-1 ring-red-200 grid place-items-center dark:bg-red-600/20 dark:text-red-300 dark:ring-red-500/30">
-									<Youtube className="h-5 w-5" />
-								</div>
-								<div className="h-10 w-10 flex-shrink-0 rounded-lg bg-emerald-100 text-emerald-600 ring-1 ring-emerald-200 grid place-items-center dark:bg-emerald-600/20 dark:text-emerald-300 dark:ring-emerald-500/30">
-									<Fingerprint className="h-5 w-5" />
-								</div>
-							</div>
-							<div className="text-sm font-medium text-slate-800 dark:text-slate-100">YouTube + Content ID</div>
-							<div className="text-xs text-slate-500 dark:text-slate-400">Deliver to YouTube and enable fingerprinting</div>
-						</button>
-
-						<button
-							onClick={() => {
-								setDeliveryMethod('video');
-								setTimeout(() => goToStep(4), 300);
-							}}
-							className={`flex flex-col rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 ${
-								deliveryMethod === 'video'
-									? 'border-indigo-400 ring-indigo-300/60 bg-indigo-50/50 dark:bg-indigo-950/20'
-								: 'border-slate-200 hover:border-indigo-300 dark:border-slate-800 hover:shadow-lg hover:shadow-indigo-500/10 bg-white/70 dark:bg-slate-900/50'
-						}`}
-					>
-						<div className=" gap-3 mb-3 align-top">
-							<div className="h-10 w-10 flex-shrink-0 rounded-lg bg-red-100 text-red-600 ring-1 ring-red-200 grid place-items-center dark:bg-red-600/20 dark:text-red-300 dark:ring-red-500/30">
-								<Youtube className="h-5 w-5" />
-							</div>
-						</div>
-						<div className="text-sm font-medium text-slate-800 dark:text-slate-100">YouTube Only</div>
-						<div className="text-xs text-slate-500 dark:text-slate-400">Deliver to YouTube without Content ID</div>
-					</button>						<button
-							onClick={() => {
-								setDeliveryMethod('contentid');
-								setTimeout(() => goToStep(4), 300);
-							}}
-							className={`flex flex-col rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 ${
-								deliveryMethod === 'contentid'
-									? 'border-indigo-400 ring-indigo-300/60 bg-indigo-50/50 dark:bg-indigo-950/20'
-									: 'border-slate-200 hover:border-indigo-300 dark:border-slate-800 hover:shadow-lg hover:shadow-indigo-500/10 bg-white/70 dark:bg-slate-900/50'
-							}`}
-						>
-							<div className="flex gap-3 mb-3">
-								<div className="h-10 w-10 flex-shrink-0 rounded-lg bg-emerald-100 text-emerald-600 ring-1 ring-emerald-200 grid place-items-center dark:bg-emerald-600/20 dark:text-emerald-300 dark:ring-emerald-500/30">
-									<Fingerprint className="h-5 w-5" />
-								</div>
-							</div>
-							<div className="text-sm font-medium text-slate-800 dark:text-slate-100">Content ID Only</div>
-							<div className="text-xs text-slate-500 dark:text-slate-400">Enable fingerprinting without delivery</div>
-						</button>
-					</div>
-				</div>
 				)}
 
 			{/* Step 4: Select Channel */}
 			{step === 4 && (
-				<div className="max-w-4xl mx-auto space-y-8 py-12">
-				<div className="text-center space-y-4">
-					<p className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-						STEP 4 OF 5
-					</p>
-					<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100">
-						What channel do you want this release to be on?
-					</h2>
-					<div className="max-w-2xl mx-auto">
-						<p className="text-sm text-slate-600 dark:text-slate-400">
-							Pick a channel. You can search to narrow it down.
-						</p>
-					</div>
-				</div>					<div className="max-w-md mx-auto">
-						<input
-							type="text"
-							placeholder="Search channels..."
-							value={channelSearch}
-							onChange={(e) => setChannelSearch(e.target.value)}
-							className="w-full px-4 py-3 bg-slate-900 dark:bg-slate-900 border border-slate-700 dark:border-slate-700 text-slate-300 placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-						/>
-					</div>
-
-					<div className="flex flex-wrap gap-5 max-w-6xl mx-auto justify-center">
-						{loadingChannels ? (
-							<div className="w-full text-center py-12 text-slate-500 flex items-center justify-center gap-3">
-								<div className="w-5 h-5 border-2 border-slate-500 border-t-transparent rounded-full animate-spin"></div>
-								Loading channels...
-							</div>
-						) : filteredChannels.length === 0 ? (
-							<div className="w-full text-center py-12 text-slate-500">
-								No channels found
-							</div>
-						) : (
-							filteredChannels.map((channel) => (
-							<button
-								key={channel.id}
-								onClick={() => {
-									setSelectedChannelId(channel.id);
-									const orgId = typeof channel.organization === 'string' ? channel.organization : channel.organization?.id || channel.organization_id || '';
-									setSelectedChannelOrg(orgId);
-									setTimeout(() => goToStep(5), 300);
-								}}
-								className={`rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 w-full md:w-[calc(50%-0.625rem)] lg:w-[calc(33.333%-0.833rem)] ${
-									selectedChannelId === channel.id
-										? 'border-indigo-400 ring-indigo-300/60 bg-indigo-50/50 dark:bg-indigo-950/20'
-										: 'border-slate-200 hover:border-indigo-300 dark:border-slate-800 hover:shadow-lg hover:shadow-indigo-500/10 bg-white/70 dark:bg-slate-900/50'
-								}`}
-							>
-								<div className="flex items-center gap-3">
-									{channel.image_url ? (
-										<img
-											src={channel.image_url}
-											alt={channel.title}
-											referrerPolicy="no-referrer"
-											className="w-10 h-10 rounded-lg object-cover flex-shrink-0"
-										/>
-									) : (
-										<div className="w-10 h-10 rounded-lg bg-red-100 text-red-600 ring-1 ring-red-200 grid place-items-center flex-shrink-0 dark:bg-red-600/20 dark:text-red-300 dark:ring-red-500/30">
-											<Youtube className="w-5 h-5" />
-										</div>
-									)}
-									<div className="flex-1 min-w-0">
-										<div className="text-sm font-medium text-slate-800 dark:text-slate-100 mb-1 truncate">
-											{channel.title}
-										</div>
-										<div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-											{typeof channel.organization === 'object' && channel.organization?.name
-												? channel.organization.name
-												: channel.organization_name || 'No organization'}
-										</div>
-									</div>
+				<div className="w-full py-8">
+					<div className="flex flex-col gap-8 items-start">
+						<div className="w-full">
+							<div className="mb-4">
+								<p className="text-[10px] font-bold text-orange-600 uppercase tracking-widest mb-4">
+									STEP 4 OF 5
+								</p>
+								<h2 className="text-3xl font-bold text-white uppercase tracking-tight mb-4">
+									What channel do you want this release to be on?
+								</h2>
+								<div className="max-w-2xl space-y-1">
+									<p className="text-sm font-medium text-zinc-400">
+										Pick a channel. You can search to narrow it down.
+									</p>
 								</div>
-							</button>
-							))
-						)}
+							</div>
+
+							<div className="max-w-md mt-8">
+								<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">SEARCH CHANNELS</label>
+								<div className="relative group">
+									<svg className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+									<input
+										type="text"
+										placeholder="SEARCH CHANNELS..."
+										value={channelSearch}
+										onChange={(e) => setChannelSearch(e.target.value)}
+										className="w-full bg-transparent border-b border-zinc-800 pl-8 pr-3 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide uppercase"
+									/>
+								</div>
+							</div>
+						</div>
+
+						<div className="w-full">
+							<div className="flex flex-wrap gap-6 justify-start">
+								{loadingChannels ? (
+									<div className="w-full text-center py-12 text-zinc-500 flex items-center justify-center gap-3">
+										<div className="w-5 h-5 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin"></div>
+										Loading channels...
+									</div>
+								) : filteredChannels.length === 0 ? (
+									<div className="w-full text-center py-12 text-zinc-500">
+										No channels found
+									</div>
+								) : (
+									filteredChannels.map((channel) => (
+										<button
+											key={channel.id}
+											onClick={() => {
+												setSelectedChannelId(channel.id);
+												const orgId = typeof channel.organization === 'string' ? channel.organization : channel.organization?.id || channel.organization_id || '';
+												setSelectedChannelOrg(orgId);
+												setTimeout(() => goToStep(5), 300);
+											}}
+											className={`group text-left rounded-sm border p-4 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] ${
+												selectedChannelId === channel.id
+													? 'border-orange-600 bg-zinc-900'
+													: 'border-zinc-800 bg-black hover:bg-zinc-900/40'
+											}`}
+										>
+											<div className="flex gap-4 items-center h-full">
+												<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
+													{channel.image_url ? (
+														<img
+															src={channel.image_url}
+															alt={channel.title}
+															referrerPolicy="no-referrer"
+															className="w-full h-full object-cover"
+														/>
+													) : (
+														<Youtube className="h-8 w-8 text-zinc-700" />
+													)}
+												</div>
+												<div className="min-w-0 flex-1">
+													<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Channel</div>
+													<div className="text-sm font-bold text-white truncate uppercase tracking-tight">
+														{channel.title}
+													</div>
+													<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Organization</div>
+													<div className="text-xs font-mono text-zinc-500 leading-tight truncate">
+														{typeof channel.organization === 'object' && channel.organization?.name
+															? channel.organization.name
+															: channel.organization_name || 'No organization'}
+													</div>
+												</div>
+											</div>
+										</button>
+									))
+								)}
+							</div>
+						</div>
 					</div>
 				</div>
 			)}				{/* Step 5: Details */}
 			{step === 5 && (
-				<div className="max-w-4xl mx-auto space-y-8 py-12">
-				<div className="text-center space-y-4">
-					<p className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-						STEP 5 OF 5
-					</p>
-					<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100">
-						{deliveryType === 'music' ? 'Music Video Details' : 'Video Details'}
-					</h2>
-					<div className="max-w-2xl mx-auto">
-						<p className="text-sm text-slate-600 dark:text-slate-400">
-							Provide the required information for your delivery
-						</p>
-					</div>
-				</div>					<div className="space-y-6 max-w-4xl mx-auto">
+				<div className="w-full py-8">
+					<div className="flex flex-col gap-8 items-start">
+						<div className="w-full">
+							<div className="mb-4">
+								<p className="text-[10px] font-bold text-orange-600 uppercase tracking-widest mb-4">
+									STEP 5 OF 5
+								</p>
+								<h2 className="text-3xl font-bold text-white uppercase tracking-tight mb-4">
+									{deliveryType === 'music' ? 'Music Video Details' : 'Video Details'}
+								</h2>
+								<div className="max-w-2xl space-y-1">
+									<p className="text-sm font-medium text-zinc-400">
+										Provide the required information for your delivery
+									</p>
+								</div>
+							</div>
+						</div>
+
+						<div className="w-full max-w-4xl space-y-6">
 						{/* Web Video fields - shown for both 'web' type AND 'music' type */}
 						{(deliveryType === 'web' || deliveryType === 'music') && (
 							<>
 								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										Video Title <span className="text-red-500">*</span>
 									</label>
 									<input
 										type="text"
 										value={videoTitle}
 										onChange={(e) => setVideoTitle(e.target.value)}
-										className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+										className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 										required
 									/>
 								</div>
@@ -1233,19 +1302,19 @@ export default function Wizard() {
 				{deliveryMethod !== 'contentid' && (
 					<>
 								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										Description 
 									</label>
 									<textarea
 										value={description}
 										onChange={(e) => setDescription(e.target.value)}
 										rows={4}
-										className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent resize-none"
+										className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide resize-none"
 									/>
 								</div>
 
 						<div>
-							<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 								Thumbnail 
 								{thumbnailError && (
 									<span className="ml-2 text-red-400 text-xs normal-case">{thumbnailError}</span>
@@ -1254,7 +1323,7 @@ export default function Wizard() {
 							<div className="flex items-start gap-4">
 								<div className="flex-1">
 									<div className="flex items-center gap-2">
-										<label className="inline-block px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-sm font-medium hover:bg-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+										<label className="inline-block px-4 py-2 bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-sm text-[10px] font-bold uppercase tracking-widest cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
 											{thumbnailPreviewUrl ? 'Change' : 'Upload'}
 											<input
 												type="file"
@@ -1275,17 +1344,17 @@ export default function Wizard() {
 											<button
 												type="button"
 												onClick={handleRemoveThumbnail}
-												className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors"
+												className="px-4 py-2 bg-red-900/40 text-red-400 hover:bg-red-900/60 border border-red-900/50 text-[10px] font-bold uppercase tracking-widest rounded-sm transition-colors"
 											>
 												Remove
 											</button>
 										)}
 									</div>
 									{thumbnailUploading && (
-										<span className="text-sm text-blue-400 mt-2 block">Uploading...</span>
+										<span className="text-xs uppercase tracking-wide font-bold text-blue-400 mt-2 block">Uploading...</span>
 									)}
 									{thumbnailFile && !thumbnailUploading && (
-										<span className="text-sm text-green-400 mt-2 block">✓ {thumbnailFile.name}</span>
+										<span className="text-xs uppercase tracking-wide font-bold text-green-400 mt-2 block">✓ {thumbnailFile.name}</span>
 									)}
 								</div>
 								{thumbnailPreviewUrl && (
@@ -1293,20 +1362,20 @@ export default function Wizard() {
 										<img
 											src={thumbnailPreviewUrl}
 											alt="Thumbnail preview"
-											className="w-32 h-18 object-cover rounded-lg border border-slate-700"
+											className="w-32 h-18 object-cover rounded-sm border border-zinc-800"
 										/>
 									</div>
 								)}
 							</div>
 						</div>								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										<span className="inline-flex items-center gap-1">
 											Visibility <span className="text-red-500">*</span>
 											<div className="relative group inline-flex">
-												<Info className="h-3 w-3 text-slate-400 dark:text-slate-500 cursor-help" />
-												<div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 dark:bg-slate-700 text-white text-xs rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
+												<Info className="h-3 w-3 text-zinc-500 cursor-help" />
+												<div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
 													Impacts the actual release of the video on YouTube. You can either keep the video unlisted, make it public for it to go live immediately, or schedule it for some time in the future.
-													<div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900 dark:border-t-slate-700"></div>
+													<div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
 												</div>
 											</div>
 										</span>
@@ -1314,7 +1383,7 @@ export default function Wizard() {
 									<select
 										value={visibility}
 										onChange={(e) => setVisibility(e.target.value)}
-										className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+										className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 										required
 									>
 										{visibilityModes.length > 0 ? (
@@ -1336,7 +1405,7 @@ export default function Wizard() {
 								{visibility.toLowerCase() === 'scheduled' && (
 									<div className="grid grid-cols-1 md:grid-cols-3 gap-4">
 										<div>
-											<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+											<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 												Scheduled Date <span className="text-red-500">*</span>
 											</label>
 											<input
@@ -1346,13 +1415,13 @@ export default function Wizard() {
 													setScheduledDate(e.target.value);
 													logScheduleTimeRFC3339(e.target.value, scheduledTime, scheduledTimezone);
 												}}
-												className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+												className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 												required
 											/>
 										</div>
 
 										<div>
-											<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+											<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 												Scheduled Time <span className="text-red-500">*</span>
 											</label>
 											<input
@@ -1362,13 +1431,13 @@ export default function Wizard() {
 													setScheduledTime(e.target.value);
 													logScheduleTimeRFC3339(scheduledDate, e.target.value, scheduledTimezone);
 												}}
-												className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+												className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 												required
 											/>
 										</div>
 
 										<div>
-											<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+											<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 												Timezone <span className="text-red-500">*</span>
 											</label>
 											<select
@@ -1377,7 +1446,7 @@ export default function Wizard() {
 													setScheduledTimezone(e.target.value);
 													logScheduleTimeRFC3339(scheduledDate, scheduledTime, e.target.value);
 												}}
-												className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+												className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 												required
 											>
 												<option value="America/New_York">America/New York</option>
@@ -1457,15 +1526,15 @@ export default function Wizard() {
 					</>
 				)}
 								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										Keywords 
 									</label>
-									<div className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-lg focus-within:ring-2 focus-within:ring-indigo-400 focus-within:border-transparent min-h-[48px]">
+									<div className="w-full bg-transparent border-b border-zinc-800 py-2 min-h-[48px] focus-within:border-white transition-colors">
 										<div className="flex flex-wrap gap-2 items-center">
 											{keywords.map((keyword, idx) => (
 												<span
 													key={idx}
-													className="inline-flex items-center gap-1 px-3 py-1 bg-blue-900/30 text-blue-300 rounded-full text-sm"
+													className="inline-flex items-center gap-1 px-2 py-0.5 bg-zinc-800 text-zinc-300 text-xs font-bold tracking-wider rounded-sm"
 												>
 													{keyword}
 													<button
@@ -1502,7 +1571,7 @@ export default function Wizard() {
 													}
 												}}
 												placeholder={keywords.length === 0 ? "Type and enter a comma to add" : ""}
-												className="flex-1 min-w-[200px] bg-transparent text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
+												className="flex-1 min-w-[200px] bg-transparent text-sm text-white placeholder-zinc-700 outline-none font-medium tracking-wide"
 											/>
 										</div>
 									</div>
@@ -1510,14 +1579,14 @@ export default function Wizard() {
 
 				{deliveryMethod !== 'video' && (
 								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										<span className="inline-flex items-center gap-1">
 											Custom ID
 											<div className="relative group inline-flex">
-												<Info className="h-3 w-3 text-slate-400 dark:text-slate-500 cursor-help" />
-												<div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 dark:bg-slate-700 text-white text-xs rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
+												<Info className="h-3 w-3 text-zinc-500 cursor-help" />
+												<div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
 													A unique custom ID applied to the YouTube asset within Content ID set by you for internal use and asset identification.
-													<div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900 dark:border-t-slate-700"></div>
+													<div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
 												</div>
 											</div>
 										</span>
@@ -1526,7 +1595,7 @@ export default function Wizard() {
 										type="text"
 										value={customId}
 										onChange={(e) => setCustomId(e.target.value)}
-										className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+										className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 									/>
 								</div>
 
@@ -1534,13 +1603,13 @@ export default function Wizard() {
 				{deliveryMethod !== 'video' && (
 				<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 									<div>
-										<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+										<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 											Match Policy <span className="text-red-500">*</span>
 										</label>
 										<select
 											value={matchPolicy}
 											onChange={(e) => setMatchPolicy(e.target.value)}
-											className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+											className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide appearance-none"
 											required
 										>
 											<option value="Monetize">Monetize</option>
@@ -1550,35 +1619,35 @@ export default function Wizard() {
 									</div>
 
 									<div>
-										<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+										<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 											Territories <span className="text-red-500">*</span>
 										</label>
 										<div className="relative territories-dropdown">
 											<div
 												onClick={() => setTerritoriesDropdownOpen(!territoriesDropdownOpen)}
-												className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent min-h-[48px] flex items-center"
+												className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide cursor-pointer flex items-center"
 											>
 												{territories.length === 0 ? (
-													<span className="text-slate-400 dark:text-slate-500">Select territories...</span>
+													<span className="text-zinc-700">Select territories...</span>
 												) : territories.includes('Worldwide') ? (
-													<span className="text-slate-800 dark:text-slate-200">Worldwide</span>
+													<span className="text-white">Worldwide</span>
 												) : (
-													<span className="text-slate-800 dark:text-slate-200">{territories.length} {territories.length === 1 ? 'territory' : 'territories'} selected</span>
+													<span className="text-white">{territories.length} {territories.length === 1 ? 'territory' : 'territories'} selected</span>
 												)}
 											</div>
 											{territoriesDropdownOpen && (
-												<div className="absolute z-10 w-full mt-1 max-h-64 bg-slate-900 border border-slate-700 rounded-lg shadow-lg">
+												<div className="absolute z-10 w-full mt-1 max-h-64 bg-black border border-zinc-800 rounded-sm shadow-lg">
 													{territoriesList.length === 0 ? (
-														<div className="px-4 py-2 text-slate-500">Loading territories...</div>
+														<div className="px-4 py-2 text-zinc-500">Loading territories...</div>
 													) : (
 														<>
-															<div className="p-2 border-b border-slate-700">
+															<div className="p-2 border-b border-zinc-800">
 																<input
 																	type="text"
 																	value={territorySearch}
 																	onChange={(e) => setTerritorySearch(e.target.value)}
 																	placeholder="Search territories..."
-																	className="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+																	className="w-full px-3 py-2 bg-zinc-900 border border-zinc-800 rounded-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-orange-600 text-sm"
 																/>
 															</div>
 															<div className="max-h-52 overflow-auto p-2">
@@ -1621,10 +1690,10 @@ export default function Wizard() {
 																						setTerritories(newTerritories);
 																					}
 																				}}
-																				className={`px-3 py-2 rounded-lg cursor-pointer transition-all text-sm font-medium ${
+																				className={`px-3 py-2 rounded-sm cursor-pointer transition-all text-sm font-medium ${
 																					isSelected
-																						? 'bg-blue-600 text-white shadow-md'
-																						: 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+																						? 'bg-orange-600 text-white shadow-md'
+																						: 'bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white'
 																				}`}
 																			>
 																				{territory}
@@ -1643,14 +1712,14 @@ export default function Wizard() {
 				)}
 
 								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										<span className="inline-flex items-center gap-1">
 											Made for Kids?
 											<div className="relative group inline-flex">
-												<Info className="h-3 w-3 text-slate-400 dark:text-slate-500 cursor-help" />
-												<div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 dark:bg-slate-700 text-white text-xs rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
+												<Info className="h-3 w-3 text-zinc-500 cursor-help" />
+												<div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
 													Indicate whether or not the video is intentionally directed at a children audience. Videos marked as "Made for Kids" use contextual ads rather than personalized ones to protect children's privacy, which often results in significantly lower revenue. Choosing "Not Made for Kids" simply means your primary audience is not children—it doesn't imply your content is inappropriate, but rather that it is intended for a general or mature audience.
-													<div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900 dark:border-t-slate-700"></div>
+													<div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
 												</div>
 											</div>
 										</span>
@@ -1658,8 +1727,8 @@ export default function Wizard() {
 									<button
 										type="button"
 										onClick={() => setMadeForKids(!madeForKids)}
-										className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-slate-900 ${
-											madeForKids ? 'bg-blue-600' : 'bg-slate-700'
+										className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 focus:ring-offset-2 focus:ring-offset-black ${
+											madeForKids ? 'bg-orange-600' : 'bg-zinc-800'
 										}`}
 									>
 										<span
@@ -1676,20 +1745,20 @@ export default function Wizard() {
 						{deliveryType === 'music' && (
 							<>
 								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										Song Title <span className="text-red-500">*</span>
 									</label>
 									<input
 										type="text"
 										value={songTitle}
 										onChange={(e) => setSongTitle(e.target.value)}
-										className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+										className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 										required
 									/>
 								</div>
 
 								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										Main Artist(s) <span className="text-red-500">*</span>
 									</label>
 									{mainArtists.map((artist, idx) => (
@@ -1702,14 +1771,14 @@ export default function Wizard() {
 													newArtists[idx] = e.target.value;
 													setMainArtists(newArtists);
 												}}
-												className="flex-1 px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+												className="flex-1 bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 												required
 											/>
 											{mainArtists.length > 1 && (
 												<button
 													type="button"
 													onClick={() => setMainArtists(mainArtists.filter((_, i) => i !== idx))}
-													className="px-4 py-2 text-red-400 hover:bg-red-900/20 rounded-lg transition-colors"
+													className="px-4 py-2 text-red-400 hover:bg-red-900/20 rounded-sm text-[10px] font-bold uppercase tracking-widest transition-colors"
 												>
 													Remove
 												</button>
@@ -1719,14 +1788,14 @@ export default function Wizard() {
 									<button
 										type="button"
 										onClick={() => setMainArtists([...mainArtists, ''])}
-										className="text-sm text-blue-400 hover:text-blue-300 transition-colors"
+										className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 hover:text-white transition-colors py-2"
 									>
 										+ Add Artist
 									</button>
 								</div>
 
 								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										Featured Artist(s) 
 									</label>
 									{featuredArtists.map((artist, idx) => (
@@ -1739,12 +1808,12 @@ export default function Wizard() {
 													newArtists[idx] = e.target.value;
 													setFeaturedArtists(newArtists);
 												}}
-												className="flex-1 px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+												className="flex-1 bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 											/>
 											<button
 												type="button"
 												onClick={() => setFeaturedArtists(featuredArtists.filter((_, i) => i !== idx))}
-												className="px-4 py-2 text-red-400 hover:bg-red-900/20 rounded-lg transition-colors"
+												className="px-4 py-2 text-red-400 hover:bg-red-900/20 rounded-sm text-[10px] font-bold uppercase tracking-widest transition-colors"
 											>
 												Remove
 											</button>
@@ -1753,7 +1822,7 @@ export default function Wizard() {
 									<button
 										type="button"
 										onClick={() => setFeaturedArtists([...featuredArtists, ''])}
-										className="text-sm text-blue-400 hover:text-blue-300 transition-colors"
+										className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 hover:text-white transition-colors py-2"
 									>
 										+ Add Featured Artist
 									</button>
@@ -1761,13 +1830,13 @@ export default function Wizard() {
 
 				<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										Genre
 									</label>
 									<select
 										value={genre}
 										onChange={(e) => setGenre(e.target.value)}
-										className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+										className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 										
 									>
 										{genresList.map((genreItem) => (
@@ -1777,41 +1846,41 @@ export default function Wizard() {
 										))}
 									</select>
 								</div>									<div>
-										<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+										<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 											Subgenre 
 										</label>
 										<input
 											type="text"
 											value={subgenre}
 											onChange={(e) => setSubgenre(e.target.value)}
-											className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+											className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 										/>
 									</div>
 								</div>
 
 				<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 									<div>
-										<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+										<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 											Record Label
 										</label>
 										<input
 											type="text"
 											value={recordLabel}
 											onChange={(e) => setRecordLabel(e.target.value)}
-											className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+											className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 											
 										/>
 									</div>
 
 									<div>
-										<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+										<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 											<span className="inline-flex items-center gap-1">
 												Release Date <span className="text-red-500">*</span>
 												<div className="relative group inline-flex">
-													<Info className="h-3 w-3 text-slate-400 dark:text-slate-500 cursor-help" />
-													<div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 dark:bg-slate-700 text-white text-xs rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
+													<Info className="h-3 w-3 text-zinc-500 cursor-help" />
+													<div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
 														This is purely a metadata point for the music video. This date *does not* impact when the song goes live on YouTube. For that, change the <code>Visibility</code> input..
-														<div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900 dark:border-t-slate-700"></div>
+														<div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
 													</div>
 												</div>
 											</span>
@@ -1820,7 +1889,7 @@ export default function Wizard() {
 											type="date"
 											value={releaseDate}
 											onChange={(e) => setReleaseDate(e.target.value)}
-											className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+											className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 											required
 										/>
 									</div>
@@ -1828,7 +1897,7 @@ export default function Wizard() {
 
 				<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										Copyright Year
 										{copyrightYearError && (
 											<span className="ml-2 text-red-400 text-xs normal-case">{copyrightYearError}</span>
@@ -1868,33 +1937,33 @@ export default function Wizard() {
 										maxLength={4}
 										minLength={4}
 										pattern="\d{4}"
-										className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+										className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 										
 									/>
 								</div>									<div>
-										<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+										<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 											Copyright Text
 										</label>
 										<input
 											type="text"
 											value={copyrightText}
 											onChange={(e) => setCopyrightText(e.target.value)}
-											className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+											className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 											
 										/>
 									</div>
 								</div>
 
 								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										Composers 
 									</label>
-									<div className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-lg focus-within:ring-2 focus-within:ring-indigo-400 focus-within:border-transparent min-h-[48px]">
+									<div className="w-full bg-transparent border-b border-zinc-800 py-2 min-h-[48px] focus-within:border-white transition-colors">
 										<div className="flex flex-wrap gap-2 items-center">
 											{composers.map((composer, idx) => (
 												<span
 													key={idx}
-													className="inline-flex items-center gap-1 px-3 py-1 bg-blue-900/30 text-blue-300 rounded-full text-sm"
+													className="inline-flex items-center gap-1 px-2 py-0.5 bg-zinc-800 text-zinc-300 text-xs font-bold tracking-wider rounded-sm"
 												>
 													{composer}
 													<button
@@ -1931,22 +2000,22 @@ export default function Wizard() {
 													}
 												}}
 												placeholder={composers.length === 0 ? "Type and enter a comma to add" : ""}
-												className="flex-1 min-w-[200px] bg-transparent text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
+												className="flex-1 min-w-[200px] bg-transparent text-sm text-white placeholder-zinc-700 outline-none font-medium tracking-wide"
 											/>
 										</div>
 									</div>
 								</div>
 
 								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										Producers 
 									</label>
-									<div className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-lg focus-within:ring-2 focus-within:ring-indigo-400 focus-within:border-transparent min-h-[48px]">
+									<div className="w-full bg-transparent border-b border-zinc-800 py-2 min-h-[48px] focus-within:border-white transition-colors">
 										<div className="flex flex-wrap gap-2 items-center">
 											{producers.map((producer, idx) => (
 												<span
 													key={idx}
-													className="inline-flex items-center gap-1 px-3 py-1 bg-blue-900/30 text-blue-300 rounded-full text-sm"
+													className="inline-flex items-center gap-1 px-2 py-0.5 bg-zinc-800 text-zinc-300 text-xs font-bold tracking-wider rounded-sm"
 												>
 													{producer}
 													<button
@@ -1983,22 +2052,22 @@ export default function Wizard() {
 													}
 												}}
 												placeholder={producers.length === 0 ? "Type and enter a comma to add" : ""}
-												className="flex-1 min-w-[200px] bg-transparent text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
+												className="flex-1 min-w-[200px] bg-transparent text-sm text-white placeholder-zinc-700 outline-none font-medium tracking-wide"
 											/>
 										</div>
 									</div>
 								</div>
 
 								<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										Directors 
 									</label>
-									<div className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-lg focus-within:ring-2 focus-within:ring-indigo-400 focus-within:border-transparent min-h-[48px]">
+									<div className="w-full bg-transparent border-b border-zinc-800 py-2 min-h-[48px] focus-within:border-white transition-colors">
 										<div className="flex flex-wrap gap-2 items-center">
 											{directors.map((director, idx) => (
 												<span
 													key={idx}
-													className="inline-flex items-center gap-1 px-3 py-1 bg-blue-900/30 text-blue-300 rounded-full text-sm"
+													className="inline-flex items-center gap-1 px-2 py-0.5 bg-zinc-800 text-zinc-300 text-xs font-bold tracking-wider rounded-sm"
 												>
 													{director}
 													<button
@@ -2035,20 +2104,20 @@ export default function Wizard() {
 													}
 												}}
 												placeholder={directors.length === 0 ? "Type and enter a comma to add" : ""}
-												className="flex-1 min-w-[200px] bg-transparent text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
+												className="flex-1 min-w-[200px] bg-transparent text-sm text-white placeholder-zinc-700 outline-none font-medium tracking-wide"
 											/>
 										</div>
 									</div>
 								</div>
 
 							<div>
-								<label className="block text-sm font-medium text-slate-400 dark:text-slate-400 mb-2">
+								<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 									Parental Warning
 								</label>
 								<select
 									value={parentalWarning}
 									onChange={(e) => setParentalWarning(e.target.value)}
-									className="w-full px-4 py-3 bg-slate-900 dark:bg-slate-900 border border-slate-700 dark:border-slate-700 text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+									className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 								>
 									{parentalWarningsList
 										.filter((warning) => warning !== '')
@@ -2068,14 +2137,14 @@ export default function Wizard() {
 
 					<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 						<div>
-										<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+										<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 											<span className="inline-flex items-center gap-1">
 												Video ISRC <span className="text-red-500">*</span>
 												<div className="relative group inline-flex">
-													<Info className="h-3 w-3 text-slate-400 dark:text-slate-500 cursor-help" />
-													<div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 dark:bg-slate-700 text-white text-xs rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
+													<Info className="h-3 w-3 text-zinc-500 cursor-help" />
+													<div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
 														This is a music video specific ISRC code that is different from the song ISRC code. Make sure this code is unique to the music video.
-														<div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900 dark:border-t-slate-700"></div>
+														<div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
 													</div>
 												</div>
 											</span>
@@ -2119,14 +2188,14 @@ export default function Wizard() {
 												minLength={12}
 												pattern="[A-Z0-9]{12}"
 												disabled={videoISRCDisabled}
-												className="w-full pl-4 pr-2 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed"
+												className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide disabled:opacity-50 disabled:cursor-not-allowed"
 												required
 											/>
 										<button
 											type="button"
 											onClick={() => generateISRC('video')}
 											disabled={videoISRCDisabled}
-											className="inline-flex items-center justify-center gap-1.5 px-4 py-3 text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 border border-l-0 border-slate-200 dark:border-slate-800 rounded-r-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed dark:text-indigo-300 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50"
+											className="inline-flex items-center justify-center gap-1.5 px-4 py-2 border border-zinc-800 bg-zinc-900 text-[10px] font-bold uppercase tracking-widest text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 										>
 											<Sparkles className="h-3.5 w-3.5" />
 											Generate
@@ -2134,14 +2203,14 @@ export default function Wizard() {
 									</div>
 								</div>
 						<div>
-									<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										<span className="inline-flex items-center gap-1">
 											Audio ISRC <span className="text-red-500">*</span>
 											<div className="relative group inline-flex">
-												<Info className="h-3 w-3 text-slate-400 dark:text-slate-500 cursor-help" />
-												<div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 dark:bg-slate-700 text-white text-xs rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
+												<Info className="h-3 w-3 text-zinc-500 cursor-help" />
+												<div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
 													This is the same ISRC you used to deliver the song that is in the music video. It is the same one you used to deliver the song through your distributor to the platforms.
-													<div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900 dark:border-t-slate-700"></div>
+													<div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
 												</div>
 											</div>
 										</span>
@@ -2185,14 +2254,14 @@ export default function Wizard() {
 											minLength={12}
 											pattern="[A-Z0-9]{12}"
 											disabled={audioISRCDisabled}
-											className="w-full pl-4 pr-2 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed"
+											className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide disabled:opacity-50 disabled:cursor-not-allowed"
 									required
 								/>
 								<button
 									type="button"
 									onClick={() => generateISRC('audio')}
 									disabled={audioISRCDisabled}
-									className="inline-flex items-center justify-center gap-1.5 px-4 py-3 text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 border border-l-0 border-slate-200 dark:border-slate-800 rounded-r-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed dark:text-indigo-300 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50"
+									className="inline-flex items-center justify-center gap-1.5 px-4 py-2 border border-zinc-800 bg-zinc-900 text-[10px] font-bold uppercase tracking-widest text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 								>
 									<Sparkles className="h-3.5 w-3.5" />
 									Generate
@@ -2201,7 +2270,7 @@ export default function Wizard() {
 						</div>
 							</div>
 				<div>
-							<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 								UPC/EAN
 								{upcError && (
 									<span className="ml-2 text-red-400 text-xs normal-case">{upcError}</span>
@@ -2240,14 +2309,15 @@ export default function Wizard() {
 								}}
 								maxLength={13}
 								
-								className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 								required
 							/>
 						</div>
 					</>
 			)}
 			</div>
-		</div>
+					</div>
+				</div>
 
 		)}
 
@@ -2256,16 +2326,16 @@ export default function Wizard() {
 					{step > 1 && (
 						<button
 							onClick={handleBack}
-							className="flex items-center gap-2 px-4 py-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+							className="flex items-center gap-2 px-6 py-3 border border-zinc-800 bg-black hover:bg-zinc-900 text-zinc-400 hover:text-white text-[10px] font-bold uppercase tracking-widest rounded-sm transition-colors"
 						>
-							<ChevronLeft className="w-4 h-4" />
+							<ChevronLeft className="w-3 h-3" />
 							Back
 						</button>
 					)}
 
 					<button
 						onClick={() => navigate('/deliveries')}
-						className="flex items-center gap-2 px-4 py-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+						className="px-6 py-3 border border-zinc-800 bg-black hover:bg-zinc-900 text-zinc-400 hover:text-white text-[10px] font-bold uppercase tracking-widest rounded-sm transition-colors"
 					>
 						Cancel
 					</button>
@@ -2273,7 +2343,7 @@ export default function Wizard() {
 					{step === 5 && (
 						<button
 							onClick={handleNext}
-							className="inline-flex items-center justify-center gap-1.5 px-6 py-2.5 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+							className="inline-flex items-center justify-center gap-1.5 px-8 py-3 bg-orange-600 hover:bg-orange-500 text-black text-[10px] font-bold uppercase tracking-widest rounded-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 						>
 							Deliver
 						</button>
@@ -2283,26 +2353,26 @@ export default function Wizard() {
 
 			{/* Confirmation Dialog */}
 			{showConfirm && (
-				<div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-					<div className="bg-white dark:bg-slate-800 rounded-lg p-6 max-w-md w-full">
-						<h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
+				<div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+					<div className="bg-black border border-zinc-800 rounded-sm p-8 max-w-md w-full shadow-2xl">
+						<h3 className="text-xl font-bold uppercase text-white mb-4">
 							Confirm Delivery
 						</h3>
-						<p className="text-slate-600 dark:text-slate-400 mb-6">
+						<p className="text-sm font-medium text-zinc-400 mb-8 leading-relaxed">
 							Are you ready to submit this delivery? Please double-check all metadata since this will begin the upload and processing.
 						</p>
 						<div className="flex gap-3">
 							<button
 								onClick={() => setShowConfirm(false)}
 								disabled={isSubmitting}
-								className="flex-1 px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-50"
+								className="flex-1 px-4 py-3 border border-zinc-800 bg-black hover:bg-zinc-900 text-zinc-400 hover:text-white text-[10px] font-bold uppercase tracking-widest rounded-sm transition-colors disabled:opacity-50"
 							>
 								Cancel
 							</button>
 							<button
 								onClick={handleSubmit}
 								disabled={isSubmitting}
-								className="flex-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+								className="flex-1 px-4 py-3 bg-orange-600 hover:bg-orange-500 text-black text-[10px] font-bold uppercase tracking-widest rounded-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 							>
 								{isSubmitting ? 'Submitting...' : 'Confirm'}
 							</button>

@@ -1,4 +1,4 @@
-import { UploadCloud, Video, Library, Truck, Music, Info } from 'lucide-react';
+import { UploadCloud, Video, Truck, Music, Info } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useBlocker, useNavigate } from 'react-router-dom';
 import { getCookie } from '@/api/data';
@@ -105,21 +105,21 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 	}, []);
 
 	return (
-		<div className="w-full">
-			<div className="overflow-hidden rounded-lg ring-1 ring-slate-200 dark:ring-slate-800 bg-slate-100 dark:bg-slate-800" style={{ aspectRatio: '16 / 9' }}>
+		<div className="w-full h-full">
+			<div className="overflow-hidden bg-zinc-950 aspect-video relative group-hover:opacity-90 transition-opacity">
 				{loading ? (
-					<div className="w-full h-full animate-pulse bg-slate-200/80 dark:bg-slate-700/60" />
+					<div className="w-full h-full animate-pulse bg-zinc-800" />
 				) : err ? (
-					<div className="w-full h-full grid place-items-center text-slate-400">
+					<div className="w-full h-full grid place-items-center text-zinc-600 bg-zinc-900">
 						<div className="text-center">
-							<Video className="h-6 w-6 mx-auto mb-1 opacity-50" />
-							<div className="text-[10px] text-slate-500">{err}</div>
+							<Video className="h-6 w-6 mx-auto mb-1 opacity-20" />
+							<div className="text-[10px] uppercase font-bold tracking-widest">{err}</div>
 						</div>
 					</div>
 				) : url ? (
 					<>
 						{!videoReady && (
-							<div className="w-full h-full animate-pulse bg-slate-200/80 dark:bg-slate-700/60" />
+							<div className="w-full h-full animate-pulse bg-zinc-800" />
 						)}
 						<video
 							ref={videoRef}
@@ -135,8 +135,8 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 						/>
 					</>
 				) : (
-					<div className="w-full h-full grid place-items-center text-slate-400">
-						<Video className="h-6 w-6" />
+					<div className="w-full h-full grid place-items-center text-zinc-700 bg-zinc-900">
+						<Video className="h-6 w-6 opacity-20" />
 					</div>
 				)}
 			</div>
@@ -170,21 +170,21 @@ const VideoCreationProgress = React.memo(function VideoCreationProgress({ create
 	}, [createdAt]);
 
 	return (
-		<div className="w-full">
-			<div className="overflow-hidden rounded-lg ring-1 ring-slate-200 dark:ring-slate-800 bg-slate-100 dark:bg-slate-800" style={{ aspectRatio: '16 / 9' }}>
+		<div className="w-full h-full">
+			<div className="overflow-hidden bg-zinc-900/50 aspect-video ring-0 rounded-none border border-zinc-800 text-white">
 				<div className="w-full h-full flex flex-col items-center justify-center p-4">
 					<div className="text-center mb-3">
-						<Video className="h-6 w-6 mx-auto mb-1 text-indigo-500 dark:text-indigo-400" />
-						<div className="text-xs font-medium text-slate-700 dark:text-slate-300">Creating video...</div>
+						<Video className="h-6 w-6 mx-auto mb-1 text-orange-600 animate-pulse" />
+						<div className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Creating video...</div>
 					</div>
 					<div className="w-full max-w-[80%]">
-						<div className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+						<div className="h-1 bg-zinc-800 rounded-none overflow-hidden">
 							<div 
-								className="h-full bg-indigo-500 dark:bg-indigo-400 transition-all duration-1000 ease-linear"
+								className="h-full bg-orange-600 transition-all duration-1000 ease-linear"
 								style={{ width: `${progress}%` }}
 							/>
 						</div>
-						<div className="text-[10px] text-center mt-1 text-slate-500 dark:text-slate-400">
+						<div className="text-[8px] font-bold text-center mt-1 text-zinc-500">
 							{Math.round(progress)}%
 						</div>
 					</div>
@@ -891,9 +891,23 @@ export default function ContentLibrary() {
 	};
 
 	const Pagination = () => (
-		<div className="flex items-center gap-1 text-xs">
-			<button onClick={gotoPrev} disabled={!canPrev} className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/60"><span className="sr-only">Previous</span><svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5l-5 5 5 5"/></svg></button>
-			<button onClick={gotoNext} disabled={!canNext} className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/60"><span className="sr-only">Next</span><svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5"/></svg></button>
+		<div className="flex items-center gap-2 text-xs">
+			<button 
+				onClick={gotoPrev} 
+				disabled={!canPrev} 
+				className="h-8 w-8 inline-flex items-center justify-center border border-zinc-800 bg-transparent text-zinc-500 hover:bg-white hover:text-black hover:border-white transition-all duration-200 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 disabled:hover:border-zinc-800"
+			>
+				<span className="sr-only">Previous</span>
+				<svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5l-5 5 5 5"/></svg>
+			</button>
+			<button 
+				onClick={gotoNext} 
+				disabled={!canNext} 
+				className="h-8 w-8 inline-flex items-center justify-center border border-zinc-800 bg-transparent text-zinc-500 hover:bg-white hover:text-black hover:border-white transition-all duration-200 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 disabled:hover:border-zinc-800"
+			>
+				<span className="sr-only">Next</span>
+				<svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5"/></svg>
+			</button>
 		</div>
 	);
 
@@ -916,40 +930,39 @@ export default function ContentLibrary() {
 	};
 
 	return (
-		<div className="w-full mx-auto p-6">
+		<div className="w-full mx-auto p-8 bg-black min-h-screen text-zinc-300 font-sans selection:bg-orange-900 selection:text-white">
 					{/* Page title with icon (match Organizations/Users style) */}
-					<div className="mb-5 flex items-center gap-3">
-						<div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
-							<Library className="h-5 w-5" />
-						</div>
+					<div className="mb-8 flex items-end justify-between border-b border-zinc-900 pb-6">
 						<div>
-							<h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">Content Library</h1>
-									<p className="text-xs text-slate-500 dark:text-slate-400">Manage your content within the Matter ecosystem</p>
+							<h1 className="text-3xl font-bold text-white tracking-tight uppercase flex items-center gap-2">
+								<span className="text-orange-600">CONTENT</span> LIBRARY
+							</h1>
+							<p className="text-[10px] font-bold text-zinc-500 tracking-[0.2em] mt-2 uppercase">Manage your assets</p>
 						</div>
 					</div>
 
 			{/* Top action: Upload Video & Create Audio Video */}
-			<div className="mb-6">
+			<div className="mb-8">
 				<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 					<button
 						type="button"
 						onClick={handleClickUpload}
 						disabled={uploading}
-						className="relative w-full inline-flex items-center justify-center gap-3 overflow-hidden rounded-2xl bg-indigo-600 px-6 py-4 text-lg font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/50 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/60 active:bg-indigo-800 disabled:opacity-70 disabled:cursor-not-allowed dark:bg-indigo-600 dark:hover:bg-indigo-500"
+						className="relative w-full inline-flex items-center justify-center gap-3 overflow-hidden rounded-sm bg-white px-6 py-4 text-sm font-bold tracking-widest uppercase text-black shadow-none hover:bg-zinc-200 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200"
 					>
 						{/* Determinate progress background inside the button */}
 						{uploading && (
 							<span
 								aria-hidden
-								className="absolute left-0 top-0 bottom-0 bg-indigo-500/40 dark:bg-indigo-700/40"
+								className="absolute left-0 top-0 bottom-0 bg-orange-500/20"
 								style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
 							/>
 						)}
 						<span className="relative z-10 inline-flex items-center gap-2">
 							{uploading ? (
-								<svg className="h-5 w-5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+								<svg className="h-5 w-5 animate-spin text-orange-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
 							) : (
-								<UploadCloud className="h-6 w-6" />
+								<UploadCloud className="h-5 w-5" />
 							)}
 							<span className="truncate">
 								{uploading ? `Uploading ${Math.round(progress)}%` : 'Upload Video'}
@@ -960,10 +973,10 @@ export default function ContentLibrary() {
 					<button
 						type="button"
 						onClick={() => setCreateAudioVideoOpen(true)}
-						className="relative w-full inline-flex items-center justify-center gap-3 overflow-hidden rounded-2xl bg-indigo-600 px-6 py-4 text-lg font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/50 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/60 active:bg-indigo-800 disabled:opacity-70 disabled:cursor-not-allowed dark:bg-indigo-600 dark:hover:bg-indigo-500"
+						className="relative w-full inline-flex items-center justify-center gap-3 overflow-hidden rounded-sm bg-zinc-900 px-6 py-4 text-sm font-bold tracking-widest uppercase text-white border border-zinc-800 hover:bg-zinc-800 hover:border-zinc-700 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200"
 					>
 						<span className="relative z-10 inline-flex items-center gap-2">
-							<Music className="h-6 w-6" />
+							<Music className="h-5 w-5" />
 							<span className="truncate">Create Audio Video</span>
 						</span>
 					</button>
@@ -991,151 +1004,158 @@ export default function ContentLibrary() {
 			</div>
 
 		{/* Search bar and Month/Year Filter */}
-		<div className="mb-4 flex items-end gap-3">
+		<div className="mb-8 flex items-end gap-6">
 			<div className="relative flex-1">
-				<label className="block text-[10px] font-medium uppercase tracking-wide text-transparent mb-1">SEARCH</label>
-				<div className="relative">
-					<svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+				<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">SEARCH</label>
+				<div className="relative group">
+					<svg className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
 					<input
 						value={search}
 						onChange={(e) => setSearch(e.target.value)}
-						placeholder="Search videos…"
-						className="w-full rounded-lg bg-white border border-slate-300 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
+						placeholder="SEARCH CONTENT..."
+						className="w-full bg-transparent border-b border-zinc-800 pl-8 pr-3 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 					/>
 				</div>
 			</div>
 			<div className="flex flex-col">
-				<label htmlFor="month-year-filter" className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">FILTER BY MONTH</label>
+				<label htmlFor="month-year-filter" className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">FILTER BY MONTH</label>
 				<select
 					id="month-year-filter"
 					value={selectedMonthYear}
 					onChange={(e) => setSelectedMonthYear(e.target.value)}
-					className="min-w-[180px] h-[38px] rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+					className="min-w-[180px] h-[38px] bg-transparent border-b border-zinc-800 text-white text-sm focus:outline-none focus:border-white transition-colors font-medium cursor-pointer"
 				>
 					{generateMonthYearOptions().map((option) => (
-						<option key={option.value} value={option.value}>
+						<option key={option.value} value={option.value} className="bg-black text-white">
 							{option.label}
 						</option>
 					))}
 				</select>
 			</div>
 			<div className="flex flex-col">
-				<label htmlFor="order-by-filter" className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">ORDER BY</label>
+				<label htmlFor="order-by-filter" className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">ORDER BY</label>
 				<select
 					id="order-by-filter"
 					value={orderBy}
 					onChange={(e) => setOrderBy(e.target.value)}
-					className="min-w-[180px] h-[38px] rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
+					className="min-w-[180px] h-[38px] bg-transparent border-b border-zinc-800 text-white text-sm focus:outline-none focus:border-white transition-colors font-medium cursor-pointer"
 				>
-					<option value="updated_at">Last Updated Date</option>
-					<option value="created_at">Created Date</option>
-					<option value="name">Name</option>
+					<option value="updated_at" className="bg-black text-white">Last Updated Date</option>
+					<option value="created_at" className="bg-black text-white">Created Date</option>
+					<option value="name" className="bg-black text-white">Name</option>
 				</select>
 			</div>
 			</div>			{/* Cards container */}
-		<div className="rounded-2xl border bg-white/70 backdrop-blur shadow-xl min-h-[300px] border-slate-200 dark:border-slate-800 dark:bg-slate-950/70">
-			<div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800">
-				<div className="flex items-center justify-between">
-					<div className="text-xs text-slate-500 dark:text-slate-400">{!loadingItems && items.length === 0 ? 'No items' : renderCountText()}</div>
+		<div className="min-h-[300px]">
+			<div className="px-1 py-4 mb-4">
+				<div className="flex items-center justify-between text-zinc-500 font-medium text-xs tracking-wide uppercase">
+					<div>{!loadingItems && items.length === 0 ? 'No items' : renderCountText()}</div>
 					{!loadingItems && items && items.length > 0 && <Pagination />}
 				</div>
-			</div>				<div className="p-4">
+			</div>				<div className="">
 					{loadingItems ? (
-						<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+						<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
 							{Array.from({ length: 8 }).map((_, i) => (
-								<div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 p-4 shadow-sm">
-									<div className="h-12 w-12 rounded-lg bg-slate-200/80 dark:bg-slate-700/60 mb-3" />
-									<div className="h-4 w-3/5 rounded bg-slate-200/80 dark:bg-slate-700/60 mb-2" />
-									<div className="h-3 w-4/5 rounded bg-slate-200/70 dark:bg-slate-700/50" />
+								<div key={i} className="animate-pulse">
+									<div className="aspect-video w-full bg-zinc-900 mb-4" />
+									<div className="h-4 w-3/5 bg-zinc-900 mb-2" />
+									<div className="h-3 w-4/5 bg-zinc-900" />
 								</div>
 							))}
 						</div>
 				) : itemsError ? (
-					<div className="text-sm text-rose-600 dark:text-rose-400">{itemsError}</div>
+					<div className="text-sm text-rose-500 font-bold uppercase tracking-wide">{itemsError}</div>
 				) : items.length === 0 ? (
-					<div className="text-sm text-slate-500 dark:text-slate-400">No content</div>
+					<div className="text-sm text-zinc-600 font-bold uppercase tracking-wide">No content</div>
 				) : (
-						<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+						<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-12 gap-x-8">
 							{items.map((item) => (
-								<div key={(item.id ?? item.filepath) as React.Key} className="group rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 p-4 shadow-sm hover:shadow-md transition-shadow">
-									<div className="flex flex-col gap-2">
+								<div key={(item.id ?? item.filepath) as React.Key} className="group relative">
+									<div className="mb-4 transition-transform duration-300 group-hover:scale-[1.02]">
 										{(item.filepath === 'AV_IN_PROGRESS' || item.filepath === 'AV_IN_PROCESS') && item.duration === 0 && item.filesize === 0 ? (
 											<VideoCreationProgress createdAt={item.created_at} />
 										) : (
 											<VideoPreview filepath={item.filepath} />
 										)}
-										<div className="min-w-0">
-											<div className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">Name</div>
-											<div className="text-sm font-semibold text-slate-800 truncate dark:text-slate-100" title={item.name}>{item.name || 'Untitled'}</div>
-											<div className="mt-2 text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">Filename</div>
-											<div className="text-xs text-slate-500 truncate dark:text-slate-400" title={getFilenameFromPath(item.filepath)}>{getFilenameFromPath(item.filepath)}</div>
-											<div className="mt-2 grid grid-cols-2 gap-2">
-												<div>
-													<div className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">Updated On</div>
-													<div className="text-xs text-slate-500 dark:text-slate-400">{formatDate(item.updated_at)}</div>
-												</div>
-												<div>
-													<div className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">Created On</div>
-													<div className="text-xs text-slate-500 dark:text-slate-400">{formatDate(item.created_at)}</div>
-												</div>
+									</div>
+									<div className="min-w-0 flex flex-col gap-1">
+										<div className="flex justify-between items-baseline">
+											<div className="text-[10px] font-bold uppercase tracking-widest text-orange-600">Video</div>
+											<div className="text-[10px] font-bold uppercase tracking-widest text-zinc-600">{new Date(item.created_at || '').getFullYear() || '---'}</div>
+										</div>
+										<div className="text-xl font-bold text-white truncate leading-normal" title={item.name}>{item.name || 'Untitled'}</div>
+										<div className="text-[10px] font-bold tracking-widest text-zinc-500 truncate" title={getFilenameFromPath(item.filepath)}>{getFilenameFromPath(item.filepath)}</div>
+										
+										{/* Detailed metadata - keep strictly functionally available but styled subtly */}
+										<div className="mt-4 grid grid-cols-4 gap-2 border-t border-zinc-900 pt-3 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+											<div>
+												<div className="text-[9px] uppercase tracking-widest text-zinc-600 mb-0.5">Updated</div>
+												<div className="text-[10px] text-zinc-400 font-mono">{formatDate(item.updated_at).split(' ')[0]}</div>
 											</div>
-											<div className="mt-2 grid grid-cols-2 gap-2">
-												<div>
-													<div className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">Duration</div>
-													<div className="text-xs text-slate-500 dark:text-slate-400">{formatDuration(item.duration)}</div>
-												</div>
-												<div>
-													<div className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">File Size</div>
-													<div className="text-xs text-slate-500 dark:text-slate-400">{formatFileSize(item.filesize)}</div>
-												</div>
+											<div>
+												<div className="text-[9px] uppercase tracking-widest text-zinc-600 mb-0.5">Created</div>
+												<div className="text-[10px] text-zinc-400 font-mono">{formatDate(item.created_at).split(' ')[0]}</div>
+											</div>
+											<div>
+												<div className="text-[9px] uppercase tracking-widest text-zinc-600 mb-0.5">Duration</div>
+												<div className="text-[10px] text-zinc-400 font-mono">{formatDuration(item.duration)}</div>
+											</div>
+											<div>
+												<div className="text-[9px] uppercase tracking-widest text-zinc-600 mb-0.5">Filesize</div>
+												<div className="text-[10px] text-zinc-400 font-mono">{formatFileSize(item.filesize)}</div>
 											</div>
 										</div>
-										<div className="mt-3 flex items-center gap-2">
+										
+										<div className="mt-4 flex items-center gap-3">
 											{!(getFilenameFromPath(item.filepath) === 'AV_IN_PROCESS' && item.duration === 0 && item.filesize === 0) && (
 												<button
 													type="button"
 													onClick={() => navigate('/deliveries/new', { state: { preselectedVideo: item } })}
-													className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 shadow-sm hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 dark:border-indigo-400/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+													className="inline-flex justify-center items-center gap-2 border border-zinc-800 bg-transparent px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-400 hover:bg-white hover:text-black hover:border-white transition-all duration-200"
 												>
-													<Truck className="h-3.5 w-3.5" />
+													<Truck className="h-3 w-3" />
 													Deliver
 												</button>
 											)}
-											{!((item.filepath === 'AV_IN_PROGRESS' || item.filepath === 'AV_IN_PROCESS') && item.duration === 0 && item.filesize === 0) && (
-												<button
-													type="button"
-													onClick={() => openRename(item)}
-													className="inline-flex items-center rounded-lg border border-slate-300 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400/50 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
-												>
-													Rename
-												</button>
-											)}
-											{!((item.filepath === 'AV_IN_PROGRESS' || item.filepath === 'AV_IN_PROCESS') && item.duration === 0 && item.filesize === 0) && (
-												<button
-													type="button"
-													onClick={() => openDelete(item)}
-													disabled={item.id == null || deletingIds.has(item.id)}
-													className="inline-flex items-center rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 shadow-sm hover:bg-rose-100 focus:outline-none focus:ring-2 focus:ring-rose-400/40 disabled:opacity-60 disabled:cursor-not-allowed dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
-												>
-													{deletingIds.has(item.id as any) ? (
-														<>
-															<svg className="mr-1 h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
-															Deleting…
-														</>
-													) : 'Delete'}
-												</button>
-											)}
+											<div className="flex gap-2">
+												{!((item.filepath === 'AV_IN_PROGRESS' || item.filepath === 'AV_IN_PROCESS') && item.duration === 0 && item.filesize === 0) && (
+													<button
+														type="button"
+														onClick={() => openRename(item)}
+														className="inline-flex justify-center items-center gap-2 border border-zinc-800 bg-transparent px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-400 hover:bg-white hover:text-black hover:border-white transition-all duration-200"
+														title="Rename"
+													>
+														<svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+														Rename
+													</button>
+												)}
+												{!((item.filepath === 'AV_IN_PROGRESS' || item.filepath === 'AV_IN_PROCESS') && item.duration === 0 && item.filesize === 0) && (
+													<button
+														type="button"
+														onClick={() => openDelete(item)}
+														disabled={item.id == null || deletingIds.has(item.id)}
+														className="p-2 border border-zinc-800 text-zinc-500 hover:text-rose-500 hover:border-rose-500 transition-colors disabled:opacity-30"
+														title="Delete"
+													>
+														{deletingIds.has(item.id as any) ? (
+															<svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+														) : (
+															<svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+														)}
+													</button>
+												)}
+											</div>
 										</div>
 									</div>
-										</div>
+								</div>
 							))}
 						</div>
 					)}
 				</div>
 
-				<div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50">
-					<div className="flex items-center justify-between">
-						<div className="text-xs text-slate-500 dark:text-slate-400">{!loadingItems && items.length === 0 ? 'No items' : renderCountText()}</div>
+				<div className="mt-8 pt-4 border-t border-zinc-900">
+					<div className="flex items-center justify-between text-zinc-600 font-medium text-xs tracking-wide uppercase">
+						<div>{!loadingItems && items.length === 0 ? 'No items' : renderCountText()}</div>
 						{!loadingItems && items && items.length > 0 && <Pagination />}
 					</div>
 				</div>
@@ -1144,29 +1164,29 @@ export default function ContentLibrary() {
 			{/* Rename Modal */}
 			{renameOpen && (
 				<div className="fixed inset-0 z-40">
-					<div className="absolute inset-0 bg-black/40" onClick={closeRename} />
+					<div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={closeRename} />
 					<div className="absolute inset-0 grid place-items-center p-4">
-						<div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-4 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-							<h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Rename</h2>
-							<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Update the display name for this video.</p>
+						<div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-none border border-zinc-800 bg-black p-6 shadow-2xl">
+							<h2 className="text-xl font-bold uppercase text-white mb-1">Rename</h2>
+							<p className="text-[10px] uppercase tracking-widest text-zinc-500 mb-6">Update the display name for this video.</p>
 							<div className="mt-3">
-								<label className="block text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">New name</label>
+								<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">New name</label>
 								<input
 									autoFocus
 									value={renameValue}
 									onChange={(e) => setRenameValue(e.target.value)}
 									onKeyDown={(e) => { if (e.key === 'Enter') submitRename(); if (e.key === 'Escape') closeRename(); }}
-									className="w-full rounded-lg border border-slate-300 bg-white/70 px-3 py-2 text-sm text-slate-800 shadow-inner outline-none backdrop-blur placeholder:text-slate-400 focus:border-slate-400 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-slate-500"
-									placeholder="Enter a new name"
+									className="w-full bg-zinc-900 border-none px-4 py-3 text-sm text-white font-bold outline-none placeholder:text-zinc-700 focus:ring-1 focus:ring-orange-600 rounded-none"
+									placeholder="ENTER A NEW NAME"
 								/>
-								{renameError && <div className="mt-2 text-xs text-rose-600 dark:text-rose-400">{renameError}</div>}
+								{renameError && <div className="mt-2 text-xs text-rose-500 font-bold uppercase">{renameError}</div>}
 							</div>
-							<div className="mt-4 flex justify-end gap-2">
+							<div className="mt-8 flex justify-end gap-3">
 								<button
 									type="button"
 									onClick={closeRename}
 									disabled={renaming}
-									className="inline-flex items-center rounded-lg border border-slate-300 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300/60 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
+									className="px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500 hover:text-white transition-colors"
 								>
 									Cancel
 								</button>
@@ -1174,14 +1194,9 @@ export default function ContentLibrary() {
 									type="button"
 									onClick={submitRename}
 									disabled={renaming || !renameValue.trim()}
-									className="inline-flex items-center rounded-lg border border-indigo-500 bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/60 disabled:opacity-60"
+									className="px-6 py-2 bg-white text-black text-[10px] font-bold uppercase tracking-widest hover:bg-zinc-200 disabled:opacity-50"
 								>
-									{renaming ? (
-										<>
-											<svg className="mr-1 h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
-											Saving…
-										</>
-									) : 'Save'}
+									{renaming ? 'Saving…' : 'Save'}
 								</button>
 							</div>
 						</div>
@@ -1192,21 +1207,21 @@ export default function ContentLibrary() {
 					{/* Delete Confirm Modal */}
 					{deleteOpen && (
 						<div className="fixed inset-0 z-40">
-							<div className="absolute inset-0 bg-black/40" onClick={closeDelete} />
+							<div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={closeDelete} />
 							<div className="absolute inset-0 grid place-items-center p-4">
-								<div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-4 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-									<h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Delete Video</h2>
-									<p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+								<div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-none border border-zinc-800 bg-black p-6 shadow-2xl">
+									<h2 className="text-xl font-bold uppercase text-white mb-4">Delete Video</h2>
+									<p className="text-sm font-medium text-zinc-400 mb-6 leading-relaxed">
 										Are you sure you want to delete
-										{` "${deleteTarget?.name || getFilenameFromPath(deleteTarget?.filepath || '')}"`}? This action cannot be undone.
+										<span className="text-white font-bold ml-1">{`"${deleteTarget?.name || getFilenameFromPath(deleteTarget?.filepath || '')}"`}</span>? This action cannot be undone.
 									</p>
-									{deleteError && <div className="mt-2 text-xs text-rose-600 dark:text-rose-400">{deleteError}</div>}
-									<div className="mt-4 flex justify-end gap-2">
+									{deleteError && <div className="mt-2 text-xs text-rose-500 font-bold uppercase mb-4">{deleteError}</div>}
+									<div className="flex justify-end gap-3">
 										<button
 											type="button"
 											onClick={closeDelete}
 											disabled={deletingConfirm}
-											className="inline-flex items-center rounded-lg border border-slate-300 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300/60 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
+											className="px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500 hover:text-white transition-colors"
 										>
 											Cancel
 										</button>
@@ -1214,14 +1229,9 @@ export default function ContentLibrary() {
 											type="button"
 											onClick={confirmDelete}
 											disabled={deletingConfirm || (deleteTarget?.id != null && deletingIds.has(deleteTarget.id))}
-											className="inline-flex items-center rounded-lg border border-rose-500 bg-rose-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-400/60 disabled:opacity-60"
+											className="px-6 py-2 bg-rose-600 text-white text-[10px] font-bold uppercase tracking-widest hover:bg-rose-700 disabled:opacity-50"
 										>
-											{deletingConfirm ? (
-												<>
-													<svg className="mr-1 h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
-													Deleting…
-												</>
-											) : 'Delete'}
+											{deletingConfirm ? 'Deleting…' : 'Delete'}
 										</button>
 									</div>
 								</div>
@@ -1232,15 +1242,15 @@ export default function ContentLibrary() {
 			{/* Create Audio Video Modal */}
 			{createAudioVideoOpen && (
 				<div className="fixed inset-0 z-40">
-					<div className="absolute inset-0 bg-black/40" onClick={closeCreateAudioVideo} />
+					<div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={closeCreateAudioVideo} />
 					<div className="absolute inset-0 grid place-items-center p-4">
-						<div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-							<h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-4">Create Audio Video</h2>
+						<div role="dialog" aria-modal="true" className="w-full max-w-md rounded-none border border-zinc-800 bg-black p-8 shadow-2xl">
+							<h2 className="text-xl font-bold uppercase text-white mb-6">Create Audio Video</h2>
 							
 							{createSuccess ? (
-								<div className="space-y-4">
-									<div className="rounded-xl bg-green-50 p-4 dark:bg-green-900/20 border border-green-200 dark:border-green-800">
-										<p className="text-sm text-green-800 dark:text-green-200">
+								<div className="space-y-6">
+									<div className="bg-zinc-900 p-4 border border-zinc-800">
+										<p className="text-sm font-medium text-zinc-300">
 											Your audio video is being created. This process can take anywhere from 15 minutes to 2 hours depending on the quality level of the visual and audio components. Check back later to review it and deliver it.
 										</p>
 									</div>
@@ -1248,7 +1258,7 @@ export default function ContentLibrary() {
 										<button
 											type="button"
 											onClick={closeCreateAudioVideo}
-											className="inline-flex items-center rounded-lg border border-slate-300 bg-white/70 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300/60 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
+											className="px-6 py-2 bg-white text-black text-[10px] font-bold uppercase tracking-widest hover:bg-zinc-200"
 										>
 											Close
 										</button>
@@ -1256,32 +1266,31 @@ export default function ContentLibrary() {
 								</div>
 							) : (
 								<>
-									<div className="space-y-4">
+									<div className="space-y-6">
 										{/* Video Name */}
 										<div>
-											<label htmlFor="video-name" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-												Video Name <span className="text-rose-500">*</span>
+											<label htmlFor="video-name" className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">
+												Video Name
 											</label>
 											<input
 												id="video-name"
 												type="text"
 												value={videoName}
 												onChange={(e) => setVideoName(e.target.value)}
-												placeholder="Enter video name"
+												placeholder="ENTER VIDEO NAME"
 												required
-												className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500"
+												className="w-full bg-zinc-900 border-none px-4 py-3 text-sm text-white font-medium outline-none placeholder:text-zinc-600 focus:ring-1 focus:ring-orange-600"
 											/>
 										</div>
 
 										{/* Visual Upload */}
 										<div>
-											<div className="flex items-center gap-2 mb-1">
-												<label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Visual Component</label>
+											<div className="flex items-center gap-2 mb-2">
+												<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500">Visual Component</label>
 												<div className="group relative flex items-center">
-													<Info className="h-4 w-4 text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 cursor-help" />
-													<div className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 w-64 rounded-lg bg-slate-800 p-2 text-xs text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 pointer-events-none z-50 text-center">
+													<Info className="h-3 w-3 text-zinc-600 hover:text-white cursor-help" />
+													<div className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 w-64 bg-zinc-800 p-3 text-xs text-zinc-300 shadow-xl pointer-events-none z-50 text-center border border-zinc-700 opacity-0 group-hover:opacity-100 transition-opacity">
 														Upload a still image file or a video clip file that will loop repeatedly for the duration of the song as the visual component to the audio video
-														<div className="absolute top-full left-1/2 -mt-1 -translate-x-1/2 border-4 border-transparent border-t-slate-800"></div>
 													</div>
 												</div>
 											</div>
@@ -1289,72 +1298,72 @@ export default function ContentLibrary() {
 												type="button"
 												onClick={() => visualInputRef.current?.click()}
 												disabled={visualUploading}
-												className="relative w-full flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-sm font-medium text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400 dark:hover:bg-slate-800"
+												className="relative w-full flex items-center justify-center gap-2 border border-dashed border-zinc-700 bg-zinc-900/50 px-4 py-8 text-sm font-bold text-zinc-500 hover:bg-zinc-900 hover:text-white hover:border-zinc-500 transition-all focus:outline-none"
 											>
 												{visualUploading ? (
 													<>
-														<div className="absolute inset-0 bg-indigo-50 dark:bg-indigo-900/20" style={{ width: `${visualProgress}%` }} />
-														<span className="relative z-10">Uploading {Math.round(visualProgress)}%</span>
+														<div className="absolute inset-0 bg-zinc-800" style={{ width: `${visualProgress}%` }} />
+														<span className="relative z-10 text-white uppercase tracking-wider text-xs">Uploading {Math.round(visualProgress)}%</span>
 													</>
 												) : visualObjectName ? (
 													<div className="flex flex-col items-center">
-														<span className="text-indigo-600 dark:text-indigo-400">Visual Uploaded</span>
-														{visualFilename && <span className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-[200px] truncate">{visualFilename}</span>}
+														<span className="text-orange-500 uppercase tracking-widest text-xs font-bold mb-1">Visual Uploaded</span>
+														{visualFilename && <span className="text-[10px] text-zinc-500 max-w-[200px] truncate font-mono">{visualFilename}</span>}
 													</div>
 												) : (
 													<>
-														<UploadCloud className="h-5 w-5" />
-														Upload Visual
+														<UploadCloud className="h-4 w-4" />
+														<span className="uppercase tracking-widest text-xs">Upload Visual</span>
 													</>
 												)}
 											</button>
-											{visualError && <p className="mt-1 text-xs text-rose-600">{visualError}</p>}
+											{visualError && <p className="mt-1 text-xs text-rose-500 font-bold uppercase">{visualError}</p>}
 											<input ref={visualInputRef} type="file" accept="video/*,image/*" className="hidden" onChange={handleVisualFileSelected} />
 										</div>
 
 										{/* Audio Upload */}
 										<div>
-											<label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Audio Component</label>
+											<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">Audio Component</label>
 											<button
 												type="button"
 												onClick={() => audioInputRef.current?.click()}
 												disabled={audioUploading}
-												className="relative w-full flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-sm font-medium text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400 dark:hover:bg-slate-800"
+												className="relative w-full flex items-center justify-center gap-2 border border-dashed border-zinc-700 bg-zinc-900/50 px-4 py-8 text-sm font-bold text-zinc-500 hover:bg-zinc-900 hover:text-white hover:border-zinc-500 transition-all focus:outline-none"
 											>
 												{audioUploading ? (
 													<>
-														<div className="absolute inset-0 bg-indigo-50 dark:bg-indigo-900/20" style={{ width: `${audioProgress}%` }} />
-														<span className="relative z-10">Uploading {Math.round(audioProgress)}%</span>
+														<div className="absolute inset-0 bg-zinc-800" style={{ width: `${audioProgress}%` }} />
+														<span className="relative z-10 text-white uppercase tracking-wider text-xs">Uploading {Math.round(audioProgress)}%</span>
 													</>
 												) : audioObjectName ? (
 													<div className="flex flex-col items-center">
-														<span className="text-indigo-600 dark:text-indigo-400">Audio Uploaded</span>
-														{audioFilename && <span className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-[200px] truncate">{audioFilename}</span>}
+														<span className="text-orange-500 uppercase tracking-widest text-xs font-bold mb-1">Audio Uploaded</span>
+														{audioFilename && <span className="text-[10px] text-zinc-500 max-w-[200px] truncate font-mono">{audioFilename}</span>}
 													</div>
 												) : (
 													<>
-														<UploadCloud className="h-5 w-5" />
-														Upload Audio
+														<UploadCloud className="h-4 w-4" />
+														<span className="uppercase tracking-widest text-xs">Upload Audio</span>
 													</>
 												)}
 											</button>
-											{audioError && <p className="mt-1 text-xs text-rose-600">{audioError}</p>}
+											{audioError && <p className="mt-1 text-xs text-rose-500 font-bold uppercase">{audioError}</p>}
 											<input ref={audioInputRef} type="file" accept="audio/*" className="hidden" onChange={handleAudioFileSelected} />
 										</div>
 									</div>
 
 									{createAudioVideoError && (
-										<div className="mt-4 rounded-lg bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 px-4 py-3">
-											<p className="text-sm font-medium text-rose-800 dark:text-rose-200">{createAudioVideoError}</p>
+										<div className="mt-4 bg-rose-900/10 border border-rose-900/30 px-4 py-3">
+											<p className="text-xs font-bold uppercase text-rose-500">{createAudioVideoError}</p>
 										</div>
 									)}
 
-									<div className="mt-6 flex justify-center gap-2">
+									<div className="mt-8 flex justify-end gap-3">
 										<button
 											type="button"
 											onClick={closeCreateAudioVideo}
 											disabled={creatingAudioVideo}
-											className="inline-flex items-center rounded-lg border border-slate-300 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300/60 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
+											className="px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500 hover:text-white transition-colors"
 										>
 											Cancel
 										</button>
@@ -1363,14 +1372,9 @@ export default function ContentLibrary() {
 												type="button"
 												onClick={handleCreateAudioVideo}
 												disabled={creatingAudioVideo}
-												className="inline-flex items-center rounded-lg border border-indigo-500 bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/60 disabled:opacity-60"
+												className="px-6 py-2 bg-white text-black text-[10px] font-bold uppercase tracking-widest hover:bg-zinc-200 disabled:opacity-50"
 											>
-												{creatingAudioVideo ? (
-													<>
-														<svg className="mr-1 h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
-														Creating…
-													</>
-												) : 'Create'}
+												{creatingAudioVideo ? 'Creating…' : 'Create'}
 											</button>
 										)}
 									</div>
@@ -1384,28 +1388,28 @@ export default function ContentLibrary() {
 			{/* Upload Navigation Blocker Modal */}
 			{blocker?.state === 'blocked' && (
 				<div className="fixed inset-0 z-50">
-					<div className="absolute inset-0 bg-black/40" />
+					<div className="absolute inset-0 bg-black/80 backdrop-blur-sm" />
 					<div className="absolute inset-0 grid place-items-center p-4">
-						<div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-							<h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">Upload in Progress</h2>
-							<p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+						<div role="dialog" aria-modal="true" className="w-full max-w-md rounded-none border border-zinc-800 bg-black p-8 shadow-2xl">
+							<h2 className="text-xl font-bold uppercase text-white mb-4">Upload in Progress</h2>
+							<p className="text-sm font-medium text-zinc-400 mb-6 leading-relaxed">
 								You have a video upload currently in progress ({Math.round(progress)}% complete). If you navigate away now, the upload will be cancelled and you'll need to start over.
 							</p>
-							<p className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+							<p className="text-sm font-bold text-white mb-8">
 								Are you sure you want to cancel the upload and leave this page?
 							</p>
-							<div className="mt-5 flex justify-end gap-3">
+							<div className="flex justify-end gap-3">
 								<button
 									type="button"
 									onClick={() => blocker?.reset?.()}
-									className="inline-flex items-center rounded-lg border border-slate-300 bg-white/70 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300/60 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
+									className="px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500 hover:text-white transition-colors"
 								>
 									Stay and Continue Upload
 								</button>
 								<button
 									type="button"
 									onClick={() => blocker?.proceed?.()}
-									className="inline-flex items-center rounded-lg border border-rose-500 bg-rose-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-400/60"
+									className="px-6 py-2 bg-rose-600 text-white text-[10px] font-bold uppercase tracking-widest hover:bg-rose-700"
 								>
 									Cancel Upload and Leave
 								</button>

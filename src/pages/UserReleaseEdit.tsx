@@ -1,17 +1,22 @@
 import { useParams, useNavigate } from 'react-router-dom';
-import { Info } from 'lucide-react';
+import { Info, Loader2 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { DateTime } from 'luxon';
 import { getVideoRelease, updateVideoRelease, type VideoRelease, type VideoReleasePayload } from '@/api/videoReleases';
 import { getCookie } from '@/api/data';
 import { getSignedVideoDownload } from '@/api/contentLibrary';
-import { getGenres } from '@/api/enums';
+import { getGenres, getTerritories } from '@/api/enums';
 import { useToast } from '@/components/Toast';
 
 export default function UserReleaseEdit() {
 	const { id } = useParams<{ id: string }>();
 	const navigate = useNavigate();
 	const { showToast, ToastComponent } = useToast();
+
+	// Scroll to top on mount
+	useEffect(() => {
+		window.scrollTo(0, 0);
+	}, []);
 	
 	const [loading, setLoading] = useState(true);
 	const [release, setRelease] = useState<VideoRelease | null>(null);
@@ -67,6 +72,9 @@ export default function UserReleaseEdit() {
 	const [thumbnailUploading, setThumbnailUploading] = useState(false);
 	const [thumbnailError, setThumbnailError] = useState('');
 	const [genresList, setGenresList] = useState<any[]>([]);
+	const [territoriesList, setTerritoriesList] = useState<string[]>([]);
+	const [territoriesDropdownOpen, setTerritoriesDropdownOpen] = useState(false);
+	const [territorySearch, setTerritorySearch] = useState('');
 	const [showConfirm, setShowConfirm] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -242,6 +250,37 @@ export default function UserReleaseEdit() {
 		}
 	}, [genresList.length, isNonMusicalWork]);
 
+	// Load territories if needed
+	useEffect(() => {
+		if (isContentIDDelivery && territoriesList.length === 0) {
+			getTerritories().then(res => {
+				if (res.ok && res.data) {
+					setTerritoriesList(res.data);
+				}
+			});
+		}
+	}, [isContentIDDelivery, territoriesList.length]);
+
+	// Close territories dropdown when clicking outside
+	useEffect(() => {
+		const handleClickOutside = (event: MouseEvent) => {
+			const target = event.target as HTMLElement;
+			if (territoriesDropdownOpen && !target.closest('.territories-dropdown')) {
+				setTerritoriesDropdownOpen(false);
+			}
+		};
+
+		document.addEventListener('mousedown', handleClickOutside);
+		return () => document.removeEventListener('mousedown', handleClickOutside);
+	}, [territoriesDropdownOpen]);
+
+	// Ensure all territories are selected if "Worldwide" is present
+	useEffect(() => {
+		if (territories.includes('Worldwide') && territoriesList.length > 0 && territories.length !== territoriesList.length) {
+			setTerritories([...territoriesList]);
+		}
+	}, [territories, territoriesList]);
+
 	// Handle form submission
 	const handleSubmit = async () => {
 		if (!id) return;
@@ -280,7 +319,7 @@ export default function UserReleaseEdit() {
 			if (isContentIDDelivery) {
 				payload.match_policy = matchPolicy;
 				payload.custom_id = customId || undefined;
-				payload.territories = territories.length > 0 ? territories : undefined;
+				payload.territories = territories.length > 0 ? (territories.includes('Worldwide') ? ['Worldwide'] : territories) : undefined;
 				payload.made_for_kids = madeForKids;
 			}
 
@@ -324,9 +363,10 @@ export default function UserReleaseEdit() {
 
 	if (loading) {
 		return (
-			<div className="p-6">
-				<div className="text-center py-12">
-					<p className="text-slate-600 dark:text-slate-400">Loading release data...</p>
+			<div className="w-full mx-auto p-8 bg-black min-h-screen text-zinc-300 font-sans">
+				<div className="flex flex-col items-center justify-center py-12">
+					<Loader2 className="h-8 w-8 animate-spin text-orange-600 mb-4" />
+					<p className="text-zinc-600 dark:text-zinc-400">Loading release data...</p>
 				</div>
 			</div>
 		);
@@ -334,7 +374,7 @@ export default function UserReleaseEdit() {
 
 	if (error || !release) {
 		return (
-			<div className="p-6">
+			<div className="w-full mx-auto p-8 bg-black min-h-screen text-zinc-300 font-sans">
 				<div className="text-center py-12">
 					<p className="text-red-600 dark:text-red-400">{error || 'Release not found'}</p>
 				</div>
@@ -344,30 +384,36 @@ export default function UserReleaseEdit() {
 
 	return (
 		<>
-		<div className="p-6">
-			<div className="max-w-4xl mx-auto space-y-8 py-12">
-				<div className="text-center space-y-4">
-					<h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100">
-						Edit Delivery
-					</h2>
-					<div className="max-w-2xl mx-auto">
-						<p className="text-sm text-slate-600 dark:text-slate-400">
-							Update the metadata for your delivery
+		<div className="w-full mx-auto p-8 bg-black min-h-screen text-zinc-300 font-sans selection:bg-orange-900 selection:text-white">
+			{/* Header - Styled like Wizard Step 5 */}
+			<div className="flex flex-col gap-8 items-start">
+				<div className="w-full">
+					<div className="mb-4">
+						<p className="text-[10px] font-bold text-orange-600 uppercase tracking-widest mb-4">
+							EDIT RELEASE
 						</p>
+						<h2 className="text-3xl font-bold text-white uppercase tracking-tight mb-4">
+							{isMusicalWork ? 'Music Video Details' : 'Video Details'}
+						</h2>
+						<div className="max-w-2xl space-y-1">
+							<p className="text-sm font-medium text-zinc-400">
+								Update the metadata for your delivery
+							</p>
+						</div>
 					</div>
 				</div>
 
-				<div className="space-y-6 max-w-4xl mx-auto">
+				<div className="w-full max-w-4xl space-y-6">
 					{/* Video Title */}
 					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							Video Title <span className="text-red-500">*</span>
 						</label>
 						<input
 							type="text"
 							value={videoTitle}
 							onChange={(e) => setVideoTitle(e.target.value)}
-							className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+							className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							required
 						/>
 					</div>
@@ -375,86 +421,88 @@ export default function UserReleaseEdit() {
 					{/* Description */}
 					{isVideoDelivery && (
 					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							Description 
 						</label>
 						<textarea
 							rows={4}
 							value={description}
 							onChange={(e) => setDescription(e.target.value)}
-							className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent resize-none"
+							className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide resize-none"
 						/>
 					</div>
 					)}
 
-				{/* Thumbnail */}
-				{isVideoDelivery && (
-				<div>
-					<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
-						Thumbnail
-						{thumbnailError && (
-							<span className="ml-2 text-red-400 text-xs normal-case">{thumbnailError}</span>
-						)}
-					</label>
-					<div className="flex items-start gap-4">
-						<div className="flex-1">
-							<div className="flex items-center gap-2">
-								<label className="inline-block px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-sm font-medium hover:bg-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-									{thumbnailPreviewUrl ? 'Change' : 'Upload'}
-									<input
-										type="file"
-										accept="image/*"
-										onChange={(e) => {
-											const file = e.target.files?.[0];
-											if (file) {
-												handleThumbnailUpload(file);
-											}
-											// Reset input to allow re-selecting the same file
-											e.target.value = '';
-										}}
-										disabled={thumbnailUploading}
-										className="hidden"
-									/>
-								</label>
-								{thumbnailPreviewUrl && (
-									<button
-										type="button"
-										onClick={handleRemoveThumbnail}
-										className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors"
-									>
-										Remove
-									</button>
-								)}
-							</div>
-							{thumbnailUploading && (
-								<span className="text-sm text-blue-400 mt-2 block">Uploading...</span>
-							)}
-							{thumbnailFile && !thumbnailUploading && (
-								<span className="text-sm text-green-400 mt-2 block">✓ {thumbnailFile.name}</span>
-							)}
-						</div>
-						{thumbnailPreviewUrl && (
-							<div className="flex-shrink-0">
-								<img
-									src={thumbnailPreviewUrl}
-									alt="Thumbnail preview"
-									className="w-32 h-18 object-cover rounded-lg border border-slate-700"
-								/>
-							</div>
-						)}
-					</div>
-				</div>
-				)}					{/* Visibility */}
+					{/* Thumbnail */}
 					{isVideoDelivery && (
 					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
+							Thumbnail
+							{thumbnailError && (
+								<span className="ml-2 text-red-400 text-xs normal-case">{thumbnailError}</span>
+							)}
+						</label>
+						<div className="flex items-start gap-4">
+							<div className="flex-1">
+								<div className="flex items-center gap-2">
+									<label className="inline-block px-4 py-2 bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-sm text-[10px] font-bold uppercase tracking-widest cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+										{thumbnailPreviewUrl ? 'Change' : 'Upload'}
+										<input
+											type="file"
+											accept="image/*"
+											onChange={(e) => {
+												const file = e.target.files?.[0];
+												if (file) {
+													handleThumbnailUpload(file);
+												}
+												// Reset input to allow re-selecting the same file
+												e.target.value = '';
+											}}
+											disabled={thumbnailUploading}
+											className="hidden"
+										/>
+									</label>
+									{thumbnailPreviewUrl && (
+										<button
+											type="button"
+											onClick={handleRemoveThumbnail}
+											className="px-4 py-2 bg-red-900/40 text-red-400 hover:bg-red-900/60 border border-red-900/50 text-[10px] font-bold uppercase tracking-widest rounded-sm transition-colors"
+										>
+											Remove
+										</button>
+									)}
+								</div>
+								{thumbnailUploading && (
+									<span className="text-xs uppercase tracking-wide font-bold text-blue-400 mt-2 block">Uploading...</span>
+								)}
+								{thumbnailFile && !thumbnailUploading && (
+									<span className="text-xs uppercase tracking-wide font-bold text-green-400 mt-2 block">✓ {thumbnailFile.name}</span>
+								)}
+							</div>
+							{thumbnailPreviewUrl && (
+								<div className="flex-shrink-0">
+									<img
+										src={thumbnailPreviewUrl}
+										alt="Thumbnail preview"
+										className="w-32 h-18 object-cover rounded-sm border border-zinc-800"
+									/>
+								</div>
+							)}
+						</div>
+					</div>
+					)}
+
+					{/* Visibility */}
+					{isVideoDelivery && (
+					<div>
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							<span className="inline-flex items-center gap-1">
 								Visibility <span className="text-red-500">*</span>
 								<div className="relative group inline-flex">
-									<Info className="h-3 w-3 text-slate-400 dark:text-slate-500 cursor-help" />
-									<div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 dark:bg-slate-700 text-white text-xs rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
+									<Info className="h-3 w-3 text-zinc-500 cursor-help" />
+									<div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
 										Impacts the actual release of the video on YouTube. You can either keep the video unlisted, make it public for it to go live immediately, or schedule it for some time in the future.
-										<div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900 dark:border-t-slate-700"></div>
+										<div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
 									</div>
 								</div>
 							</span>
@@ -462,7 +510,7 @@ export default function UserReleaseEdit() {
 						<select
 							value={visibility}
 							onChange={(e) => setVisibility(e.target.value)}
-							className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+							className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							required
 						>
 							<option value="public">Public</option>
@@ -473,41 +521,43 @@ export default function UserReleaseEdit() {
 					</div>
 					)}
 
-					{/* Scheduled Date/Time/Timezone (conditional) */}
+					{/* Scheduled Date/Time/Timezone */}
 					{visibility.toLowerCase() === 'scheduled' && (
 					<div className="grid grid-cols-1 md:grid-cols-3 gap-4">
 						<div>
-							<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 								Scheduled Date <span className="text-red-500">*</span>
 							</label>
-						<input
-							type="date"
-							value={scheduledDate}
-							onChange={(e) => setScheduledDate(e.target.value)}
-							className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
-							required
-						/>
-					</div>
+							<input
+								type="date"
+								value={scheduledDate}
+								onChange={(e) => setScheduledDate(e.target.value)}
+								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
+								required
+							/>
+						</div>
 
-					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
-							Scheduled Time <span className="text-red-500">*</span>
-						</label>
-						<input
-							type="time"
-							value={scheduledTime}
-							onChange={(e) => setScheduledTime(e.target.value)}
-							className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
-							required
-						/>
-					</div>						<div>
-							<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+						<div>
+							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
+								Scheduled Time <span className="text-red-500">*</span>
+							</label>
+							<input
+								type="time"
+								value={scheduledTime}
+								onChange={(e) => setScheduledTime(e.target.value)}
+								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
+								required
+							/>
+						</div>
+
+						<div>
+							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 								Timezone <span className="text-red-500">*</span>
 							</label>
 							<select
 								value={scheduledTimezone}
 								onChange={(e) => setScheduledTimezone(e.target.value)}
-								className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 								required
 							>
 								<option value="America/New_York">America/New York</option>
@@ -586,15 +636,15 @@ export default function UserReleaseEdit() {
 
 					{/* Keywords */}
 					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							Keywords 
 						</label>
-						<div className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-lg focus-within:ring-2 focus-within:ring-indigo-400 focus-within:border-transparent min-h-[48px]">
+						<div className="w-full bg-transparent border-b border-zinc-800 py-2 min-h-[48px] focus-within:border-white transition-colors">
 							<div className="flex flex-wrap gap-2 items-center">
 								{keywords.map((keyword, idx) => (
 									<span
 										key={idx}
-										className="inline-flex items-center gap-1 px-3 py-1 bg-blue-900/30 text-blue-300 rounded-full text-sm"
+										className="inline-flex items-center gap-1 px-2 py-0.5 bg-zinc-800 text-zinc-300 text-xs font-bold tracking-wider rounded-sm"
 									>
 										{keyword}
 										<button
@@ -631,7 +681,7 @@ export default function UserReleaseEdit() {
 										}
 									}}
 									placeholder={keywords.length === 0 ? "Type and enter a comma to add" : ""}
-									className="flex-1 min-w-[200px] bg-transparent text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
+									className="flex-1 min-w-[200px] bg-transparent text-sm text-white placeholder-zinc-700 outline-none font-medium tracking-wide"
 								/>
 							</div>
 						</div>
@@ -640,14 +690,14 @@ export default function UserReleaseEdit() {
 					{/* Custom ID */}
 					{isContentIDDelivery && (
 					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							<span className="inline-flex items-center gap-1">
 								Custom ID
 								<div className="relative group inline-flex">
-									<Info className="h-3 w-3 text-slate-400 dark:text-slate-500 cursor-help" />
-									<div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 dark:bg-slate-700 text-white text-xs rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
+									<Info className="h-3 w-3 text-zinc-500 cursor-help" />
+									<div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
 										A unique custom ID applied to the YouTube asset within Content ID set by you for internal use and asset identification.
-										<div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900 dark:border-t-slate-700"></div>
+										<div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
 									</div>
 								</div>
 							</span>
@@ -656,7 +706,7 @@ export default function UserReleaseEdit() {
 							type="text"
 							value={customId}
 							onChange={(e) => setCustomId(e.target.value)}
-							className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+							className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 						/>
 					</div>
 					)}
@@ -665,13 +715,13 @@ export default function UserReleaseEdit() {
 					{isContentIDDelivery && (
 					<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 						<div>
-							<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 								Match Policy <span className="text-red-500">*</span>
 							</label>
 							<select
 								value={matchPolicy}
 								onChange={(e) => setMatchPolicy(e.target.value)}
-								className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide appearance-none"
 								required
 							>
 								<option value="Monetize">Monetize</option>
@@ -681,21 +731,93 @@ export default function UserReleaseEdit() {
 						</div>
 
 						<div>
-							<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 								Territories <span className="text-red-500">*</span>
 							</label>
 							<div className="relative territories-dropdown">
 								<div
-									className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent min-h-[48px] flex items-center"
+									onClick={() => setTerritoriesDropdownOpen(!territoriesDropdownOpen)}
+									className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide cursor-pointer flex items-center"
 								>
 									{territories.length === 0 ? (
-										<span className="text-slate-400 dark:text-slate-500">Select territories...</span>
+										<span className="text-zinc-700">Select territories...</span>
 									) : territories.includes('Worldwide') ? (
-										<span className="text-slate-800 dark:text-slate-200">Worldwide</span>
+										<span className="text-white">Worldwide</span>
 									) : (
-										<span className="text-slate-800 dark:text-slate-200">{territories.length} {territories.length === 1 ? 'territory' : 'territories'} selected</span>
+										<span className="text-white">{territories.length} {territories.length === 1 ? 'territory' : 'territories'} selected</span>
 									)}
 								</div>
+								{territoriesDropdownOpen && (
+									<div className="absolute z-10 w-full mt-1 max-h-64 bg-black border border-zinc-800 rounded-sm shadow-lg">
+										{territoriesList.length === 0 ? (
+											<div className="px-4 py-2 text-zinc-500">Loading territories...</div>
+										) : (
+											<>
+												<div className="p-2 border-b border-zinc-800">
+													<input
+														type="text"
+														value={territorySearch}
+														onChange={(e) => setTerritorySearch(e.target.value)}
+														placeholder="Search territories..."
+														className="w-full px-3 py-2 bg-zinc-900 border border-zinc-800 rounded-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-orange-600 text-sm"
+													/>
+												</div>
+												<div className="max-h-52 overflow-auto p-2">
+													<div className="grid grid-cols-2 gap-2">
+														{territoriesList
+															.filter((territory) => 
+																territory.toLowerCase().includes(territorySearch.toLowerCase())
+															)
+															.map((territory) => {
+															const isSelected = territories.includes(territory);
+															return (
+																<div
+																	key={territory}
+																	onClick={() => {
+																		if (territory === 'Worldwide') {
+																			// If Worldwide is clicked
+																			if (isSelected) {
+																				// Deselect all territories
+																				setTerritories([]);
+																			} else {
+																				// Select all territories
+																				setTerritories([...territoriesList]);
+																			}
+																		} else {
+																			// Regular territory clicked
+																			let newTerritories: string[];
+																			if (isSelected) {
+																				// Deselecting a territory - remove it and Worldwide
+																				newTerritories = territories.filter(code => code !== territory && code !== 'Worldwide');
+																			} else {
+																				// Selecting a territory
+																				newTerritories = [...territories, territory];
+																				// Check if all non-Worldwide territories are now selected
+																				const nonWorldwideTerritories = territoriesList.filter(t => t !== 'Worldwide');
+																				const allSelected = nonWorldwideTerritories.every(t => newTerritories.includes(t));
+																				if (allSelected && !newTerritories.includes('Worldwide')) {
+																					newTerritories.push('Worldwide');
+																				}
+																			}
+																			setTerritories(newTerritories);
+																		}
+																	}}
+																	className={`px-3 py-2 rounded-sm cursor-pointer transition-all text-sm font-medium ${
+																		isSelected
+																			? 'bg-orange-600 text-white shadow-md'
+																			: 'bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white'
+																	}`}
+																>
+																	{territory}
+																</div>
+															);
+														})}
+													</div>
+												</div>
+											</>
+										)}
+									</div>
+								)}
 							</div>
 						</div>
 					</div>
@@ -703,14 +825,14 @@ export default function UserReleaseEdit() {
 
 					{/* Made for Kids */}
 					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							<span className="inline-flex items-center gap-1">
 								Made for Kids?
 								<div className="relative group inline-flex">
-									<Info className="h-3 w-3 text-slate-400 dark:text-slate-500 cursor-help" />
-									<div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 dark:bg-slate-700 text-white text-xs rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
+									<Info className="h-3 w-3 text-zinc-500 cursor-help" />
+									<div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
 										Indicate whether or not the video is intentionally directed at a children audience. Videos marked as "Made for Kids" use contextual ads rather than personalized ones to protect children's privacy, which often results in significantly lower revenue. Choosing "Not Made for Kids" simply means your primary audience is not children—it doesn't imply your content is inappropriate, but rather that it is intended for a general or mature audience.
-										<div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900 dark:border-t-slate-700"></div>
+										<div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
 									</div>
 								</div>
 							</span>
@@ -718,8 +840,8 @@ export default function UserReleaseEdit() {
 						<button
 							type="button"
 							onClick={() => setMadeForKids(!madeForKids)}
-							className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-slate-900 ${
-								madeForKids ? 'bg-blue-600' : 'bg-slate-700'
+							className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 focus:ring-offset-2 focus:ring-offset-black ${
+								madeForKids ? 'bg-orange-600' : 'bg-zinc-800'
 							}`}
 						>
 							<span
@@ -731,25 +853,25 @@ export default function UserReleaseEdit() {
 					</div>
 
 					{/* Song Title */}
-					{!isNonMusicalWork && (
+					{isMusicalWork && (
 					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							Song Title <span className="text-red-500">*</span>
 						</label>
 						<input
 							type="text"
 							value={songTitle}
 							onChange={(e) => setSongTitle(e.target.value)}
-							className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+							className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							required
 						/>
 					</div>
 					)}
 
 					{/* Main Artists */}
-					{!isNonMusicalWork && (
+					{isMusicalWork && (
 					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							Main Artist(s) <span className="text-red-500">*</span>
 						</label>
 						{mainArtists.map((artist, idx) => (
@@ -762,14 +884,14 @@ export default function UserReleaseEdit() {
 										newArtists[idx] = e.target.value;
 										setMainArtists(newArtists);
 									}}
-									className="flex-1 px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+									className="flex-1 bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 									required
 								/>
 								{mainArtists.length > 1 && (
 									<button
 										type="button"
 										onClick={() => setMainArtists(mainArtists.filter((_, i) => i !== idx))}
-										className="px-4 py-2 text-red-400 hover:bg-red-900/20 rounded-lg transition-colors"
+										className="px-4 py-2 text-red-400 hover:bg-red-900/20 rounded-sm text-[10px] font-bold uppercase tracking-widest transition-colors"
 									>
 										Remove
 									</button>
@@ -779,7 +901,7 @@ export default function UserReleaseEdit() {
 						<button
 							type="button"
 							onClick={() => setMainArtists([...mainArtists, ''])}
-							className="text-sm text-blue-400 hover:text-blue-300 transition-colors"
+							className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 hover:text-white transition-colors py-2"
 						>
 							+ Add Artist
 						</button>
@@ -787,9 +909,9 @@ export default function UserReleaseEdit() {
 					)}
 
 					{/* Featured Artists */}
-					{!isNonMusicalWork && (
+					{isMusicalWork && (
 					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							Featured Artist(s) 
 						</label>
 						{featuredArtists.map((artist, idx) => (
@@ -802,12 +924,12 @@ export default function UserReleaseEdit() {
 										newArtists[idx] = e.target.value;
 										setFeaturedArtists(newArtists);
 									}}
-									className="flex-1 px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+									className="flex-1 bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 								/>
 								<button
 									type="button"
 									onClick={() => setFeaturedArtists(featuredArtists.filter((_, i) => i !== idx))}
-									className="px-4 py-2 text-red-400 hover:bg-red-900/20 rounded-lg transition-colors"
+									className="px-4 py-2 text-red-400 hover:bg-red-900/20 rounded-sm text-[10px] font-bold uppercase tracking-widest transition-colors"
 								>
 									Remove
 								</button>
@@ -816,7 +938,7 @@ export default function UserReleaseEdit() {
 						<button
 							type="button"
 							onClick={() => setFeaturedArtists([...featuredArtists, ''])}
-							className="text-sm text-blue-400 hover:text-blue-300 transition-colors"
+							className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 hover:text-white transition-colors py-2"
 						>
 							+ Add Featured Artist
 						</button>
@@ -824,16 +946,16 @@ export default function UserReleaseEdit() {
 					)}
 
 					{/* Genre and Subgenre */}
-					{!isNonMusicalWork && (
+					{isMusicalWork && (
 					<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 						<div>
-							<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 								Genre
 							</label>
 							<select
 								value={genre}
 								onChange={(e) => setGenre(e.target.value)}
-								className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							>
 								{genresList.map((genreItem) => (
 									<option key={genreItem} value={genreItem}>
@@ -843,43 +965,43 @@ export default function UserReleaseEdit() {
 							</select>
 						</div>
 						<div>
-							<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 								Subgenre 
 							</label>
 							<input
 								type="text"
 								value={subgenre}
 								onChange={(e) => setSubgenre(e.target.value)}
-								className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							/>
 						</div>
 					</div>
 					)}
 
 					{/* Record Label and Release Date */}
-					{!isNonMusicalWork && (
+					{isMusicalWork && (
 					<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 						<div>
-							<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 								Record Label
 							</label>
 							<input
 								type="text"
 								value={recordLabel}
 								onChange={(e) => setRecordLabel(e.target.value)}
-								className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							/>
 						</div>
 
 						<div>
-							<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 								<span className="inline-flex items-center gap-1">
 									Release Date <span className="text-red-500">*</span>
 									<div className="relative group inline-flex">
-										<Info className="h-3 w-3 text-slate-400 dark:text-slate-500 cursor-help" />
-										<div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 dark:bg-slate-700 text-white text-xs rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
+										<Info className="h-3 w-3 text-zinc-500 cursor-help" />
+										<div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
 											This is purely a metadata point for the music video. This date *does not* impact when the song goes live on YouTube. For that, change the <code>Visibility</code> input..
-											<div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900 dark:border-t-slate-700"></div>
+											<div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
 										</div>
 									</div>
 								</span>
@@ -888,7 +1010,7 @@ export default function UserReleaseEdit() {
 								type="date"
 								value={releaseDate}
 								onChange={(e) => setReleaseDate(e.target.value)}
-								className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 								required
 							/>
 						</div>
@@ -896,10 +1018,10 @@ export default function UserReleaseEdit() {
 					)}
 
 					{/* Copyright Year and Text */}
-					{!isNonMusicalWork && (
+					{isMusicalWork && (
 					<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 						<div>
-							<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 								Copyright Year
 								{copyrightYearError && (
 									<span className="ml-2 text-red-400 text-xs normal-case">{copyrightYearError}</span>
@@ -939,35 +1061,35 @@ export default function UserReleaseEdit() {
 								maxLength={4}
 								minLength={4}
 								pattern="\d{4}"
-								className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							/>
 						</div>
 						<div>
-							<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 								Copyright Text
 							</label>
 							<input
 								type="text"
 								value={copyrightText}
 								onChange={(e) => setCopyrightText(e.target.value)}
-								className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							/>
 						</div>
 					</div>
 					)}
 
 					{/* Composers */}
-					{!isNonMusicalWork && (
+					{isMusicalWork && (
 					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							Composers 
 						</label>
-						<div className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-lg focus-within:ring-2 focus-within:ring-indigo-400 focus-within:border-transparent min-h-[48px]">
+						<div className="w-full bg-transparent border-b border-zinc-800 py-2 min-h-[48px] focus-within:border-white transition-colors">
 							<div className="flex flex-wrap gap-2 items-center">
 								{composers.map((composer, idx) => (
 									<span
 										key={idx}
-										className="inline-flex items-center gap-1 px-3 py-1 bg-blue-900/30 text-blue-300 rounded-full text-sm"
+										className="inline-flex items-center gap-1 px-2 py-0.5 bg-zinc-800 text-zinc-300 text-xs font-bold tracking-wider rounded-sm"
 									>
 										{composer}
 										<button
@@ -1004,7 +1126,7 @@ export default function UserReleaseEdit() {
 										}
 									}}
 									placeholder={composers.length === 0 ? "Type and enter a comma to add" : ""}
-									className="flex-1 min-w-[200px] bg-transparent text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
+									className="flex-1 min-w-[200px] bg-transparent text-sm text-white placeholder-zinc-700 outline-none font-medium tracking-wide"
 								/>
 							</div>
 						</div>
@@ -1012,17 +1134,17 @@ export default function UserReleaseEdit() {
 					)}
 
 					{/* Producers */}
-					{!isNonMusicalWork && (
+					{isMusicalWork && (
 					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							Producers 
 						</label>
-						<div className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-lg focus-within:ring-2 focus-within:ring-indigo-400 focus-within:border-transparent min-h-[48px]">
+						<div className="w-full bg-transparent border-b border-zinc-800 py-2 min-h-[48px] focus-within:border-white transition-colors">
 							<div className="flex flex-wrap gap-2 items-center">
 								{producers.map((producer, idx) => (
 									<span
 										key={idx}
-										className="inline-flex items-center gap-1 px-3 py-1 bg-blue-900/30 text-blue-300 rounded-full text-sm"
+										className="inline-flex items-center gap-1 px-2 py-0.5 bg-zinc-800 text-zinc-300 text-xs font-bold tracking-wider rounded-sm"
 									>
 										{producer}
 										<button
@@ -1059,7 +1181,7 @@ export default function UserReleaseEdit() {
 										}
 									}}
 									placeholder={producers.length === 0 ? "Type and enter a comma to add" : ""}
-									className="flex-1 min-w-[200px] bg-transparent text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
+									className="flex-1 min-w-[200px] bg-transparent text-sm text-white placeholder-zinc-700 outline-none font-medium tracking-wide"
 								/>
 							</div>
 						</div>
@@ -1067,17 +1189,17 @@ export default function UserReleaseEdit() {
 					)}
 
 					{/* Directors */}
-					{!isNonMusicalWork && (
+					{isMusicalWork && (
 					<div>
-						<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							Directors 
 						</label>
-						<div className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-lg focus-within:ring-2 focus-within:ring-indigo-400 focus-within:border-transparent min-h-[48px]">
+						<div className="w-full bg-transparent border-b border-zinc-800 py-2 min-h-[48px] focus-within:border-white transition-colors">
 							<div className="flex flex-wrap gap-2 items-center">
 								{directors.map((director, idx) => (
 									<span
 										key={idx}
-										className="inline-flex items-center gap-1 px-3 py-1 bg-blue-900/30 text-blue-300 rounded-full text-sm"
+										className="inline-flex items-center gap-1 px-2 py-0.5 bg-zinc-800 text-zinc-300 text-xs font-bold tracking-wider rounded-sm"
 									>
 										{director}
 										<button
@@ -1114,7 +1236,7 @@ export default function UserReleaseEdit() {
 										}
 									}}
 									placeholder={directors.length === 0 ? "Type and enter a comma to add" : ""}
-									className="flex-1 min-w-[200px] bg-transparent text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
+									className="flex-1 min-w-[200px] bg-transparent text-sm text-white placeholder-zinc-700 outline-none font-medium tracking-wide"
 								/>
 							</div>
 						</div>
@@ -1122,15 +1244,15 @@ export default function UserReleaseEdit() {
 					)}
 
 					{/* Parental Warning */}
-					{!isNonMusicalWork && (
+					{isMusicalWork && (
 					<div>
-						<label className="block text-sm font-medium text-slate-400 dark:text-slate-400 mb-2">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							Parental Warning
 						</label>
 						<select
 							value={parentalWarning}
 							onChange={(e) => setParentalWarning(e.target.value)}
-							className="w-full px-4 py-3 bg-slate-900 dark:bg-slate-900 border border-slate-700 dark:border-slate-700 text-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+							className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 						>
 							<option value="NotExplicit">Not Explicit</option>
 						</select>
@@ -1138,55 +1260,59 @@ export default function UserReleaseEdit() {
 					)}
 
 					{/* UPC/EAN */}
-				{isMusicalWork && (
-				<div>
-					<label className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
-						UPC/EAN
-						{upcError && (
-							<span className="ml-2 text-red-400 text-xs normal-case">{upcError}</span>
-						)}
-					</label>
-					<input
-						type="text"
-						value={upc}
-						onChange={(e) => {
-							const value = e.target.value;
-							if (/^\d{0,13}$/.test(value)) {
-								setUpc(value);
-								if (value.length > 0 && value.length !== 12 && value.length !== 13) {
-									setUpcError('Must be exactly 12 or 13 digits');
-								} else if (value.length === 12 || value.length === 13) {
+					{isMusicalWork && (
+					<div>
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
+							UPC/EAN
+							{upcError && (
+								<span className="ml-2 text-red-400 text-xs normal-case">{upcError}</span>
+							)}
+						</label>
+						<input
+							type="text"
+							value={upc}
+							onChange={(e) => {
+								const value = e.target.value;
+								if (/^\d{0,13}$/.test(value)) {
+									setUpc(value);
+									if (value.length > 0 && value.length !== 12 && value.length !== 13) {
+										setUpcError('Must be exactly 12 or 13 digits');
+									} else if (value.length === 12 || value.length === 13) {
+										setUpcError('');
+									}
+								}
+							}}
+							onBlur={(e) => {
+								if (e.target.value.length > 0 && e.target.value.length !== 12 && e.target.value.length !== 13) {
+									const errorMsg = 'Must be exactly 12 or 13 digits';
+									e.target.setCustomValidity(errorMsg);
+									setUpcError(errorMsg);
+								} else {
+									e.target.setCustomValidity('');
 									setUpcError('');
 								}
-							}
-						}}
-						onBlur={(e) => {
-							if (e.target.value.length > 0 && e.target.value.length !== 12 && e.target.value.length !== 13) {
-								const errorMsg = 'Must be exactly 12 or 13 digits';
-								e.target.setCustomValidity(errorMsg);
-								setUpcError(errorMsg);
-							} else {
-								e.target.setCustomValidity('');
-								setUpcError('');
-							}
-						}}
-						onInput={(e) => {
-							const input = e.target as HTMLInputElement;
-							if (input.value.length === 12 || input.value.length === 13) {
-								input.setCustomValidity('');
-								setUpcError('');
-							}
-						}}
-						maxLength={13}
-						className="w-full px-4 py-3 bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
-						required
-					/>
+							}}
+							onInput={(e) => {
+								const input = e.target as HTMLInputElement;
+								if (input.value.length === 12 || input.value.length === 13) {
+									input.setCustomValidity('');
+									setUpcError('');
+								}
+							}}
+							maxLength={13}
+							className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
+							required
+						/>
+					</div>
+					)}
+
 				</div>
-				)}					{/* Action Buttons */}
+			</div>
+					{/* Action Buttons */}
 					<div className="flex items-center justify-center gap-3 pt-6 mt-8">
 						<button
 							onClick={() => navigate('/deliveries')}
-							className="flex items-center gap-2 px-4 py-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+							className="flex items-center gap-2 px-6 py-3 border border-zinc-800 bg-black hover:bg-zinc-900 text-zinc-400 hover:text-white text-[10px] font-bold uppercase tracking-widest rounded-sm transition-colors"
 						>
 							Cancel
 						</button>
@@ -1230,37 +1356,35 @@ export default function UserReleaseEdit() {
 								setShowConfirm(true);
 							}}
 							disabled={isSubmitting}
-							className="inline-flex items-center justify-center gap-1.5 px-6 py-2.5 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+							className="inline-flex items-center justify-center gap-1.5 px-8 py-3 bg-orange-600 hover:bg-orange-500 text-black text-[10px] font-bold uppercase tracking-widest rounded-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 						>
-							{isSubmitting ? 'Submitting...' : 'Deliver'}
+							{isSubmitting ? 'Submitting...' : 'Update'}
 						</button>
 					</div>
-				</div>
-			</div>
 		</div>
 		
 		{/* Confirmation Dialog */}
 		{showConfirm && (
-			<div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-				<div className="bg-white dark:bg-slate-800 rounded-lg p-6 max-w-md w-full">
-					<h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
+			<div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+				<div className="bg-black border border-zinc-800 rounded-sm p-8 max-w-md w-full shadow-2xl">
+					<h3 className="text-xl font-bold uppercase text-white mb-4">
 						Confirm Update
 					</h3>
-					<p className="text-slate-600 dark:text-slate-400 mb-6">
+					<p className="text-sm font-medium text-zinc-400 mb-8 leading-relaxed">
 						Are you ready to update this delivery? Please double-check all metadata before confirming.
 					</p>
 					<div className="flex gap-3">
 						<button
 							onClick={() => setShowConfirm(false)}
 							disabled={isSubmitting}
-							className="flex-1 px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-50"
+							className="flex-1 px-4 py-3 border border-zinc-800 bg-black hover:bg-zinc-900 text-zinc-400 hover:text-white text-[10px] font-bold uppercase tracking-widest rounded-sm transition-colors disabled:opacity-50"
 						>
 							Cancel
 						</button>
 						<button
 							onClick={handleSubmit}
 							disabled={isSubmitting}
-							className="flex-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+							className="flex-1 px-4 py-3 bg-orange-600 hover:bg-orange-500 text-black text-[10px] font-bold uppercase tracking-widest rounded-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 						>
 							{isSubmitting ? 'Updating...' : 'Confirm'}
 						</button>

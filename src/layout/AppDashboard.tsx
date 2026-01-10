@@ -1,56 +1,41 @@
 // src/layout/AppDashboard.tsx
 import React from "react";
 import MatterLogoWhite from "../assets/Matter_Logo_White.png";
-import MLogoBlack from "../assets/M_Logo_Black.png";
 import MLogoWhite from "../assets/M_Logo_White.png";
 import { motion } from "framer-motion";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
 import {
   Library,
-  Building2, Files, ChevronDown, Users, TvMinimalPlay, Truck, //Shield
+  Building2, Files, Users, TvMinimalPlay, Truck,
+  HelpCircle,
+  LogOut,
+  Shield
 } from "lucide-react";
-import { Sun, Moon } from "lucide-react";
-import { useTheme } from "../theme/ThemeProvider"; // <-- Add this import
 import { useAuth } from "../context/AuthProvider";
-import { HelpCircle } from "lucide-react";
 
 export default function AppDashboard() {
   const [sidebarHover, setSidebarHover] = React.useState(false);
   const [isExpanded, setIsExpanded] = React.useState(false);
+  const [navMode, setNavMode] = React.useState<"user" | "admin">(() => {
+    const saved = localStorage.getItem("matter_nav_mode");
+    return (saved === "admin" || saved === "user") ? saved : "user";
+  });
 
-  // Use the global theme context
-  const { theme, setTheme } = useTheme();
+  React.useEffect(() => {
+    localStorage.setItem("matter_nav_mode", navMode);
+  }, [navMode]);
+
   const { profile, logout } = useAuth();
   const navigate = useNavigate();
-  const [userMenuOpen, setUserMenuOpen] = React.useState(false);
-  const userMenuRef = React.useRef<HTMLDivElement | null>(null);
-  React.useEffect(() => {
-    if (!userMenuOpen) return;
-    const onPointer = (e: MouseEvent | PointerEvent) => {
-      if (!userMenuRef.current) return;
-      if (!userMenuRef.current.contains(e.target as Node)) setUserMenuOpen(false);
-    };
-    window.addEventListener('mousedown', onPointer);
-    window.addEventListener('pointerdown', onPointer);
-    return () => {
-      window.removeEventListener('mousedown', onPointer);
-      window.removeEventListener('pointerdown', onPointer);
-    };
-  }, [userMenuOpen]);
-
-  // Close user menu if sidebar collapses
-  React.useEffect(() => {
-    if (!isExpanded && userMenuOpen) setUserMenuOpen(false);
-  }, [isExpanded, userMenuOpen]);
+  const location = useLocation();
+  const isFullWidthPage = location.pathname === '/' || location.pathname === '/content-library' || location.pathname === '/channels' || location.pathname === '/deliveries' || location.pathname.startsWith('/deliveries/') || location.pathname === '/help';
 
   const navPrimary = [
     { label: "Content Library", icon: Library, to: "/" },
     { label: "YouTube Deliveries", icon: Truck, to: "/deliveries" },
     { label: "YouTube Channels", icon: TvMinimalPlay, to: "/channels" },
-    //{ label: "Licensing & Claims", icon: Shield, to: "/licensing" },
+    { label: "Licensing", icon: Shield, to: "/licensing" },
     { label: "Help & FAQs", icon: HelpCircle, to: "/help" },
-    //{ label: "Contracts", icon: FileText, to: "/contracts" },
-    //{ label: "Royalties", icon: BadgeDollarSign, to: "/royalties" },
   ];
 
   const navAdmin = [
@@ -61,131 +46,163 @@ export default function AppDashboard() {
     { label: "Releases", icon: Truck, to: "/admin/releases" },
   ];
 
-  const sidebarWidth = sidebarHover ? 240 : 64;
+  // Slightly wider to match screenshot look and accommodate uppercase tracking
+  const sidebarWidth = sidebarHover ? 280 : 80;
 
   return (
-    <div className="flex min-h-screen w-full bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-200">
+    <div className="flex min-h-screen w-full bg-white text-slate-900 dark:bg-black dark:text-slate-200">
         {/* Sidebar */}
         <motion.aside
           onMouseEnter={() => setSidebarHover(true)}
           onMouseLeave={() => setSidebarHover(false)}
           animate={{ width: sidebarWidth }}
           transition={{ type: "spring", stiffness: 300, damping: 30 }}
-          onUpdate={(latest) => setIsExpanded(Number(latest.width) >= 240)}
-          className="group fixed left-0 top-0 z-30 hidden h-screen shrink-0 overflow-hidden border-r border-slate-200 bg-slate-50 md:block dark:border-slate-800 dark:bg-slate-900"
+          onUpdate={(latest) => setIsExpanded(Number(latest.width) >= 200)}
+          className="group fixed left-0 top-0 z-30 hidden h-screen shrink-0 overflow-hidden bg-black text-zinc-400 md:block"
           style={{ borderRadius: '0px' }}
         >
           <div className="flex h-full flex-col">
             {/* Logo at top */}
-            <div className="flex h-16 items-center justify-center border-b border-slate-200 dark:border-slate-800">
+            <div className="flex h-24 items-center justify-center">
               {isExpanded ? (
                 <motion.img
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  src={theme === "dark" ? MatterLogoWhite : MatterLogoWhite}
+                  src={MatterLogoWhite}
                   alt="Matter Studios"
-                  className="h-8 w-auto object-contain"
-                  style={{ maxWidth: 180, filter: theme === "light" ? "brightness(0) saturate(100%)" : "none" }}
+                  className="h-6 w-auto object-contain"
+                  style={{ maxWidth: 180 }}
                 />
               ) : (
                 <img
-                  src={theme === "dark" ? MLogoWhite : MLogoBlack}
+                  src={MLogoWhite}
                   alt="M"
                   className="h-8 w-auto object-contain"
                 />
               )}
             </div>
             
-            <div className="flex flex-1 flex-col overflow-y-auto py-4" style={{ paddingLeft: isExpanded ? '12px' : '6px', paddingRight: isExpanded ? '12px' : '6px' }}>
-            <NavSection items={navPrimary} expanded={isExpanded} />
-            {profile?.is_admin && (
-              <div className="mt-6 space-y-1 border-t border-slate-300/50 pt-4 dark:border-slate-700/50">
-                {/* Admin section label */}
-                {isExpanded && (
-                  <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-500">
-                    Admin
-                  </div>
-                )}
-                <NavList items={navAdmin} expanded={isExpanded} />
-              </div>
-            )}
-
-            {/* Footer */}
-            <div className="mt-auto space-y-3 border-t border-slate-300/50 pt-4 dark:border-slate-700/50">
-              {/* Theme toggle button */}
-              <button
-                className={[
-                  "flex w-full items-center rounded-lg text-slate-700 transition-colors hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800",
-                  isExpanded ? "gap-3 px-3 py-2.5" : "justify-center py-2.5"
-                ].join(" ")}
-                aria-label="Toggle dark mode"
-                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-              >
-                <div className="flex h-5 w-5 items-center justify-center">
-                  {theme === "dark" ? (
-                    <Moon className="h-5 w-5" />
-                  ) : (
-                    <Sun className="h-5 w-5" />
-                  )}
-                </div>
-                {isExpanded && (
-                  <motion.span
-                    initial={{ opacity: 0, x: -6 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    className="text-sm font-medium"
-                  >
-                    {theme === "dark" ? "Dark Mode" : "Light Mode"}
-                  </motion.span>
-                )}
-              </button>
+            <div className="flex flex-1 flex-col overflow-y-auto px-4 py-4 scrollbar-none">
               
-              <div ref={userMenuRef} className="relative">
-                <button
-                  onClick={() => setUserMenuOpen((o) => !o)}
-                  className={[
-                    "flex w-full items-center rounded-lg bg-slate-200/50 text-slate-800 transition-colors hover:bg-slate-300 dark:bg-slate-800/50 dark:text-slate-100 dark:hover:bg-slate-800",
-                    isExpanded ? "gap-3 px-3 py-2.5" : "justify-center py-2.5"
-                  ].join(" ")}
-                >
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600">
-                    <span className="text-sm font-semibold text-white">
-                      {profile?.name?.charAt(0).toUpperCase() ?? "U"}
-                    </span>
-                  </div>
-                  {isExpanded && (
-                    <motion.div
-                      initial={{ opacity: 0, x: -6 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      className="flex flex-1 items-center justify-between text-left"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-medium">{profile?.name ?? "User"}</div>
-                        <div className="truncate text-xs text-slate-500 dark:text-slate-400">{profile?.email ?? ""}</div>
-                      </div>
-                      <ChevronDown className={`h-4 w-4 text-slate-500 dark:text-slate-400 transition-transform ${userMenuOpen ? 'rotate-180' : ''}`} />
-                    </motion.div>
-                  )}
-                </button>
+              {/* Optional Toggle for Admin/User View */}
+              {profile?.is_admin && (
+                <div className="mb-6 border-b border-zinc-800 pb-6">
+                   {isExpanded ? (
+                     <div className="flex rounded-none bg-zinc-900 p-1">
+                        <button
+                          onClick={() => setNavMode("user")}
+                          className={`flex-1 rounded-sm py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors ${navMode === 'user' ? 'bg-zinc-800 text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
+                        >
+                          User
+                        </button>
+                        <button
+                          onClick={() => setNavMode("admin")}
+                          className={`flex-1 rounded-sm py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors ${navMode === 'admin' ? 'bg-zinc-800 text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
+                        >
+                          Admin
+                        </button>
+                     </div>
+                   ) : (
+                     // Collapsed toggle visual hint (just an icon or simple toggle functionality?)
+                     // Better to just show a simplified toggler or nothing if collapsed?
+                     // Let's make it a simple clickable icon that cycles
+                     <button 
+                       onClick={() => setNavMode(m => m === 'user' ? 'admin' : 'user')}
+                       className="flex w-full justify-center text-zinc-500 hover:text-white"
+                       title={`Switch to ${navMode === 'user' ? 'Admin' : 'User'} view`}
+                     >
+                        <Building2 className={`h-5 w-5 ${navMode === 'admin' ? 'text-white' : 'text-zinc-600'}`} strokeWidth={2} />
+                     </button>
+                   )}
+                </div>
+              )}
 
-                {/* Upward-opening dropdown */}
-                {userMenuOpen && isExpanded && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 6 }}
-                    className="absolute bottom-full left-0 right-0 z-20 mb-2 overflow-hidden rounded-lg border border-slate-300 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-800"
-                  >
-                    <button
-                      onClick={async () => { setUserMenuOpen(false); await logout(); navigate('/login', { replace: true }); }}
-                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
-                    >
-                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-                      Logout
-                    </button>
-                  </motion.div>
-                )}
+              {/* Navigation Items based on Mode */}
+              <div className="space-y-1">
+                  {/* Always show Primary items if User mode */}
+                  {(!profile?.is_admin || navMode === "user") && (
+                     <>
+                        {isExpanded && <div className="mb-2 px-4 text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-600">Menu</div>}
+                        <NavList items={navPrimary} expanded={isExpanded} />
+                     </>
+                  )}
+
+                  {/* Show Admin items if Admin mode */}
+                  {(profile?.is_admin && navMode === "admin") && (
+                    <>
+                        {isExpanded && <div className="mb-2 px-4 text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-600">Admin</div>}
+                        <NavList items={navAdmin} expanded={isExpanded} />
+                    </>
+                  )}
               </div>
-            </div>
+
+              {/* Bottom Actions Section */}
+              <div className="mt-auto pt-8">
+                 {/* Theme Toggle styled as list item */}
+                 {/* <button
+                    onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                    className={`group/nav flex w-full items-center rounded-none transition-colors hover:text-white ${isExpanded ? "gap-4 px-4 py-3" : "justify-center py-3"}`}
+                 >
+                    {theme === "dark" ? <Sun className="h-5 w-5 shrink-0" strokeWidth={2} /> : <Moon className="h-5 w-5 shrink-0" strokeWidth={2} />}
+                    {isExpanded && (
+                      <motion.span
+                        initial={{ opacity: 0, x: -6 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        className="text-xs font-bold uppercase tracking-widest"
+                      >
+                        {theme === "dark" ? "Light Mode" : "Dark Mode"}
+                      </motion.span>
+                    )}
+                 </button> */}
+
+                 {/* Separator before profile */}
+                 <div className="my-6 border-t border-zinc-900"></div>
+
+                 {/* Profile Block */}
+                 {isExpanded ? (
+                   <div className="px-4">
+                      {/* User Info */}
+                      <div className="flex items-center gap-4 mb-6">
+                        <div className="flex h-10 w-10 items-center justify-center bg-white text-black font-bold text-xl rounded-none">
+                          {profile?.name?.charAt(0).toUpperCase() ?? "U"}
+                        </div>
+                        <div className="overflow-hidden">
+                           <div className="text-sm font-bold uppercase tracking-wider text-white truncate">
+                             {profile?.name ?? "User"}
+                           </div>
+                           {(profile?.is_admin) && (
+                             <div className="text-[10px] font-bold uppercase tracking-widest text-orange-500">
+                               Admin
+                             </div>
+                           )}
+                        </div>
+                      </div>
+                      
+                      {/* Sign Out Button */}
+                      <button
+                        onClick={async () => { await logout(); navigate('/login', { replace: true }); }}
+                        className="flex w-full items-center gap-4 text-xs font-bold uppercase tracking-widest text-zinc-500 transition-colors hover:text-white"
+                      >
+                        <LogOut className="h-5 w-5 shrink-0" strokeWidth={2} />
+                        <span>Sign Out</span>
+                      </button>
+                   </div>
+                 ) : (
+                    // Collapsed Profile View
+                    <div className="flex flex-col items-center gap-6">
+                        <div className="flex h-8 w-8 items-center justify-center bg-white text-black font-bold text-lg rounded-none">
+                          {profile?.name?.charAt(0).toUpperCase() ?? "U"}
+                        </div>
+                        <button
+                          onClick={async () => { await logout(); navigate('/login', { replace: true }); }}
+                          className="text-zinc-500 hover:text-white"
+                          title="Sign Out"
+                        >
+                          <LogOut className="h-5 w-5" strokeWidth={2} />
+                        </button>
+                    </div>
+                 )}
+              </div>
             </div>
           </div>
         </motion.aside>
@@ -197,22 +214,20 @@ export default function AppDashboard() {
           transition={{ type: "spring", stiffness: 300, damping: 30 }}
         >
           <div className="mx-auto max-w-[2500px]">
-            <div className="p-6">
+            <div className={isFullWidthPage ? "" : "p-6"}>
               <Outlet />
             </div>
             
             {/* Footer */}
-            <footer className="border-t border-slate-200 px-6 py-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-              © 2026 Matter Collective LLC
+            <footer className="bg-black border-t border-zinc-900 px-6 py-8 text-center">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-600">
+                © 2026 Matter Collective LLC
+              </p>
             </footer>
           </div>
         </motion.main>
     </div>
   );
-}
-
-function NavSection({ items, expanded }: { items: any[]; expanded: boolean }) {
-  return <NavList items={items} expanded={expanded} />;
 }
 
 function NavList({ items, expanded }: { items: any[]; expanded: boolean }) {
@@ -232,20 +247,20 @@ function NavItem({ item, expanded }: { item: any; expanded: boolean }) {
         title={!expanded ? item.label : undefined}
         className={({ isActive }) =>
           [
-            "group/nav flex items-center rounded-xl transition-colors",
-            expanded ? "gap-3 px-3 py-2.5" : "justify-center py-2.5",
+            "group/nav flex items-center rounded-none transition-colors",
+            expanded ? "gap-4 px-4 py-3" : "justify-center py-3",
             isActive 
-              ? "bg-indigo-600/20 text-indigo-400 dark:bg-indigo-600/20 dark:text-indigo-400" 
-              : "text-slate-700 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800",
+              ? "text-white" 
+              : "text-zinc-500 hover:text-zinc-300",
           ].join(" ")
         }
       >
-        <Icon className="h-5 w-5 shrink-0" />
+        <Icon className="h-5 w-5 shrink-0" strokeWidth={2} />
         {expanded && (
           <motion.span 
             initial={{ opacity: 0, x: -6 }} 
             animate={{ opacity: 1, x: 0 }} 
-            className="text-sm font-medium"
+            className="text-xs font-bold uppercase tracking-widest"
           >
             {item.label}
           </motion.span>

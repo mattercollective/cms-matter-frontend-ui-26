@@ -46,49 +46,52 @@ export default function UserChannels() {
 	};
 
 	return (
-		<div className="w-full mx-auto p-6">
-			<div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-				<div className="flex items-center gap-3">
-					<div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
-						<Tv2 className="h-5 w-5" />
-					</div>
-					<div>
-						<h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">Channels</h1>
-						<p className="text-xs text-slate-500 dark:text-slate-400">Your accessible channels</p>
-					</div>
+		<div className="w-full mx-auto p-8 bg-black min-h-screen text-zinc-300 font-sans selection:bg-orange-900 selection:text-white">
+			<div className="mb-8 flex items-end justify-between border-b border-zinc-900 pb-6">
+				<div>
+					<h1 className="text-3xl font-bold text-white tracking-tight uppercase flex items-center gap-2">
+						<span className="text-orange-600">YOUTUBE</span> CHANNELS
+					</h1>
+					<p className="text-[10px] font-bold text-zinc-500 tracking-[0.2em] mt-2 uppercase">Your accessible channels</p>
 				</div>
-				<div className="flex items-center gap-3 w-full md:w-auto">
-					<div className="relative flex-1 md:w-80">
-						<Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
+			</div>
+
+			<div className="mb-8 flex items-end gap-6">
+				<div className="relative flex-1">
+					<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">SEARCH</label>
+					<div className="relative group">
+						<Search className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" />
 						<input
 							value={search}
 							onChange={e => setSearch(e.target.value)}
-							placeholder="Search channels…"
-							className="w-full rounded-lg bg-white border border-slate-300 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
+							placeholder="SEARCH CHANNELS..."
+							className="w-full bg-transparent border-b border-zinc-800 pl-8 pr-3 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 						/>
 					</div>
 				</div>
 			</div>
 
-			<div className="rounded-2xl border bg-white/70 backdrop-blur shadow-xl min-h-[300px] border-slate-200 dark:border-slate-800 dark:bg-slate-950/70">
-				{/* Top summary */}
-				<div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-					<span>{renderCountText()}</span>
+			<div className="min-h-[300px]">
+				<div className="px-1 py-4 mb-4">
+					<div className="flex items-center justify-between text-zinc-500 font-medium text-xs tracking-wide uppercase">
+						<span>{renderCountText()}</span>
+					</div>
 				</div>
-				<div className="relative min-h-[240px] px-4 py-5">
+
+				<div className="relative min-h-[240px]">
 					{loading && (
-						<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/60 dark:bg-slate-950/40 backdrop-blur-[1px] rounded-xl z-10" aria-busy="true">
-							<Loader2 className="h-8 w-8 animate-spin text-indigo-600 dark:text-indigo-400" />
-							<span className="text-xs font-medium text-slate-600 dark:text-slate-300 tracking-wide">Loading…</span>
+						<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50 backdrop-blur-[1px] z-10" aria-busy="true">
+							<Loader2 className="h-8 w-8 animate-spin text-orange-600" />
+							<span className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Loading…</span>
 						</div>
 					)}
 
 					{!loading && error && (
 						<div className="py-10 text-center">
-							<p className="text-sm text-red-600 dark:text-red-400 font-medium mb-3">{error}</p>
+							<p className="text-sm text-rose-500 font-bold uppercase tracking-wide mb-3">{error}</p>
 							<button
 								onClick={() => loadChannels()}
-								className="inline-flex items-center gap-2 rounded-md bg-red-600/90 hover:bg-red-600 text-white text-xs font-semibold px-3 py-1.5"
+								className="inline-flex items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold uppercase tracking-widest px-4 py-2"
 							>
 								Retry
 							</button>
@@ -96,20 +99,20 @@ export default function UserChannels() {
 					)}
 
 					{!loading && !error && channels && channels.length === 0 && (
-						<div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">No channels found.</div>
+						<div className="py-10 text-center text-sm text-zinc-600 font-bold uppercase tracking-wide">No channels found.</div>
 					)}
 
 					{!loading && !error && channels && channels.length > 0 && (
 						<div className="overflow-x-auto overflow-y-visible">
 							<table className="min-w-full text-sm">
 								<thead>
-									<tr className="text-left text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-										<th className="px-3 py-2 font-medium">ID</th>
-										<th className="px-3 py-2 font-medium">Title</th>
-										<th className="px-3 py-2 font-medium">Organization</th>
+									<tr className="text-left border-b border-zinc-900">
+										<th className="px-3 py-4 font-bold text-[10px] uppercase tracking-widest text-orange-600">ID</th>
+										<th className="px-3 py-4 font-bold text-[10px] uppercase tracking-widest text-orange-600">Title</th>
+										<th className="px-3 py-4 font-bold text-[10px] uppercase tracking-widest text-orange-600">Organization</th>
 									</tr>
 								</thead>
-								<tbody>
+								<tbody className="divide-y divide-zinc-900">
 									{channels.map((c) => {
 										// Display organization name if available
 										let orgDisplay = '—';
@@ -122,34 +125,36 @@ export default function UserChannels() {
 										}
 
 										return (
-											<tr key={c.id} className="border-b last:border-b-0 border-slate-100 dark:border-slate-800/70">
-												<td className="px-3 py-2 text-slate-700 dark:text-slate-200 align-middle">
+											<tr key={c.id} className="group hover:bg-zinc-900/50 transition-colors">
+												<td className="px-3 py-4 text-zinc-300 align-middle font-mono text-xs">
 													<a 
 														href={`https://www.youtube.com/channel/${c.id}`}
 														target="_blank"
 														rel="noopener noreferrer"
-														className="text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400"
+														className="text-zinc-400 hover:text-white transition-colors"
 													>
 														{c.id}
 													</a>
 												</td>
-												<td className="px-3 py-2 text-slate-700 dark:text-slate-200">
+												<td className="px-3 py-4 text-white">
 													<a 
 														href={`https://www.youtube.com/channel/${c.id}`}
 														target="_blank"
 														rel="noopener noreferrer"
-														className="flex items-center gap-3 text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400"
+														className="flex items-center gap-4 text-white hover:text-orange-500 transition-colors"
 													>
 														{c.image_url ? (
-															<img src={c.image_url} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded object-cover bg-slate-200 dark:bg-slate-700" />
+															<img src={c.image_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 bg-zinc-800 object-cover" />
 														) : (
-															<div className="h-8 w-8 rounded bg-slate-200 dark:bg-slate-700" />
+															<div className="h-10 w-10 bg-zinc-800 flex items-center justify-center">
+																<Tv2 className="h-5 w-5 text-zinc-600" />
+															</div>
 														)}
-														<span className="truncate max-w-[40ch]" title={c.title}>{c.title}</span>
+														<span className="font-bold uppercase tracking-wide truncate max-w-[40ch]" title={c.title}>{c.title}</span>
 													</a>
 												</td>
-												<td className="px-3 py-2 text-slate-700 dark:text-slate-200 align-middle">
-													<span className="text-slate-600 dark:text-slate-400" title={orgDisplay}>{orgDisplay}</span>
+												<td className="px-3 py-4 text-zinc-400 align-middle">
+													<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500" title={orgDisplay}>{orgDisplay}</span>
 												</td>
 											</tr>
 										);
@@ -160,7 +165,7 @@ export default function UserChannels() {
 					)}
 				</div>
 				{/* Bottom summary */}
-				<div className="flex items-center justify-between gap-4 px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
+				<div className="flex items-center justify-between gap-4 px-4 py-4 border-t border-zinc-900 text-[10px] font-bold uppercase tracking-widest text-zinc-600">
 					<span>{renderCountText()}</span>
 				</div>
 			</div>

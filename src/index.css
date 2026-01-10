@@ -19,7 +19,7 @@ html {
 	background-color: #ffffff; /* light theme */
 }
 html.dark {
-	background-color: #020617; /* slate-950 */
+	background-color: #000000; /* was #020617 (slate-950) */
 }
 
 body { min-height: 100vh; background: transparent; }
