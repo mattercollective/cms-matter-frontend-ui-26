@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { Loader2, Tv2, Search } from 'lucide-react';
+import { Loader2, Tv2, Search, X } from 'lucide-react';
 import { getUserChannels, type ChannelItem } from '@/api/channels';
 
 export default function UserChannels() {
@@ -70,6 +70,21 @@ export default function UserChannels() {
 					</div>
 				</div>
 			</div>
+
+			{search && (
+				<div className="mb-4 flex items-center">
+					<button
+						onClick={() => {
+							setSearch('');
+							setDebouncedSearch('');
+						}}
+						className="text-[10px] font-bold uppercase tracking-widest text-rose-500 hover:text-rose-400 flex items-center gap-2 transition-colors"
+					>
+						<X className="h-3 w-3" />
+						Clear Filters
+					</button>
+				</div>
+			)}
 
 			<div className="min-h-[300px]">
 				<div className="px-1 py-4 mb-4">
@@ -165,8 +180,10 @@ export default function UserChannels() {
 					)}
 				</div>
 				{/* Bottom summary */}
-				<div className="flex items-center justify-between gap-4 px-4 py-4 border-t border-zinc-900 text-[10px] font-bold uppercase tracking-widest text-zinc-600">
-					<span>{renderCountText()}</span>
+				<div className="px-1 py-4">
+					<div className="flex items-center justify-between text-zinc-500 font-medium text-xs tracking-wide uppercase">
+						<span>{renderCountText()}</span>
+					</div>
 				</div>
 			</div>
 		</div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Info, Package, Pencil, Loader2 } from 'lucide-react';
+import { Info, Package, Pencil, Loader2, X } from 'lucide-react';
 import { getVideoReleases, downloadVideoReleases, takedownVideoRelease, type VideoRelease } from '@/api/videoReleases';
 import { getUserChannels } from '@/api/channels';
 import { useToast } from '@/components/Toast';
@@ -140,6 +140,13 @@ function generateMonthYearOptions(): { value: string; label: string }[] {
 	return options;
 }
 
+function getCurrentMonthYear(): string {
+	const now = new Date();
+	const year = now.getFullYear();
+	const month = String(now.getMonth() + 1).padStart(2, '0');
+	return `${year}-${month}`;
+}
+
 export default function UserReleases() {
 	const navigate = useNavigate();
 	const { showToast, ToastComponent } = useToast();
@@ -150,7 +157,7 @@ export default function UserReleases() {
 	const [releasesSearch, setReleasesSearch] = useState<string>('');
 	const [hoveredMetadata, setHoveredMetadata] = useState<{ x: number; y: number; release: VideoRelease } | null>(null);
 	const [debouncedReleasesSearch, setDebouncedReleasesSearch] = useState<string>('');
-	const [selectedMonthYear, setSelectedMonthYear] = useState<string>('all');
+	const [selectedMonthYear, setSelectedMonthYear] = useState<string>(getCurrentMonthYear());
 	const [downloading, setDownloading] = useState(false);
 	const [nextCursor, setNextCursor] = useState<string | null>(null);
 	const [prevCursor, setPrevCursor] = useState<string | null>(null);
@@ -357,13 +364,13 @@ export default function UserReleases() {
 			const PAGE_SIZE = 10;
 			const startIdx = (pageNumber - 1) * PAGE_SIZE + 1;
 			const endIdx = Math.min(startIdx + Math.max(rows.length, 1) - 1, initialTotal);
-			const suffix = initialTotal === 1 ? 'estimated item' : 'estimated items';
+			const suffix = initialTotal === 1 ? 'estimated delivery' : 'estimated deliveries';
 			return `Showing ${startIdx}-${endIdx} of ${initialTotal} ${suffix}`;
 		}
 		if (totalStr) {
 			const matches = totalStr.match(/\d+/g);
 			const lastNum = matches && matches.length > 0 ? parseInt(matches[matches.length - 1], 10) : NaN;
-			const suffix = lastNum === 1 ? 'estimated item' : 'estimated items';
+			const suffix = lastNum === 1 ? 'estimated delivery' : 'estimated deliveries';
 			return `Showing ${totalStr.replace('/', ' of ')} ${suffix}`;
 		}
 		return `${rows.length} result${rows.length !== 1 ? 's' : ''}`;
@@ -471,12 +478,36 @@ export default function UserReleases() {
 			</div>
 		</div>
 
+			{/* Clear Filters */}
+			{(releasesSearch || selectedMonthYear !== getCurrentMonthYear()) && (
+				<div className="mb-6">
+					<button
+						onClick={() => {
+				// Clear the debounce timer to prevent delayed update
+				if (releasesDebounceRef.current) {
+					window.clearTimeout(releasesDebounceRef.current);
+					releasesDebounceRef.current = null;
+				}
+				// Set both search values immediately to prevent flash
+				setReleasesSearch('');
+				setDebouncedReleasesSearch('');
+				setSelectedMonthYear(getCurrentMonthYear());
+				setPageNumber(1);
+				setInitialTotal(null);
+			}}
+			className="text-[10px] font-bold uppercase tracking-widest text-rose-500 hover:text-rose-400 flex items-center gap-2 transition-colors"
+		>
+			<X className="h-3 w-3" />
+			Clear Filters
+		</button>
+	</div>
+)}
 			{/* Releases Table */}
 			<div className="min-h-[300px]">
 				{/* Top summary + pagination */}
 				<div className="px-1 py-4 mb-4">
 					<div className="flex items-center justify-between text-zinc-500 font-medium text-xs tracking-wide uppercase">
-						<div>{renderCountText()}</div>
+						<div>{!loadingReleases && releases.length === 0 ? 'No Deliveries' : renderCountText()}</div>
 						{!loadingReleases && releases && releases.length > 0 && <Pagination />}
 					</div>
 				</div>
@@ -728,7 +759,7 @@ export default function UserReleases() {
 				</div>
 				{/* Bottom summary + pagination */}
 				<div className="flex items-center justify-between gap-4 px-1 py-4 mt-4 border-t border-zinc-900 text-xs text-zinc-600 font-medium tracking-wide uppercase">
-					<div>{renderCountText()}</div>
+					<div>{!loadingReleases && releases.length === 0 ? 'No Deliveries' : renderCountText()}</div>
 					{!loadingReleases && releases && releases.length > 0 && <Pagination />}
 				</div>
 			</div>

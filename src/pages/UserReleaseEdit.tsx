@@ -513,9 +513,8 @@ export default function UserReleaseEdit() {
 							className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							required
 						>
-							<option value="public">Public</option>
-							<option value="private">Private</option>
 							<option value="unlisted">Unlisted</option>
+							<option value="public">Public</option>
 							<option value="scheduled">Scheduled</option>
 						</select>
 					</div>

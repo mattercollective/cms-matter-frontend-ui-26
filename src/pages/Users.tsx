@@ -132,23 +132,23 @@ export default function Users() {
   };
 
   const Pagination = () => (
-    <div className="flex items-center gap-1 text-xs">
+    <div className="flex items-center gap-2 text-xs">
       <button
         onClick={handlePrev}
         disabled={currentPage <= 1 || loading}
-        className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/60"
+        className="h-8 w-8 inline-flex items-center justify-center border border-zinc-800 bg-transparent text-zinc-500 hover:bg-white hover:text-black hover:border-white transition-all duration-200 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 disabled:hover:border-zinc-800"
       >
         <span className="sr-only">Previous</span>
-        <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5l-5 5 5 5"/></svg>
+        <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5l-5 5 5 5"/></svg>
       </button>
-      <span className="px-2 text-slate-600 dark:text-slate-400">Page {currentPage} of {totalPages}</span>
+      <span className="px-2 text-zinc-400 font-medium">Page {currentPage} of {totalPages}</span>
       <button
         onClick={handleNext}
         disabled={currentPage >= totalPages || loading}
-        className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/60"
+        className="h-8 w-8 inline-flex items-center justify-center border border-zinc-800 bg-transparent text-zinc-500 hover:bg-white hover:text-black hover:border-white transition-all duration-200 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 disabled:hover:border-zinc-800"
       >
         <span className="sr-only">Next</span>
-        <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5"/></svg>
+        <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5"/></svg>
       </button>
     </div>
   );
@@ -283,18 +283,18 @@ export default function Users() {
   };
 
   return (
-    <div className="w-full mx-auto p-6">
-      <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
-            <UsersRound className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">Users</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Manage platform users & roles</p>
-          </div>
+    <div className="w-full mx-auto p-8 bg-black min-h-screen text-zinc-300 font-sans selection:bg-orange-900 selection:text-white">
+      {/* Header */}
+      <div className="mb-8 flex items-end justify-between border-b border-zinc-900 pb-6">
+        <div>
+          <h1 className="text-3xl font-bold text-white tracking-tight uppercase flex items-center gap-2">
+            <span className="text-orange-600">USERS</span>
+          </h1>
+          <p className="text-[10px] font-bold text-zinc-500 tracking-[0.2em] mt-2 uppercase">
+            {loading ? 'Loading…' : 'Browse and manage all users'}
+          </p>
         </div>
-        <div className="flex items-center justify-end">
+        <div>
           <button
             type="button"
             onClick={async () => {
@@ -310,202 +310,211 @@ export default function Users() {
               setShowOrgDropdown(false);
               setTimeout(() => { document.getElementById('create-user-email')?.focus(); }, 30);
             }}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/70 dark:bg-indigo-600/80 dark:hover:bg-indigo-600"
+            className="h-[38px] px-4 rounded-sm bg-white text-black text-xs font-bold uppercase tracking-widest hover:bg-zinc-200 transition-colors focus:outline-none flex items-center justify-center gap-2"
           >
-            <Plus className="h-4 w-4" />
-            Create User
+            <Plus className="h-3 w-3" />
+            <span>Create User</span>
           </button>
         </div>
       </div>
-  <div className="w-full rounded-2xl border bg-white/70 backdrop-blur px-5 py-6 shadow-xl border-slate-200 dark:border-slate-800 dark:bg-slate-950/70 will-change-transform">
-        {/* Toolbar */}
-        <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-4 flex-1 w-full flex-wrap">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Search users by name or email..."
-                className="w-full rounded-lg bg-white border border-slate-300 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
-              />
-            </div>
-            <div className="flex items-center gap-2 h-10">
-              <div className="relative">
-                <select
-                  aria-label="Role filter"
-                  value={roleFilter}
-                  onChange={e => setRoleFilter(e.target.value as any)}
-                  className="block h-10 rounded-lg bg-white dark:bg-slate-900/70 border border-slate-300 dark:border-slate-700/60 text-sm pl-3 pr-9 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 text-slate-700 dark:text-slate-200 appearance-none"
-                >
-                  <option value="all">All Users</option>
-                  <option value="admin">Admin Users</option>
-                  <option value="normal">Normal Users</option>
-                </select>
-                {/* custom chevron */}
-                <svg className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
-              </div>
-            </div>
-            <div className="hidden md:flex gap-4 text-xs">
-              {/* Removed Total/Admins counts */}
-            </div>
-          </div>
-          {/* Count badge removed as requested */}
-        </div>
 
-        {/* Users Table */}
-        <div className="rounded-2xl border bg-white/70 backdrop-blur shadow-xl border-slate-200 dark:border-slate-800 dark:bg-slate-950/70">
-          {/* Top summary + pagination */}
-          <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-            <span>{renderCountText()}</span>
-            {!loading && !error && users.length > 0 && <Pagination />}
+      {/* Search and Filters */}
+      <div className="mb-6 flex items-end gap-6">
+        <div className="relative flex-1">
+          <label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">SEARCH</label>
+          <div className="relative group">
+            <Search className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" />
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="SEARCH USERS..."
+              className="w-full bg-transparent border-b border-zinc-800 pl-8 pr-3 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
+            />
           </div>
-          <div className="overflow-x-auto">
-            {loading ? (
-              <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-                <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2 text-indigo-600 dark:text-indigo-400" />
-                Loading users…
-              </div>
-            ) : error ? (
-              <div className="p-8 text-center text-red-500 text-sm">{error}</div>
-            ) : filtered.length > 0 ? (
-              <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      <th className="text-left py-2 px-3" aria-sort={order === 'name' ? 'ascending' : 'none'}>
+        </div>
+        <div className="flex flex-col">
+          <label htmlFor="role-filter" className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">ROLE</label>
+          <select
+            id="role-filter"
+            aria-label="Role filter"
+            value={roleFilter}
+            onChange={e => setRoleFilter(e.target.value as any)}
+            className="min-w-[140px] h-[38px] bg-transparent border-b border-zinc-800 text-white text-sm focus:outline-none focus:border-white transition-colors font-medium cursor-pointer"
+          >
+            <option value="all" className="bg-black text-white">All Users</option>
+            <option value="admin" className="bg-black text-white">Admin Users</option>
+            <option value="normal" className="bg-black text-white">Normal Users</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Clear Filters Button */}
+      {(search || roleFilter !== 'all') && (
+        <div className="mb-6">
+          <button
+            onClick={() => {
+              // Clear debounce timer
+              if (debounceTimer.current) {
+                window.clearTimeout(debounceTimer.current);
+                debounceTimer.current = null;
+              }
+              // Reset filters to defaults
+              setSearch('');
+              setDebouncedSearch('');
+              setRoleFilter('all');
+              setCurrentPage(1);
+            }}
+            className="text-[10px] font-bold uppercase tracking-widest text-rose-500 hover:text-rose-400 flex items-center gap-2 transition-colors"
+          >
+            <X className="h-3 w-3" />
+            Clear Filters
+          </button>
+        </div>
+      )}
+
+      {/* Users Table */}
+      <div className="border bg-black border-zinc-800">
+        {/* Top summary + pagination */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-zinc-900/30">
+          <span className="text-xs font-bold uppercase tracking-widest text-zinc-500">{renderCountText()}</span>
+          {!loading && !error && users.length > 0 && <Pagination />}
+        </div>
+        <div className="overflow-x-auto">
+          {loading ? (
+            <div className="p-8 text-center text-sm text-zinc-400">
+              <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2 text-orange-600" />
+              Loading users…
+            </div>
+          ) : error ? (
+            <div className="p-8 text-center text-red-400 text-sm">{error}</div>
+          ) : filtered.length > 0 ? (
+            <table className="w-full">
+              <thead className="bg-zinc-900/50 border-b border-zinc-800">
+                <tr>
+                  <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                    <button
+                      type="button"
+                      onClick={() => setOrder('name')}
+                      className="inline-flex items-center gap-1 hover:text-zinc-200"
+                    >
+                      <span>Name</span>
+                      {order === 'name' && <ChevronUp className="h-3.5 w-3.5 opacity-70" />}
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                    <button
+                      type="button"
+                      onClick={() => setOrder('email')}
+                      className="inline-flex items-center gap-1 hover:text-zinc-200"
+                    >
+                      <span>Email</span>
+                      {order === 'email' && <ChevronUp className="h-3.5 w-3.5 opacity-70" />}
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Organizations</th>
+                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-widest text-zinc-400">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(u => (
+                  <tr key={u.id} className="group border-b border-zinc-800 hover:bg-zinc-900/30 transition-colors">
+                    <td className="px-4 py-3.5 text-sm text-zinc-200 font-medium">
+                      <div className="flex items-center gap-2">
+                        <span>{u.name}</span>
+                        {u.is_admin && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide px-2 py-1 bg-orange-900/30 text-orange-400 border border-orange-900/50">
+                            <ShieldCheck className="h-3 w-3" /> Admin
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-zinc-400">
+                      <div className="flex items-center gap-2">
+                        <Mail className="h-3.5 w-3.5 shrink-0" />
+                        <span>{u.email}</span>
+                        <button
+                          onClick={() => handleCopy(u.id, u.email)}
+                          className="ml-1 text-zinc-500 hover:text-zinc-300 transition"
+                          aria-label="Copy email"
+                        >
+                          {copiedId === u.id ? <CheckCheck className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                        </button>
+                      </div>
+                      <div className="mt-1 text-xs text-zinc-500 flex flex-wrap items-center gap-2">
+                        <span>Created {new Date(u.created_at).toLocaleDateString()}</span>
+                        <span className="opacity-40">•</span>
+                        <span>Updated {new Date(u.updated_at).toLocaleDateString()}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-zinc-400">
+                      <div className="flex flex-wrap gap-1.5">
+                        {u.organizations.length === 0 && (
+                          <span className="text-zinc-500">No organizations</span>
+                        )}
+                        {u.organizations.map(o => (
+                          <span key={o.id} className="inline-flex items-center gap-1 px-2 py-1 bg-orange-900/30 text-orange-400 border border-orange-900/50 text-[10px] font-medium">
+                            <Building2 className="h-3 w-3" /> {o.name}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-2 justify-end opacity-0 group-hover:opacity-100 transition-opacity">
                         <button
                           type="button"
-                          onClick={() => setOrder('name')}
-                          className="inline-flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-300"
+                          className="inline-flex items-center gap-1 border text-xs font-bold uppercase tracking-wider px-2.5 py-1 transition border-orange-900/50 bg-orange-900/30 text-orange-400 hover:bg-orange-900/50"
+                          onClick={() => {
+                            // Prefill fields from selected user
+                            setEditTarget(u);
+                            setEditEmail(u.email);
+                            setEditName(u.name);
+                            setEditIsAdmin(!!u.is_admin);
+                            setEditSelectedOrgIds(u.organizations?.map(o => String(o.id)) ?? []);
+                            setEditSelectedOrgs(u.organizations?.map(o => ({ id: String(o.id), name: o.name })) ?? []);
+                            setEditOrgSearchQuery('');
+                            setEditOrgSearchResults([]);
+                            setShowEditOrgDropdown(false);
+                            setEditError(null);
+                            // Show modal immediately for responsiveness
+                            setShowEdit(true);
+                            setTimeout(() => { document.getElementById('edit-user-name')?.focus(); }, 30);
+                          }}
                         >
-                          <span>Name</span>
-                          {order === 'name' && <ChevronUp className="h-3.5 w-3.5 opacity-70" />}
+                          Edit
                         </button>
-                      </th>
-                      <th className="text-left py-2 px-3" aria-sort={order === 'email' ? 'ascending' : 'none'}>
                         <button
                           type="button"
-                          onClick={() => setOrder('email')}
-                          className="inline-flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-300"
+                          className="inline-flex items-center gap-1 border text-xs font-bold uppercase tracking-wider px-2.5 py-1 transition border-red-900/50 bg-red-900/30 text-red-400 hover:bg-red-900/50"
+                          disabled={deletingId === u.id}
+                          onClick={() => {
+                            if (deletingId) return;
+                            setDeleteTarget(u);
+                            setDeleteError(null);
+                            setShowDelete(true);
+                          }}
                         >
-                          <span>Email</span>
-                          {order === 'email' && <ChevronUp className="h-3.5 w-3.5 opacity-70" />}
+                          {deletingId === u.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                          <span>Delete</span>
                         </button>
-                      </th>
-                      <th className="text-left py-2 px-3">Organizations</th>
-                      <th className="text-right py-2 px-3 w-px"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {filtered.map(u => (
-                      <tr key={u.id} className="group hover:bg-slate-50 dark:hover:bg-slate-900/40 transition-colors">
-                        <td className="py-3 px-3 align-top">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="h-9 w-9 rounded-lg grid place-items-center ring-1 ring-indigo-400/30 bg-indigo-600/90 text-white font-semibold text-xs">
-                              {u.name.split(/\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase()}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-medium text-slate-800 dark:text-slate-100 truncate max-w-[220px]" title={u.name}>{u.name}</span>
-                                {u.is_admin && (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide px-2 py-1 rounded-md bg-indigo-600 text-white shadow ring-1 ring-indigo-400/50">
-                                    <ShieldCheck className="h-3 w-3" /> Admin
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 align-top">
-                          <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0">
-                            <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
-                            <span className="truncate max-w-[260px]" title={u.email}>{u.email}</span>
-                            <button
-                              onClick={() => handleCopy(u.id, u.email)}
-                              className="ml-1 text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200 transition"
-                              aria-label="Copy email"
-                            >
-                              {copiedId === u.id ? <CheckCheck className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                            </button>
-                          </div>
-                          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
-                            <span>Created {new Date(u.created_at).toLocaleDateString()}</span>
-                            <span className="opacity-40">•</span>
-                            <span>Updated {new Date(u.updated_at).toLocaleDateString()}</span>
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 align-top">
-                          <div className="flex flex-wrap gap-1.5">
-                            {u.organizations.length === 0 && (
-                              <span className="px-2 py-1 rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400 text-[10px] tracking-wide uppercase">No Orgs</span>
-                            )}
-                            {u.organizations.map(o => (
-                              <span key={o.id} className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-50 text-indigo-600 ring-1 ring-indigo-200 text-[10px] font-medium dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/40">
-                                <Building2 className="h-3 w-3" /> {o.name}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 align-top">
-                          <div className="ml-auto flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition">
-                            <button
-                              type="button"
-                              className="inline-flex items-center gap-1 rounded-md border text-xs font-medium px-2.5 py-1 transition border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-300 dark:hover:text-white"
-                              onClick={() => {
-                                // Prefill fields from selected user
-                                setEditTarget(u);
-                                setEditEmail(u.email);
-                                setEditName(u.name);
-                                setEditIsAdmin(!!u.is_admin);
-                                setEditSelectedOrgIds(u.organizations?.map(o => String(o.id)) ?? []);
-                                setEditSelectedOrgs(u.organizations?.map(o => ({ id: String(o.id), name: o.name })) ?? []);
-                                setEditOrgSearchQuery('');
-                                setEditOrgSearchResults([]);
-                                setShowEditOrgDropdown(false);
-                                setEditError(null);
-                                // Show modal immediately for responsiveness
-                                setShowEdit(true);
-                                setTimeout(() => { document.getElementById('edit-user-name')?.focus(); }, 30);
-                              }}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="inline-flex items-center gap-1 rounded-md border text-xs font-medium px-2.5 py-1 transition border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 dark:border-red-500/40 dark:bg-red-900/30 dark:text-red-300 dark:hover:bg-red-900/50"
-                              disabled={deletingId === u.id}
-                              onClick={() => {
-                                if (deletingId) return;
-                                setDeleteTarget(u);
-                                setDeleteError(null);
-                                setShowDelete(true);
-                              }}
-                            >
-                              {deletingId === u.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                              <span>Delete</span>
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-            ) : (
-              <div className="py-16 flex flex-col items-center justify-center text-center text-slate-500 dark:text-slate-400">
-                <Search className="h-8 w-8 mb-3 opacity-40" />
-                <p className="text-sm font-medium">No users match that search</p>
-                <p className="text-xs opacity-70">Try another keyword or clear the search box</p>
-              </div>
-            )}
-          </div>
-          {/* Bottom pagination */}
-          {!loading && !error && users.length > 0 && (
-            <div className="flex items-center justify-between px-4 py-2 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-              <span>{renderCountText()}</span>
-              <Pagination />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <div className="p-8 text-center text-sm text-zinc-400">
+              No users found.
             </div>
           )}
         </div>
+        {/* Bottom pagination */}
+        {!loading && !error && users.length > 0 && (
+          <div className="flex items-center justify-between px-6 py-4 border-t border-zinc-800 bg-zinc-900/30">
+            <span className="text-xs font-bold uppercase tracking-widest text-zinc-500">{renderCountText()}</span>
+            <Pagination />
+          </div>
+        )}
       </div>
       {showCreate && (
         <div
@@ -513,13 +522,13 @@ export default function Users() {
           role="dialog" aria-modal="true" aria-labelledby="create-user-title"
           onKeyDown={(e) => { if (e.key === 'Escape' && !creating) setShowCreate(false); }}
         >
-          <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={() => !creating && setShowCreate(false)} />
-          <div className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-xl p-6 flex flex-col gap-5">
-            <div className="flex items-center justify-between">
-              <h2 id="create-user-title" className="text-base font-semibold text-slate-800 dark:text-slate-100">Create User</h2>
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => !creating && setShowCreate(false)} />
+          <div className="relative w-full max-w-md border border-zinc-800 bg-black shadow-xl p-6 flex flex-col gap-5">
+            <div className="flex items-center justify-between border-b border-zinc-900 pb-4">
+              <h2 id="create-user-title" className="text-lg font-bold text-white uppercase tracking-wide">Create User</h2>
               <button
                 onClick={() => !creating && setShowCreate(false)}
-                className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+                className="text-zinc-500 hover:text-zinc-300 text-2xl leading-none"
                 aria-label="Close dialog"
               >&times;</button>
             </div>
@@ -561,25 +570,25 @@ export default function Users() {
               className="space-y-4"
             >
               <div className="space-y-2">
-                <label htmlFor="create-user-email" className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300">Email</label>
+                <label htmlFor="create-user-email" className="text-[10px] font-bold uppercase tracking-widest text-orange-600">Email</label>
                 <input
                   id="create-user-email"
                   type="email"
                   value={newEmail}
                   onChange={e => setNewEmail(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+                  className="w-full border-b border-zinc-800 bg-transparent px-0 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors"
                   placeholder="e.g. elaine@example.com"
                   required
                 />
               </div>
               <div className="space-y-2">
-                <label htmlFor="create-user-name" className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300">Name</label>
+                <label htmlFor="create-user-name" className="text-[10px] font-bold uppercase tracking-widest text-orange-600">Name</label>
                 <input
                   id="create-user-name"
                   type="text"
                   value={newName}
                   onChange={e => setNewName(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+                  className="w-full border-b border-zinc-800 bg-transparent px-0 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors"
                   placeholder="e.g. Elaine Benes"
                   required
                 />
@@ -593,8 +602,8 @@ export default function Users() {
                   onClick={() => setNewIsAdmin(v => !v)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setNewIsAdmin(v => !v); } }}
                   className={[
-                    'relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/60',
-                    newIsAdmin ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                    'relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none',
+                    newIsAdmin ? 'bg-orange-600' : 'bg-zinc-700'
                   ].join(' ')}
                   aria-label="Toggle admin"
                 >
@@ -607,33 +616,33 @@ export default function Users() {
                 </button>
                 <span
                   className={[
-                    'inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wide ring-1',
+                    'inline-flex items-center px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide border',
                     newIsAdmin
-                      ? 'bg-indigo-600 text-white ring-indigo-400/40'
-                      : 'bg-slate-100 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300 ring-slate-300/60 dark:ring-slate-600/50'
+                      ? 'bg-orange-900/30 text-orange-400 border-orange-900/50'
+                      : 'bg-zinc-800 text-zinc-400 border-zinc-700'
                   ].join(' ')}
                 >
                   {newIsAdmin ? 'ADMIN USER' : 'NORMAL USER'}
                 </span>
               </div>
               <div className="space-y-2">
-                <label className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300">
-                  Organizations
+                <label className="text-[10px] font-bold uppercase tracking-widest text-orange-600">
+                  Organizations (optional)
                 </label>
                 
                 {/* Chips for selected organizations */}
                 <div className="flex flex-wrap gap-2 mb-2">
                   {selectedOrgs.map(org => (
-                    <div key={org.id} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-sm border border-indigo-200 dark:border-indigo-800/50">
+                    <div key={org.id} className="inline-flex items-center gap-1.5 bg-orange-900/30 text-orange-400 border border-orange-900/50 px-2.5 py-1 text-sm font-medium">
                       <Building2 className="h-3.5 w-3.5" />
-                      <span className="font-medium">{org.name}</span>
+                      <span>{org.name}</span>
                       <button
                         type="button"
                         onClick={() => {
                           setSelectedOrgIds(prev => prev.filter(id => id !== org.id));
                           setSelectedOrgs(prev => prev.filter(o => o.id !== org.id));
                         }}
-                        className="ml-1 hover:bg-indigo-200 dark:hover:bg-indigo-800/60 rounded p-0.5 transition-colors"
+                        className="ml-1 hover:bg-orange-900/60 p-0.5 transition-colors"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -644,15 +653,19 @@ export default function Users() {
                 {/* Search input with dropdown */}
                 <div className="relative" ref={orgDropdownRef}>
                   <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500 pointer-events-none" />
                     <input
                       type="text"
                       value={orgSearchQuery}
                       onChange={e => setOrgSearchQuery(e.target.value)}
                       onFocus={() => setShowOrgDropdown(true)}
                       placeholder="Search to add organizations..."
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+                      className="w-full border-b border-zinc-800 bg-transparent px-0 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors"
                     />
+                    {searchingOrgs && (
+                      <div className="absolute right-0 top-1/2 -translate-y-1/2">
+                        <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
+                      </div>
+                    )}
                   </div>
 
                   {/* Dropdown portal */}
@@ -666,22 +679,22 @@ export default function Users() {
                         width: orgDropdownRef.current ? orgDropdownRef.current.getBoundingClientRect().width : 'auto',
                         zIndex: 9999,
                       }}
-                      className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600/70 rounded-lg shadow-lg max-h-60 overflow-y-auto"
+                      className="bg-zinc-900 border border-zinc-800 shadow-lg max-h-60 overflow-y-auto"
                     >
                       {searchingOrgs ? (
-                        <div className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                        <div className="px-3 py-2 text-sm text-zinc-400 flex items-center gap-2">
                           <Loader2 className="h-4 w-4 animate-spin" />
                           Searching...
                         </div>
                       ) : orgSearchResults.length === 0 ? (
-                        <div className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">
+                        <div className="px-3 py-2 text-sm text-zinc-500">
                           {orgSearchQuery.trim() ? 'No organizations found' : 'Type to search organizations'}
                         </div>
                       ) : (
                         orgSearchResults
                           .filter(org => org && org.id && org.name)
                           .filter(org => !selectedOrgIds.includes(String(org.id)))
-                          .map((org, idx, arr) => (
+                          .map((org) => (
                             <button
                               key={org.id}
                               type="button"
@@ -694,12 +707,9 @@ export default function Users() {
                                 setOrgSearchResults([]);
                                 setShowOrgDropdown(false);
                               }}
-                              className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-700/60 flex items-center gap-2 ${
-                                idx < arr.length - 1 ? 'border-b border-slate-200 dark:border-slate-700' : ''
-                              }`}
+                              className="w-full text-left px-3 py-2 text-sm hover:bg-zinc-800 text-zinc-200 border-b border-zinc-800 last:border-b-0"
                             >
-                              <Building2 className="h-4 w-4 text-slate-400 dark:text-slate-500" />
-                              <span className="text-slate-700 dark:text-slate-200">{org.name}</span>
+                              {org.name}
                             </button>
                           ))
                       )}
@@ -707,13 +717,22 @@ export default function Users() {
                     document.body
                   )}
                 </div>
-
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">You can associate the user with multiple organizations.</p>
               </div>
-              {createError && <p className="text-xs text-red-600 dark:text-red-400">{createError}</p>}
+              {createError && <p className="text-xs text-red-400">{createError}</p>}
               <div className="flex items-center justify-end gap-3 pt-2">
-                <button type="button" disabled={creating} onClick={() => setShowCreate(false)} className="text-sm px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60">Cancel</button>
-                <button type="submit" disabled={creating || !newEmail.trim() || !newName.trim()} className="inline-flex items-center gap-2 text-sm px-4 py-2 rounded-md bg-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-indigo-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-400/60">
+                <button 
+                  type="button" 
+                  disabled={creating} 
+                  onClick={() => setShowCreate(false)} 
+                  className="text-sm px-3 py-1.5 border border-zinc-800 bg-transparent text-zinc-400 hover:bg-zinc-900 hover:text-white uppercase tracking-wider font-bold"
+                >
+                  Cancel
+                </button>
+                <button 
+                  type="submit" 
+                  disabled={creating || !newEmail.trim() || !newName.trim()} 
+                  className="inline-flex items-center gap-2 text-sm px-4 py-2 bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-orange-700 text-white uppercase tracking-wider font-bold focus:outline-none"
+                >
                   {creating && <Loader2 className="h-4 w-4 animate-spin" />}
                   Create
                 </button>
@@ -728,28 +747,33 @@ export default function Users() {
           role="dialog" aria-modal="true" aria-labelledby="delete-user-title"
           onKeyDown={(e) => { if (e.key === 'Escape' && !deleting) setShowDelete(false); }}
         >
-          <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={() => !deleting && setShowDelete(false)} />
-          <div className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-xl p-6 flex flex-col gap-5">
-            <div className="flex items-center justify-between">
-              <h2 id="delete-user-title" className="text-base font-semibold text-slate-800 dark:text-slate-100">Delete User</h2>
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => !deleting && setShowDelete(false)} />
+          <div className="relative w-full max-w-md border border-zinc-800 bg-black shadow-xl p-6 flex flex-col gap-5">
+            <div className="flex items-center justify-between border-b border-zinc-900 pb-4">
+              <h2 id="delete-user-title" className="text-lg font-bold text-white uppercase tracking-wide">Delete User</h2>
               <button
                 onClick={() => !deleting && setShowDelete(false)}
-                className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+                className="text-zinc-500 hover:text-zinc-300 text-2xl leading-none"
                 aria-label="Close dialog"
               >&times;</button>
             </div>
             <div className="space-y-4 text-sm">
-              <p className="text-slate-600 dark:text-slate-300">
-                Are you sure you want to permanently delete{' '}
-                <span className="font-semibold">{deleteTarget?.name}</span>
-                {deleteTarget?.email ? <span className="opacity-70"> ({deleteTarget.email})</span> : null}?
+              <p className="text-zinc-300">
+                Are you sure you want to permanently delete <span className="font-semibold text-white">{deleteTarget?.name}</span>?
               </p>
-              <p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-500/30 rounded-md px-3 py-2">
+              <p className="text-xs text-red-400 bg-red-900/30 border border-red-900/50 px-3 py-2">
                 This action is permanent. The user will be removed and will no longer have access to the platform.
               </p>
-              {deleteError && <p className="text-xs text-red-600 dark:text-red-400">{deleteError}</p>}
+              {deleteError && <p className="text-xs text-red-400">{deleteError}</p>}
               <div className="flex items-center justify-end gap-3 pt-2">
-                <button type="button" disabled={deleting} onClick={() => setShowDelete(false)} className="text-sm px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60">Cancel</button>
+                <button 
+                  type="button" 
+                  disabled={deleting} 
+                  onClick={() => setShowDelete(false)} 
+                  className="text-sm px-3 py-1.5 border border-zinc-800 bg-transparent text-zinc-400 hover:bg-zinc-900 hover:text-white uppercase tracking-wider font-bold"
+                >
+                  Cancel
+                </button>
                 <button
                   type="button"
                   disabled={deleting}
@@ -775,7 +799,7 @@ export default function Users() {
                       setDeletingId(null);
                     }
                   }}
-                  className="inline-flex items-center gap-2 text-sm px-4 py-2 rounded-md bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-red-700 text-white focus:outline-none focus:ring-2 focus:ring-red-400/60"
+                  className="inline-flex items-center gap-2 text-sm px-4 py-2 bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-red-700 text-white uppercase tracking-wider font-bold focus:outline-none"
                 >
                   {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
                   Delete
@@ -791,13 +815,13 @@ export default function Users() {
           role="dialog" aria-modal="true" aria-labelledby="edit-user-title"
           onKeyDown={(e) => { if (e.key === 'Escape' && !savingEdit) closeEditModal(); }}
         >
-          <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-sm" onClick={() => !savingEdit && closeEditModal()} />
-          <div className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-xl p-6 flex flex-col gap-5">
-            <div className="flex items-center justify-between">
-              <h2 id="edit-user-title" className="text-base font-semibold text-slate-800 dark:text-slate-100">Edit User</h2>
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => !savingEdit && closeEditModal()} />
+          <div className="relative w-full max-w-md border border-zinc-800 bg-black shadow-xl p-6 flex flex-col gap-5">
+            <div className="flex items-center justify-between border-b border-zinc-900 pb-4">
+              <h2 id="edit-user-title" className="text-lg font-bold text-white uppercase tracking-wide">Edit User</h2>
               <button
                 onClick={() => !savingEdit && closeEditModal()}
-                className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+                className="text-zinc-500 hover:text-zinc-300 text-2xl leading-none"
                 aria-label="Close dialog"
               >&times;</button>
             </div>
@@ -841,25 +865,25 @@ export default function Users() {
               className="space-y-4"
             >
               <div className="space-y-2">
-                <label htmlFor="edit-user-email" className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300">Email</label>
+                <label htmlFor="edit-user-email" className="text-[10px] font-bold uppercase tracking-widest text-orange-600">Email</label>
                 <input
                   id="edit-user-email"
                   type="email"
                   value={editEmail}
                   onChange={e => setEditEmail(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+                  className="w-full border-b border-zinc-800 bg-transparent px-0 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors"
                   placeholder="e.g. elaine@example.com"
                   required
                 />
               </div>
               <div className="space-y-2">
-                <label htmlFor="edit-user-name" className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300">Name</label>
+                <label htmlFor="edit-user-name" className="text-[10px] font-bold uppercase tracking-widest text-orange-600">Name</label>
                 <input
                   id="edit-user-name"
                   type="text"
                   value={editName}
                   onChange={e => setEditName(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+                  className="w-full border-b border-zinc-800 bg-transparent px-0 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors"
                   placeholder="e.g. Elaine Benes"
                   required
                 />
@@ -873,8 +897,8 @@ export default function Users() {
                   onClick={() => setEditIsAdmin(v => !v)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEditIsAdmin(v => !v); } }}
                   className={[
-                    'relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/60',
-                    editIsAdmin ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                    'relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none',
+                    editIsAdmin ? 'bg-orange-600' : 'bg-zinc-700'
                   ].join(' ')}
                   aria-label="Toggle admin"
                 >
@@ -887,33 +911,33 @@ export default function Users() {
                 </button>
                 <span
                   className={[
-                    'inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wide ring-1',
+                    'inline-flex items-center px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide border',
                     editIsAdmin
-                      ? 'bg-indigo-600 text-white ring-indigo-400/40'
-                      : 'bg-slate-100 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300 ring-slate-300/60 dark:ring-slate-600/50'
+                      ? 'bg-orange-900/30 text-orange-400 border-orange-900/50'
+                      : 'bg-zinc-800 text-zinc-400 border-zinc-700'
                   ].join(' ')}
                 >
                   {editIsAdmin ? 'ADMIN USER' : 'NORMAL USER'}
                 </span>
               </div>
               <div className="space-y-2">
-                <label className="text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                <label className="text-[10px] font-bold uppercase tracking-widest text-orange-600">
                   Organizations
                 </label>
                 
                 {/* Chips for selected organizations */}
                 <div className="flex flex-wrap gap-2 mb-2">
                   {editSelectedOrgs.map(org => (
-                    <div key={org.id} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-sm border border-indigo-200 dark:border-indigo-800/50">
+                    <div key={org.id} className="inline-flex items-center gap-1.5 bg-orange-900/30 text-orange-400 border border-orange-900/50 px-2.5 py-1 text-sm font-medium">
                       <Building2 className="h-3.5 w-3.5" />
-                      <span className="font-medium">{org.name}</span>
+                      <span>{org.name}</span>
                       <button
                         type="button"
                         onClick={() => {
                           setEditSelectedOrgIds(prev => prev.filter(id => id !== org.id));
                           setEditSelectedOrgs(prev => prev.filter(o => o.id !== org.id));
                         }}
-                        className="ml-1 hover:bg-indigo-200 dark:hover:bg-indigo-800/60 rounded p-0.5 transition-colors"
+                        className="ml-1 hover:bg-orange-900/60 p-0.5 transition-colors"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -924,15 +948,19 @@ export default function Users() {
                 {/* Search input with dropdown */}
                 <div className="relative" ref={editOrgDropdownRef}>
                   <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500 pointer-events-none" />
                     <input
                       type="text"
                       value={editOrgSearchQuery}
                       onChange={e => setEditOrgSearchQuery(e.target.value)}
                       onFocus={() => setShowEditOrgDropdown(true)}
                       placeholder="Search to add organizations..."
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
+                      className="w-full border-b border-zinc-800 bg-transparent px-0 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors"
                     />
+                    {searchingEditOrgs && (
+                      <div className="absolute right-0 top-1/2 -translate-y-1/2">
+                        <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
+                      </div>
+                    )}
                   </div>
 
                   {/* Dropdown portal */}
@@ -946,22 +974,22 @@ export default function Users() {
                         width: editOrgDropdownRef.current ? editOrgDropdownRef.current.getBoundingClientRect().width : 'auto',
                         zIndex: 9999,
                       }}
-                      className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600/70 rounded-lg shadow-lg max-h-60 overflow-y-auto"
+                      className="bg-zinc-900 border border-zinc-800 shadow-lg max-h-60 overflow-y-auto"
                     >
                       {searchingEditOrgs ? (
-                        <div className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                        <div className="px-3 py-2 text-sm text-zinc-400 flex items-center gap-2">
                           <Loader2 className="h-4 w-4 animate-spin" />
                           Searching...
                         </div>
                       ) : editOrgSearchResults.length === 0 ? (
-                        <div className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">
+                        <div className="px-3 py-2 text-sm text-zinc-500">
                           {editOrgSearchQuery.trim() ? 'No organizations found' : 'Type to search organizations'}
                         </div>
                       ) : (
                         editOrgSearchResults
                           .filter(org => org && org.id && org.name)
                           .filter(org => !editSelectedOrgIds.includes(String(org.id)))
-                          .map((org, idx, arr) => (
+                          .map((org) => (
                             <button
                               key={org.id}
                               type="button"
@@ -974,12 +1002,9 @@ export default function Users() {
                                 setEditOrgSearchResults([]);
                                 setShowEditOrgDropdown(false);
                               }}
-                              className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-700/60 flex items-center gap-2 ${
-                                idx < arr.length - 1 ? 'border-b border-slate-200 dark:border-slate-700' : ''
-                              }`}
+                              className="w-full text-left px-3 py-2 text-sm hover:bg-zinc-800 text-zinc-200 border-b border-zinc-800 last:border-b-0"
                             >
-                              <Building2 className="h-4 w-4 text-slate-400 dark:text-slate-500" />
-                              <span className="text-slate-700 dark:text-slate-200">{org.name}</span>
+                              {org.name}
                             </button>
                           ))
                       )}
@@ -988,12 +1013,11 @@ export default function Users() {
                   )}
                 </div>
 
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">Associate the user with one or more organizations.</p>
               </div>
-              {editError && <p className="text-xs text-red-600 dark:text-red-400">{editError}</p>}
+              {editError && <p className="text-xs text-red-400">{editError}</p>}
               <div className="flex items-center justify-end gap-3 pt-2">
-                <button type="button" disabled={savingEdit} onClick={closeEditModal} className="text-sm px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60">Cancel</button>
-                <button type="submit" disabled={savingEdit || !editEmail.trim() || !editName.trim()} className="inline-flex items-center gap-2 text-sm px-4 py-2 rounded-md bg-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-indigo-700 text-white focus:outline-none focus:ring-2 focus:ring-indigo-400/60">
+                <button type="button" disabled={savingEdit} onClick={closeEditModal} className="text-sm px-3 py-1.5 border border-zinc-800 bg-transparent text-zinc-400 hover:bg-zinc-900 hover:text-white uppercase tracking-wider font-bold">Cancel</button>
+                <button type="submit" disabled={savingEdit || !editEmail.trim() || !editName.trim()} className="inline-flex items-center gap-2 text-sm px-4 py-2 bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-orange-700 text-white uppercase tracking-wider font-bold focus:outline-none">
                   {savingEdit && <Loader2 className="h-4 w-4 animate-spin" />}
                   Save Changes
                 </button>

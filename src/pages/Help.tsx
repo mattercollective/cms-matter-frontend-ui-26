@@ -38,7 +38,10 @@ export default function Help() {
     { id: 4, title: "Monitoring a YouTube Delivery", file: "4_monitoring_delivery.m4v", description: "Track your delivery status and progress" },
     { id: 5, title: "Editing an Existing YouTube Delivery", file: "5_edit_release.m4v", description: "Update and manage your YouTube releases" },
     { id: 6, title: "Taking down an Existing YouTube Delivery", file: "6_takedown.m4v", description: "Remove content from YouTube when needed" },
-    { id: 7, title: "Viewing Your Accessible Channels", file: "7_channels.m4v", description: "Manage your YouTube channels effectively" },
+    { id: 7, title: "Creating Licenses", file: "7_create_licenses.m4v", description: "Create and manage licenses for your content" },
+    { id: 8, title: "Reclaiming a License Released Claim", file: "8_reclaim_released_claim.m4v", description: "Reclaim previously released content claims" },
+    { id: 9, title: "Revoking a License", file: "9_revoke_license.m4v", description: "Revoke licenses to your content" },
+    { id: 10, title: "Manual Release", file: "10_manual_release.m4v", description: "Manually release content from other channels" },
   ];
 
   return (
@@ -77,7 +80,7 @@ export default function Help() {
         <div className="flex flex-col lg:flex-row h-auto lg:h-[500px]">
            {/* Main Video Player */}
            <div className="flex-1 bg-black relative flex items-center justify-center p-4 lg:p-0 lg:border-r border-zinc-800">
-              <div className="relative w-full max-w-4xl aspect-video bg-black">
+              <div className="relative w-full max-w-3xl aspect-video bg-black">
                   <video
                     ref={videoRef}
                     key={videos[selectedVideo].file}
@@ -92,7 +95,7 @@ export default function Help() {
                   </video>
                   {showPlayOverlay && (
                     <div 
-                      className="absolute inset-0 bg-black/60 flex items-center justify-center cursor-pointer group"
+                      className="absolute inset-0 p-2 bg-black/60 flex items-center justify-center cursor-pointer group"
                       onClick={handlePlayOverlayClick}
                     >
                       <div className="h-20 w-20 bg-orange-600 text-black grid place-items-center rounded-full group-hover:scale-110 transition-transform duration-300">
@@ -224,16 +227,10 @@ export default function Help() {
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={2}>
                       <li>Click the <span className="text-white font-bold text-[10px] uppercase tracking-wider bg-zinc-800 px-1 py-0.5 rounded-sm">Upload Video</span> button</li>
                     </ol>
-                    <div className="my-4 border border-zinc-800">
-                      <img src="/upload2.png" alt="Upload Video button" className="w-full opacity-80" />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={3}>
                       <li>Choose the video you wish to upload</li>
                       <li>Wait for the video to finish uploading</li>
                     </ol>
-                    <div className="my-4 border border-zinc-800">
-                      <img src="/upload3.png" alt="Video uploading progress" className="w-full opacity-80" />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={5}>
                       <li>(Optional) Click Rename on the video to easily identify it</li>
                     </ol>
@@ -265,9 +262,6 @@ export default function Help() {
                       <li>Navigate to your Content Library the side menu</li>
                       <li>Click the <span className="text-white font-bold text-[10px] uppercase tracking-wider bg-zinc-800 px-1 py-0.5 rounded-sm">Create Audio Video</span> button</li>
                     </ol>
-                    <div className="my-4 border border-zinc-800">
-                      <img src="/av1.png" alt="Create Audio Video button" className="w-full opacity-80" />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={3}>
                       <li>Click and select a visual component.</li>
                     </ol>
@@ -276,37 +270,13 @@ export default function Help() {
                         <strong className="text-orange-500 uppercase tracking-wider">FYI:</strong> This can be either an image file or a video clip file. The video clip will have its existing audio removed and loop for the duration of the added audio file if video file is shorter than the song itself.
                       </p>
                     </div>
-                    <div className="my-4 space-y-4">
-                      <div className="border border-zinc-800">
-                        <img src="/av2.png" alt="Select visual component" className="w-full opacity-80" />
-                      </div>
-                      <div className="border border-zinc-800">
-                        <img src="/av3.png" alt="Visual component selection" className="w-full opacity-80" />
-                      </div>
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={4}>
                       <li>Click and select an audio component</li>
                     </ol>
-                    <div className="my-4 space-y-4">
-                      <div className="border border-zinc-800">
-                        <img src="/av4.png" alt="Select audio component" className="w-full opacity-80" />
-                      </div>
-                      <div className="border border-zinc-800">
-                        <img src="/av5.png" alt="Audio component selection" className="w-full opacity-80" />
-                      </div>
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={5}>
                       <li>Once both are done uploading, click <span className="text-white font-bold text-[10px] uppercase tracking-wider bg-zinc-800 px-1 py-0.5 rounded-sm">Create</span></li>
-                      <div className="my-4 border border-zinc-800">
-                        <img src="/av6.png" alt="Audio video creation" className="w-full opacity-80" />
-                      </div>
                       <li>Wait for the audio video to be created.</li>
                     </ol>
-                    <div className="mt-4 p-4 border border-orange-900/30 bg-orange-900/10">
-                      <p className="text-xs text-orange-400">
-                         <strong className="text-orange-500 uppercase tracking-wider">FYI:</strong> There is currently no way to monitor the progress of an audio video's creation due to its resource-intensive nature and variable encoding time. It can take anywhere from 15 minutes to two hours depending on the quality and size of the supplied audio and visual components.
-                      </p>
-                    </div>
                   </div>
                 )}
               </div>
@@ -330,50 +300,24 @@ export default function Help() {
                       <li>Navigate to the YouTube Deliveries page</li>
                       <li>Click the <span className="text-white font-bold text-[10px] uppercase tracking-wider bg-zinc-800 px-1 py-0.5 rounded-sm">New Delivery</span> button</li>
                     </ol>
-                    <div className="my-4 border border-zinc-800">
-                      <img src="/delivery2.png" alt="New Delivery button" className="w-full opacity-80" />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={3}>
                       <li>Select the video you want to deliver to YouTube</li>
                     </ol>
-                    <div className="my-4 border border-zinc-800">
-                      <img src="/delivery3.png" alt="Select video to deliver" className="w-full opacity-80" />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={4}>
                       <li>Select if you want to deliver it as a Web Video or as a Music Video</li>
                     </ol>
-                    <div className="my-4 border border-zinc-800">
-                      <img src="/delivery4.png" alt="Select delivery type" className="w-full opacity-80" />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={5}>
                       <li>Select if you want to deliver it to YouTube + Content ID, to Content ID Only, or to YouTube Only</li>
                     </ol>
-                    <div className="my-4 border border-zinc-800">
-                      <img src="/delivery5.png" alt="Select delivery method" className="w-full opacity-80" />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={6}>
                       <li>Select the channel you want to associate with the video delivery</li>
                     </ol>
-                    <div className="my-4 border border-zinc-800">
-                      <img src="/delivery6.png" alt="Select channel" className="w-full opacity-80" />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={7}>
                       <li>Fill out the metadata</li>
                     </ol>
-                    <div className="my-4 border border-zinc-800">
-                      <img src="/delivery7.png" alt="Fill out metadata form" className="w-full opacity-80" />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={8}>
                       <li>Click "Deliver" and confirm after double-checking the inputted metadata</li>
                     </ol>
-                    <div className="my-4 space-y-4">
-                      <div className="border border-zinc-800">
-                        <img src="/delivery9.png" alt="Deliver button" className="w-full opacity-80" />
-                      </div>
-                      <div className="border border-zinc-800">
-                        <img src="/delivery8.png" alt="Confirm delivery dialog" className="w-full opacity-80" />
-                      </div>
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={9}>
                       <li>Monitor the delivery</li>
                     </ol>
@@ -400,15 +344,9 @@ export default function Help() {
                       <li>Navigate to the YouTube Deliveries page</li>
                       <li>Examine the "Sent" column</li>
                     </ol>
-                    <div className="my-4 border border-zinc-800">
-                      <img src="/monitor1.png" alt="Sent column showing delivery status" className="w-full opacity-80" />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={3}>
                       <li>View the YouTube IDs that YouTube assigns to your video and/or asset in the corresponding column</li>
                     </ol>
-                    <div className="my-4 border border-zinc-800">
-                      <img src="/monitor2.png" alt="YouTube IDs column" className="w-full opacity-80" />
-                    </div>
                   </div>
                 )}
                </div>
@@ -432,26 +370,12 @@ export default function Help() {
                       <li>Navigate to the YouTube Deliveries page</li>
                       <li>Locate the row of the delivery that you want to update and click "Edit"</li>
                     </ol>
-                    <div className="my-4 border border-zinc-800">
-                      <img src="/update1.png" alt="Edit button on delivery row" className="w-full opacity-80" />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={3}>
                       <li>Fill out the metadata</li>
                     </ol>
-                    <div className="my-4 border border-zinc-800">
-                      <img src="/update2.png" alt="Update metadata form" className="w-full opacity-80" />
-                    </div>
                     <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={4}>
                       <li>Click "Deliver" and confirm after double-checking the inputted metadata</li>
                     </ol>
-                    <div className="my-4 space-y-4">
-                        <div className="border border-zinc-800">
-                          <img src="/update3.png" alt="Deliver and confirm update" className="w-full opacity-80" />
-                        </div>
-                        <div className="border border-zinc-800">
-                          <img src="/update4.png" alt="Update confirmation" className="w-full opacity-80" />
-                        </div>
-                    </div>
                      <ol className="list-decimal list-inside space-y-2 text-sm text-zinc-400 leading-relaxed marker:text-zinc-600" start={5}>
                       <li>Monitor the delivery</li>
                     </ol>
@@ -671,7 +595,7 @@ export default function Help() {
                      {openSections.includes("add-channel") && (
                         <div className="px-4 pb-4 pt-2 border-t border-zinc-800 bg-black">
                            <p className="text-sm text-zinc-400 leading-relaxed">
-                              Your Matter partner manager must give you access to channels. You can see the ones you have the ability to deliver to on the Channels page. Reach out to your Matter partner manager to get a channel added to your account.
+                              Your Matter partner manager must give you access to channels. You can see the ones you have the ability to deliver to on the YouTube Channels page. Reach out to your Matter partner manager to get a channel added to your account.
                            </p>
                         </div>
                      )}

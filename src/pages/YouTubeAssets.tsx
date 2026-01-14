@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { createPortal } from "react-dom";
 import React from "react";
-import { Files, CheckCircle2, AlertTriangle, HelpCircle, Loader2 } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, HelpCircle, Loader2, Search, X } from 'lucide-react';
 import clsx from "clsx";
 import { getMatterAssets, type MatterAssetItem, downloadMatterAssets, getSignedUrlForBulkMatterAssetsUpdate, editMatterAsset, uploadToSignedUrlWithProgress } from "@/api/matterAssets";
 import { getOrganizations } from "@/api/orgs";
@@ -11,8 +11,8 @@ import type { OrganizationResult } from "@/api/data";
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="text-[11px] leading-snug">
-      <span className="font-semibold text-slate-500 dark:text-slate-400 mr-1 uppercase tracking-wide">{label}:</span>
-      <span className="text-slate-800 dark:text-slate-100 break-words">{value || <span className="text-slate-400">—</span>}</span>
+      <span className="font-semibold text-zinc-500 mr-1 uppercase tracking-wide">{label}:</span>
+      <span className="text-zinc-200 break-words">{value || <span className="text-zinc-600">—</span>}</span>
     </div>
   );
 }
@@ -24,7 +24,7 @@ function TagList({ tags, limit = 6 }: { tags: string[]; limit?: number }) {
   const visible = expanded ? tags : tags.slice(0, limit);
   const hiddenCount = tags.length - visible.length;
   if (tags.length === 0) {
-    return <span className="text-[11px] text-slate-400">—</span>;
+    return <span className="text-[11px] text-zinc-600">—</span>;
   }
   return (
     <div className="relative max-w-full overflow-hidden">
@@ -37,7 +37,7 @@ function TagList({ tags, limit = 6 }: { tags: string[]; limit?: number }) {
         {visible.map(tag => (
           <span
             key={tag}
-            className="rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 px-2 py-0.5 text-[10px] font-medium"
+            className="rounded-full bg-orange-900/30 text-orange-400 px-2 py-0.5 text-[10px] font-medium"
           >
             {tag}
           </span>
@@ -46,7 +46,7 @@ function TagList({ tags, limit = 6 }: { tags: string[]; limit?: number }) {
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="rounded-full bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300 px-2 py-0.5 text-[10px] font-medium hover:bg-slate-300 dark:hover:bg-slate-600"
+            className="rounded-full bg-zinc-800 text-zinc-400 px-2 py-0.5 text-[10px] font-medium hover:bg-zinc-700"
             aria-label={`Show ${hiddenCount} more tags`}
           >
             +{hiddenCount}
@@ -56,7 +56,7 @@ function TagList({ tags, limit = 6 }: { tags: string[]; limit?: number }) {
           <button
             type="button"
             onClick={() => setExpanded(false)}
-            className="rounded-full bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300 px-2 py-0.5 text-[10px] font-medium hover:bg-slate-300 dark:hover:bg-slate-600"
+            className="rounded-full bg-zinc-800 text-zinc-400 px-2 py-0.5 text-[10px] font-medium hover:bg-zinc-700"
             aria-label="Collapse tags"
           >
             −
@@ -64,7 +64,7 @@ function TagList({ tags, limit = 6 }: { tags: string[]; limit?: number }) {
         )}
       </div>
       {!expanded && hiddenCount > 0 && (
-        <div className="pointer-events-none absolute right-0 top-0 h-full w-10 bg-gradient-to-l from-white dark:from-slate-900"></div>
+        <div className="pointer-events-none absolute right-0 top-0 h-full w-10 bg-gradient-to-l from-black"></div>
       )}
     </div>
   );
@@ -167,34 +167,34 @@ function OrgFilterDropdown({ valueId, valueName, onChange }: { valueId: string |
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between text-left rounded-lg border border-slate-300 bg-white/70 px-3 pr-7 py-2 text-sm text-slate-700 shadow-inner backdrop-blur hover:bg-white/90 focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
+        className="w-full flex items-center justify-between text-left border-b border-zinc-800 bg-transparent px-0 pr-7 py-2 text-sm text-white hover:border-white focus:outline-none focus:border-white transition-colors font-medium"
       >
         <span className="truncate">{currentLabel}</span>
         <svg className={`pointer-events-none absolute right-2 h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7l6 6 6-6" /></svg>
       </button>
       {open && (
-      <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-slate-300 bg-white shadow-lg ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-800">
-        <div className="p-2 border-b border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 sticky top-0">
+      <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-zinc-800 bg-black shadow-lg ring-1 ring-black/5">
+        <div className="p-2 border-b border-zinc-800 bg-zinc-900/60 sticky top-0">
           <div className="relative">
             <input
               ref={searchInputRef}
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Search organizations..."
-              className="w-full rounded-md border border-slate-300 bg-white/70 px-2 py-1 text-xs text-slate-700 shadow-inner outline-none backdrop-blur placeholder:text-slate-400 focus:border-slate-400 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-slate-500"
+              className="w-full rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-white shadow-inner outline-none placeholder:text-zinc-600 focus:border-zinc-600"
             />
             {searching && (
               <div className="absolute right-2 top-1/2 -translate-y-1/2">
-                <Loader2 className="h-3 w-3 animate-spin text-slate-400" />
+                <Loader2 className="h-3 w-3 animate-spin text-zinc-500" />
               </div>
             )}
           </div>
         </div>
-          <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+          <ul className="divide-y divide-zinc-800">
             <li>
               <button
                 onClick={() => { onChange(null, null); setOpen(false); }}
-                className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 italic text-slate-500 dark:text-slate-400 ${valueId == null ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+                className={`w-full text-left px-3 py-1.5 hover:bg-zinc-900/60 italic text-zinc-500 ${valueId == null ? 'bg-zinc-900/40 font-medium' : ''}`}
               >
                 All assets
               </button>
@@ -202,7 +202,7 @@ function OrgFilterDropdown({ valueId, valueName, onChange }: { valueId: string |
             <li>
               <button
                 onClick={() => { onChange(ANY_ORG_SENTINEL, null); setOpen(false); }}
-                className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 italic text-slate-500 dark:text-slate-400 ${valueId === ANY_ORG_SENTINEL ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+                className={`w-full text-left px-3 py-1.5 hover:bg-zinc-900/60 italic text-zinc-500 ${valueId === ANY_ORG_SENTINEL ? 'bg-zinc-900/40 font-medium' : ''}`}
               >
                 Any organization
               </button>
@@ -210,7 +210,7 @@ function OrgFilterDropdown({ valueId, valueName, onChange }: { valueId: string |
             <li>
               <button
                 onClick={() => { onChange(NO_ORG_SENTINEL, null); setOpen(false); }}
-                className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 italic text-slate-500 dark:text-slate-400 ${valueId === NO_ORG_SENTINEL ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+                className={`w-full text-left px-3 py-1.5 hover:bg-zinc-900/60 italic text-zinc-500 ${valueId === NO_ORG_SENTINEL ? 'bg-zinc-900/40 font-medium' : ''}`}
               >
               No organization
             </button>
@@ -219,7 +219,7 @@ function OrgFilterDropdown({ valueId, valueName, onChange }: { valueId: string |
           <li key={opt.id}>
             <button
               onClick={() => { onChange(opt.id, opt.name); setOpen(false); }}
-              className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 ${opt.id === valueId ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+              className={`w-full text-left px-3 py-1.5 hover:bg-zinc-900/60 text-zinc-300 ${opt.id === valueId ? 'bg-zinc-900/40 font-medium text-orange-400' : ''}`}
               style={{ paddingLeft: `${12 + opt.depth * 16}px` }}
               title={opt.name}
             >
@@ -590,52 +590,52 @@ export default function YouTubeAssets() {
           type="button"
           ref={anchorBtnRef}
           onClick={() => setOpen(o => !o)}
-          className="w-full flex items-center justify-between text-left rounded-md border border-slate-300 bg-white/70 px-2 py-1 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 focus:outline-none focus:ring-2 focus:ring-indigo-400/40"
+          className="w-full flex items-center justify-between text-left rounded-md border border-zinc-800 bg-zinc-900/60 px-2 py-1 text-zinc-300 hover:bg-zinc-800/60 focus:outline-none focus:border-zinc-600"
         >
-          <span className={`truncate ${noOrgSelected ? 'text-slate-400 dark:text-slate-500' : ''}`}>{currentLabel}</span>
+          <span className={`truncate ${noOrgSelected ? 'text-zinc-600' : ''}`}>{currentLabel}</span>
           <svg className={`pointer-events-none h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7l6 6 6-6" /></svg>
         </button>
         {open && typeof document !== 'undefined' && createPortal(
           <div
             ref={menuRef}
-            className="z-[9999] max-h-56 overflow-auto rounded-md border border-slate-300 bg-white shadow-lg ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-800 text-[11px]"
+            className="z-[9999] max-h-56 overflow-auto rounded-md border border-zinc-800 bg-black shadow-lg ring-1 ring-black/5 text-[11px]"
             style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, width: menuPos.width }}
           >
-            <div className="p-2 border-b border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 sticky top-0">
+            <div className="p-2 border-b border-zinc-800 bg-zinc-900/60 sticky top-0">
               <div className="relative">
                 <input
                   ref={searchInputRef}
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                   placeholder="Search organizations..."
-                  className="w-full rounded-md border border-slate-300 bg-white/70 px-2 py-1 text-[11px] text-slate-700 shadow-inner outline-none backdrop-blur placeholder:text-slate-400 focus:border-slate-400 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-slate-500"
+                  className="w-full rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-white shadow-inner outline-none placeholder:text-zinc-600 focus:border-zinc-600"
                 />
                 {searching && (
                   <div className="absolute right-2 top-1/2 -translate-y-1/2">
-                    <Loader2 className="h-3 w-3 animate-spin text-slate-400" />
+                    <Loader2 className="h-3 w-3 animate-spin text-zinc-500" />
                   </div>
                 )}
               </div>
             </div>
             <ul>
-              <li className={(displayOrgs.length > 0 || (debouncedFilter && displayOrgs.length === 0)) ? "border-b border-slate-200 dark:border-slate-700" : ""}>
+              <li className={(displayOrgs.length > 0 || (debouncedFilter && displayOrgs.length === 0)) ? "border-b border-zinc-800" : ""}>
                 <button
                   onClick={() => { onChange('', undefined); setOpen(false); }}
-                  className={`w-full text-left px-2 py-1 italic text-slate-500 dark:text-slate-400 hover:bg-indigo-50 dark:hover:bg-slate-700/60 ${noOrgSelected ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+                  className={`w-full text-left px-2 py-1 italic text-zinc-500 hover:bg-zinc-900/60 ${noOrgSelected ? 'bg-zinc-900/40 font-medium' : ''}`}
                 >
                   No organization
                 </button>
               </li>
               {debouncedFilter && !searching && displayOrgs.length === 0 && debouncedFilter === lastSearchedQuery ? (
-                <li className="px-2 py-1 text-slate-500 dark:text-slate-400 italic text-center">
+                <li className="px-2 py-1 text-zinc-500 italic text-center">
                   No organizations found
                 </li>
               ) : (
                 displayOrgs.filter(org => org && org.id && org.name).map((org) => (
-                  <li key={org.id} className="border-b last:border-b-0 border-slate-200 dark:border-slate-700">
+                  <li key={org.id} className="border-b last:border-b-0 border-zinc-800">
                     <button
                       onClick={() => { onChange(org.id, org.name); setOpen(false); setFilter(''); }}
-                      className={`w-full text-left px-2 py-1 hover:bg-indigo-50 dark:hover:bg-slate-700/60 ${org.id === currentId ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+                      className={`w-full text-left px-2 py-1 text-zinc-300 hover:bg-zinc-900/60 ${org.id === currentId ? 'bg-zinc-900/40 font-medium text-orange-400' : ''}`}
                       title={org.name}
                     >
                       {org.name}
@@ -706,64 +706,60 @@ export default function YouTubeAssets() {
   };
 
   const Pagination = ({ compact = false }: { compact?: boolean }) => (
-    <div className={`flex items-center gap-1 text-[11px] ${compact ? '' : 'text-xs'}`}>
-      <button onClick={gotoPrev} disabled={!canPrev} className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/60"><span className="sr-only">Previous</span><svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5l-5 5 5 5"/></svg></button>
-      <button onClick={gotoNext} disabled={!canNext} className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/60"><span className="sr-only">Next</span><svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5"/></svg></button>
+    <div className={`flex items-center gap-2 text-xs`}>
+      <button onClick={gotoPrev} disabled={!canPrev} className="h-8 w-8 inline-flex items-center justify-center border border-zinc-800 bg-transparent text-zinc-500 hover:bg-white hover:text-black hover:border-white transition-all duration-200 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 disabled:hover:border-zinc-800"><span className="sr-only">Previous</span><svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5l-5 5 5 5"/></svg></button>
+      <button onClick={gotoNext} disabled={!canNext} className="h-8 w-8 inline-flex items-center justify-center border border-zinc-800 bg-transparent text-zinc-500 hover:bg-white hover:text-black hover:border-white transition-all duration-200 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 disabled:hover:border-zinc-800"><span className="sr-only">Next</span><svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5"/></svg></button>
     </div>
   );
 
   return (
-    <div className="space-y-6">
-      {/* Header / Search */}
-  <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
-            <Files className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">YouTube Assets</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {loading ? 'Loading…' : 'Browse and manage YouTube asset metadata'}
-            </p>
-          </div>
+    <div className="w-full mx-auto p-8 bg-black min-h-screen text-zinc-300 font-sans selection:bg-orange-900 selection:text-white">
+      {/* Header */}
+      <div className="mb-8 flex items-end justify-between border-b border-zinc-900 pb-6">
+        <div>
+          <h1 className="text-3xl font-bold text-white tracking-tight uppercase flex items-center gap-2">
+            <span className="text-orange-600">YOUTUBE</span> ASSETS
+          </h1>
+          <p className="text-[10px] font-bold text-zinc-500 tracking-[0.2em] mt-2 uppercase">
+            {loading ? 'Loading…' : 'Browse and manage YouTube asset metadata'}
+          </p>
         </div>
-  <div className="w-full max-w-5xl">
-          <div className="grid grid-cols-12 gap-3 items-end min-w-0">
-            <div className="col-span-12 min-w-0">
-              <label className="block text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">Search</label>
-              <div className="relative">
-                <input
-                  placeholder="Search asset IDs, names..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white/70 px-10 py-2 text-sm text-slate-700 shadow-inner outline-none backdrop-blur placeholder:text-slate-400 focus:border-slate-400 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-slate-500"
-                />
-                <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="11" cy="11" r="8" />
-                  <path d="m21 21-4.35-4.35" />
-                </svg>
-              </div>
+      </div>
+      {/* Search and Filters */}
+      <div className="mb-8">
+        <div className="grid grid-cols-12 gap-6 items-end min-w-0">
+          <div className="col-span-12 min-w-0">
+            <label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">SEARCH</label>
+            <div className="relative group">
+              <Search className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" />
+              <input
+                placeholder="SEARCH ASSET IDS, NAMES..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full bg-transparent border-b border-zinc-800 pl-8 pr-3 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
+              />
             </div>
-            <div className="col-span-12">
-              <div className="flex items-end gap-3">
-                <div className="flex-1 min-w-0">
-                  <label className="block text-xs font-medium uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">Organization</label>
-                  <OrgFilterDropdown
-                    valueId={selectedOrgId}
-                    valueName={selectedOrgName}
-                    onChange={(id, name) => {
-                      setSelectedOrgId(id);
-                      setSelectedOrgName(name ?? null);
-                    }}
-                  />
-                </div>
-                <div className="flex-none">
-                  <label className="block text-xs font-medium uppercase tracking-wide text-transparent mb-1 select-none">Download</label>
-                  <button
-                      type="button"
-                      className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 disabled:opacity-50 disabled:cursor-not-allowed dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-200"
-                      aria-label={downloadingCSV ? 'Downloading CSV' : 'Download CSV'}
-                      disabled={downloadingCSV}
+          </div>
+          <div className="col-span-12">
+            <div className="flex items-end gap-6">
+              <div className="flex-1 min-w-0">
+                <label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">ORGANIZATION</label>
+                <OrgFilterDropdown
+                  valueId={selectedOrgId}
+                  valueName={selectedOrgName}
+                  onChange={(id, name) => {
+                    setSelectedOrgId(id);
+                    setSelectedOrgName(name ?? null);
+                  }}
+                />
+              </div>
+              <div className="flex-none">
+                <label className="block text-[10px] font-bold uppercase tracking-widest text-transparent mb-2 select-none">Download</label>
+                <button
+                    type="button"
+                    className="inline-flex items-center justify-center gap-2 border border-zinc-800 bg-transparent text-zinc-400 hover:bg-white hover:text-black hover:border-white text-sm font-bold uppercase tracking-wider px-4 py-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-zinc-400 disabled:hover:border-zinc-800"
+                    aria-label={downloadingCSV ? 'Downloading CSV' : 'Download CSV'}
+                    disabled={downloadingCSV}
                       onClick={async () => {
                         try {
                           setDownloadingCSV(true);
@@ -791,35 +787,35 @@ export default function YouTubeAssets() {
                         }
                       }}
                     >
-                      {downloadingCSV ? (
-                        <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
-                      ) : (
-                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-                      )}
-                      <span>{downloadingCSV ? 'Downloading…' : 'Download CSV'}</span>
-                    </button>
-                </div>
-                <div className="flex-none">
-                  <label className="block text-xs font-medium uppercase tracking-wide text-transparent mb-1 select-none">Upload</label>
-                  <button
-                      type="button"
-                      onClick={handleUploadUpdate}
-                      title={uploading && uploadProgress ? `Speed ${humanFileSpeed(uploadProgress.speedBps)} · ETA ${humanETA(uploadProgress.etaSeconds)} (Click to cancel)` : 'Upload update file'}
-                      aria-label={uploading ? 'Uploading update' : 'Upload update'}
-                      className={clsx(
-                        'relative overflow-hidden inline-flex h-10 items-center gap-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-sm font-medium px-4 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-indigo-600/60 dark:bg-indigo-900/40 dark:hover:bg-indigo-900/60 dark:text-indigo-200',
-                        'min-w-0 lg:min-w-[12rem]',
-                        uploading && 'ring-2 ring-indigo-400/40'
-                      )}
-                    >
-                      {/* Determinate progress background */}
-                      {uploading && uploadProgress && (
-                        <span
-                          aria-hidden
-                          className="absolute left-0 top-0 bottom-0 bg-indigo-200/50 dark:bg-indigo-700/30"
-                          style={{ width: `${Math.max(0, Math.min(100, uploadProgress.percent))}%` }}
-                        />
-                      )}
+                    {downloadingCSV ? (
+                      <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+                    ) : (
+                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                    )}
+                    <span>{downloadingCSV ? 'Downloading…' : 'CSV'}</span>
+                  </button>
+              </div>
+              <div className="flex-none">
+                <label className="block text-[10px] font-bold uppercase tracking-widest text-transparent mb-2 select-none">Upload</label>
+                <button
+                    type="button"
+                    onClick={handleUploadUpdate}
+                    title={uploading && uploadProgress ? `Speed ${humanFileSpeed(uploadProgress.speedBps)} · ETA ${humanETA(uploadProgress.etaSeconds)} (Click to cancel)` : 'Upload update file'}
+                    aria-label={uploading ? 'Uploading update' : 'Upload update'}
+                    className={clsx(
+                      'relative overflow-hidden inline-flex h-10 items-center gap-2 border border-orange-900/50 bg-orange-900/30 hover:bg-orange-900/50 text-orange-400 text-sm font-bold uppercase tracking-wider px-4 transition-all duration-200',
+                      'min-w-0 lg:min-w-[12rem]',
+                      uploading && 'ring-2 ring-orange-400/40'
+                    )}
+                  >
+                    {/* Determinate progress background */}
+                    {uploading && uploadProgress && (
+                      <span
+                        aria-hidden
+                        className="absolute left-0 top-0 bottom-0 bg-orange-700/30"
+                        style={{ width: `${Math.max(0, Math.min(100, uploadProgress.percent))}%` }}
+                      />
+                    )}
                       <span className="relative z-10 flex items-center justify-between gap-3 w-full">
                         <span className="inline-flex items-center gap-2">
                           {uploading ? (
@@ -837,37 +833,57 @@ export default function YouTubeAssets() {
                               : 'Upload Update'}
                           </span>
                         </span>
-                        <span
-                          role="button"
-                          aria-label="More info about uploads"
-                          title="More info about uploads"
-                          className="hidden md:inline-flex items-center justify-center h-[22px] w-[22px] rounded-full text-indigo-600 hover:text-indigo-800 bg-white/70 hover:bg-white shadow-sm ring-1 ring-inset ring-indigo-200 dark:bg-white/10 dark:text-indigo-300 dark:hover:text-indigo-200 dark:ring-indigo-700/40"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setUploadDialog({
-                              open: true,
-                              tone: 'info',
-                              title: 'About Upload Updates',
-                              message: 'Use this option to upload a CSV to bulk update the assigned organizations of YouTube assets.<br><br>First, create the CSV file with the target Asset IDs in a column entitled <code>asset_id</code> and their corresponding organization IDs in a column entitled <code>organization_id</code>.<br><br>Downloading CSV files of YouTube Assets and of Organizations help immensely with this process.<br><br>After upload completes, processing happens on the server and may take several minutes before changes appear.'
-                            });
-                          }}
-                        >
-                          <HelpCircle className="h-4 w-4" />
-                        </span>
+                      <span
+                        role="button"
+                        aria-label="More info about uploads"
+                        title="More info about uploads"
+                        className="hidden md:inline-flex items-center justify-center h-[22px] w-[22px] rounded-full text-orange-400 hover:text-orange-300 bg-zinc-900 hover:bg-zinc-800 shadow-sm ring-1 ring-inset ring-orange-900/40"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setUploadDialog({
+                            open: true,
+                            tone: 'info',
+                            title: 'About Upload Updates',
+                            message: 'Use this option to upload a CSV to bulk update the assigned organizations of YouTube assets.<br><br>First, create the CSV file with the target Asset IDs in a column entitled <code>asset_id</code> and their corresponding organization IDs in a column entitled <code>organization_id</code>.<br><br>Downloading CSV files of YouTube Assets and of Organizations help immensely with this process.<br><br>After upload completes, processing happens on the server and may take several minutes before changes appear.'
+                          });
+                        }}
+                      >
+                        <HelpCircle className="h-4 w-4" />
                       </span>
-        </button>
-                </div>
+                    </span>
+      </button>
               </div>
             </div>
           </div>
         </div>
+
+        {/* Clear Filters */}
+        {(search || selectedOrgId) && (
+          <div className="mt-4 flex items-center">
+            <button
+              onClick={() => {
+                setSearch('');
+                setSelectedOrgId(null);
+                setSelectedOrgName(null);
+                setPageNumber(1);
+                setInitialTotal(null);
+                setPrevCursor(null);
+                setNextCursor(null);
+              }}
+              className="text-[10px] font-bold uppercase tracking-widest text-rose-500 hover:text-rose-400 flex items-center gap-2 transition-colors"
+            >
+              <X className="h-3 w-3" />
+              Clear Filters
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Cards container */}
-      <div className="rounded-2xl border border-slate-200 bg-white/70 backdrop-blur dark:border-slate-800 dark:bg-slate-900/60 shadow-xl">
-        <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-          <span>
+      {/* Assets Table */}
+      <div className="border bg-black border-zinc-800">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-zinc-900/30">
+          <span className="text-xs font-bold uppercase tracking-widest text-zinc-500">
             {loading
               ? 'Loading…'
               : (initialTotal != null
@@ -889,19 +905,19 @@ export default function YouTubeAssets() {
           {!loading && rows.length > 0 && <Pagination />}
         </div>
 
-        <div className="relative min-h-[240px]">
+        <div className="relative min-h-[240px] overflow-x-auto">
           {loading && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/60 dark:bg-slate-950/40 backdrop-blur-[1px] rounded-none z-10" aria-busy="true">
-              <Loader2 className="h-8 w-8 animate-spin text-indigo-600 dark:text-indigo-400" />
-              <span className="text-xs font-medium text-slate-600 dark:text-slate-300 tracking-wide">Loading assets…</span>
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/60 backdrop-blur-[1px] z-10" aria-busy="true">
+              <Loader2 className="h-8 w-8 animate-spin text-orange-600" />
+              <span className="text-xs font-medium text-zinc-300 tracking-wide uppercase">Loading assets…</span>
             </div>
           )}
-          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+          <div className="divide-y divide-zinc-800">
           {!loading && error && (
-            <div className="px-4 py-6 text-sm text-red-600 dark:text-red-400">{error}</div>
+            <div className="p-8 text-center text-sm text-red-400">{error}</div>
           )}
           {!loading && !error && rows.length === 0 && (
-            <div className="px-4 py-6 text-sm text-slate-500 dark:text-slate-400">No assets found.</div>
+            <div className="p-8 text-center text-sm text-zinc-400">No assets found.</div>
           )}
           {!loading && !error && rows.map((row, idx) => {
             const allTags = String(row.asset_label || '').split('|').filter(Boolean);
@@ -911,7 +927,7 @@ export default function YouTubeAssets() {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: Math.min(idx * 0.004, 0.25), duration: 0.35, ease: 'easeOut' }}
-                className="group px-4 py-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                className="group px-4 py-3 hover:bg-zinc-900/30 transition-colors"
               >
                 <div className="grid gap-6 md:gap-4 md:grid-cols-5">
                   {/* Column 1 */}
@@ -961,8 +977,8 @@ export default function YouTubeAssets() {
           </div>
         </div>
         {!loading && rows.length > 0 && (
-          <div className="flex items-center justify-between gap-4 px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
-            <span>
+          <div className="flex items-center justify-between gap-4 px-6 py-4 border-t border-zinc-800 bg-zinc-900/30">
+            <span className="text-xs font-bold uppercase tracking-widest text-zinc-500">
               {initialTotal != null
                 ? (() => {
                     const startIdx = (pageNumber - 1) * PAGE_SIZE + 1;
@@ -988,14 +1004,14 @@ export default function YouTubeAssets() {
           role="dialog" aria-modal="true" aria-labelledby="upload-result-title"
           onKeyDown={(e) => { if (e.key === 'Escape') setUploadDialog(d => ({ ...d, open: false })); }}
         >
-          <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-md" onClick={() => setUploadDialog(d => ({ ...d, open: false }))} />
-          <div className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-xl p-6 flex flex-col gap-4">
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setUploadDialog(d => ({ ...d, open: false }))} />
+          <div className="relative w-full max-w-md border border-zinc-800 bg-black shadow-xl p-6 flex flex-col gap-4">
             <div className="flex items-start gap-3">
               <div className={clsx(
                 'mt-0.5 inline-flex h-9 w-9 items-center justify-center rounded-full ring-1',
-                uploadDialog.tone === 'success' && 'bg-emerald-100 text-emerald-700 ring-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:ring-emerald-700/40',
-                uploadDialog.tone === 'error' && 'bg-red-100 text-red-700 ring-red-200 dark:bg-red-900/30 dark:text-red-300 dark:ring-red-700/40',
-                uploadDialog.tone === 'info' && 'bg-indigo-100 text-indigo-700 ring-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 dark:ring-indigo-700/40'
+                uploadDialog.tone === 'success' && 'bg-emerald-900/30 text-emerald-400 ring-emerald-700/40',
+                uploadDialog.tone === 'error' && 'bg-red-900/30 text-red-400 ring-red-700/40',
+                uploadDialog.tone === 'info' && 'bg-orange-900/30 text-orange-400 ring-orange-700/40'
               )}>
                 {uploadDialog.tone === 'success' ? (
                   <CheckCircle2 className="h-5 w-5" />
@@ -1006,17 +1022,17 @@ export default function YouTubeAssets() {
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <h2 id="upload-result-title" className="text-base font-semibold text-slate-800 dark:text-slate-100">{uploadDialog.title}</h2>
+                <h2 id="upload-result-title" className="text-base font-bold text-white uppercase tracking-wide">{uploadDialog.title}</h2>
                 {uploadDialog.message && (
                   <p
-                    className="mt-1 text-sm text-slate-600 dark:text-slate-300"
+                    className="mt-2 text-sm text-zinc-300"
                     dangerouslySetInnerHTML={{ __html: uploadDialog.message }}
                   />
                 )}
               </div>
               <button
                 onClick={() => setUploadDialog(d => ({ ...d, open: false }))}
-                className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+                className="text-zinc-500 hover:text-zinc-300 text-2xl leading-none"
                 aria-label="Close dialog"
               >&times;</button>
             </div>
@@ -1024,7 +1040,7 @@ export default function YouTubeAssets() {
               <button
                 type="button"
                 onClick={() => setUploadDialog(d => ({ ...d, open: false }))}
-                className="text-sm px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-600/70 bg-white dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60"
+                className="text-sm font-bold uppercase tracking-wider px-3 py-1.5 border border-zinc-800 bg-transparent text-zinc-400 hover:bg-white hover:text-black hover:border-white transition-all duration-200"
               >Close</button>
             </div>
           </div>

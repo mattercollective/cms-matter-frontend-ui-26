@@ -1,4 +1,4 @@
-import { UploadCloud, Video, Truck, Music, Info } from 'lucide-react';
+import { UploadCloud, Video, Truck, Music, Info, X } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useBlocker, useNavigate } from 'react-router-dom';
 import { getCookie } from '@/api/data';
@@ -1045,7 +1045,37 @@ export default function ContentLibrary() {
 					<option value="name" className="bg-black text-white">Name</option>
 				</select>
 			</div>
-			</div>			{/* Cards container */}
+			</div>
+
+			{/* Clear Filters */}
+			{(search || selectedMonthYear !== 'all' || orderBy !== 'updated_at') && (
+				<div className="mb-6">
+					<button
+						onClick={() => {
+							// Clear debounce timer if active
+							if (debounceRef.current) {
+								window.clearTimeout(debounceRef.current);
+								debounceRef.current = null;
+							}
+							// Reset all filters to default values
+							setSearch('');
+							setDebouncedSearch('');
+							setSelectedMonthYear('all');
+							setOrderBy('updated_at');
+							setPageNumber(1);
+							setInitialTotal(null);
+							// Reload with default parameters
+							loadItems('', 'updated_at');
+						}}
+						className="text-[10px] font-bold uppercase tracking-widest text-rose-500 hover:text-rose-400 flex items-center gap-2 transition-colors"
+					>
+						<X className="h-3 w-3" />
+						Clear Filters
+					</button>
+				</div>
+			)}
+
+		{/* Cards container */}
 		<div className="min-h-[300px]">
 			<div className="px-1 py-4 mb-4">
 				<div className="flex items-center justify-between text-zinc-500 font-medium text-xs tracking-wide uppercase">

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Shield, Filter, X, Youtube, Loader2, Calendar, Info } from 'lucide-react';
+import { Shield, Filter, X, Tv, Loader2, Calendar, Info } from 'lucide-react';
 import { getReleasedClaims, createManualRelease, getUsageReleasesCount, type ReleasedClaim } from '@/api/releasedClaims';
 import { createLicense, getLicenses, getLicense, deleteLicense, type License } from '@/api/licenses';
 import { getCookie } from '@/api/data';
@@ -1060,11 +1060,34 @@ export default function Licensing() {
 				</div>
 			</div>
 
+			{/* Clear Filters */}
+			<div className="flex items-center justify-between mb-4">
+				{licensesSearch && (
+					<button
+						onClick={() => {
+							if (licensesSearchDebounceRef.current) {
+								clearTimeout(licensesSearchDebounceRef.current);
+								licensesSearchDebounceRef.current = null;
+							}
+							setLicensesSearch('');
+							setDebouncedLicensesSearch('');
+							setLicensesPageNumber(1);
+							setLicensesInitialTotal(null);
+							loadLicenses(undefined, undefined, undefined, sortOrder);
+						}}
+						className="text-[10px] font-bold uppercase tracking-widest text-rose-500 hover:text-rose-400 flex items-center gap-2 transition-colors"
+					>
+						<X className="h-3 w-3" />
+						Clear Filters
+					</button>
+				)}
+			</div>
+
 					{/* Licenses Table */}
 					<div className="min-h-[300px]">
 						<div className="px-1 py-4 mb-4 border-b border-zinc-900">
 							<div className="flex items-center justify-between text-zinc-500 font-medium text-xs tracking-wide uppercase">
-								<div>{renderLicensesCountText()}</div>
+								<div>{!loadingLicenses && licenses.length === 0 ? 'No Licenses' : renderLicensesCountText()}</div>
 								{!loadingLicenses && licenses && licenses.length > 0 && <LicensesPagination />}
 							</div>
 						</div>
@@ -1146,9 +1169,7 @@ export default function Licensing() {
 															: 'bg-yellow-900/30 text-yellow-500 border border-yellow-900/50'
 													}`}>
 														{license.type.toUpperCase() === 'CHANNEL' && (
-															<svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
-																<path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-															</svg>
+															<Tv className="h-3 w-3" viewBox="0 0 24 24"></Tv>
 														)}
 														{license.type === 'CREATOR KEY' && (
 															<svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1286,7 +1307,18 @@ export default function Licensing() {
                             <div className="flex items-end gap-6 flex-wrap">
                                 {/* Search Filter */}
                                 <div className="flex-1 min-w-[300px] max-w-md">
-                                    <label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">SEARCH</label>
+                                    <label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">
+                                        <span className="inline-flex items-center gap-1">
+                                            SEARCH
+                                            <div className="relative group inline-flex">
+                                                <Info className="h-3 w-3 text-zinc-500 cursor-help" />
+                                                <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
+                                                    You can search by claim ID, video ID, asset ID, OR channel ID. These values must be exact.
+                                                    <div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
+                                                </div>
+                                            </div>
+                                        </span>
+                                    </label>
                                     <div className="relative group">
                                         <svg className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                                         <input
@@ -1415,7 +1447,7 @@ export default function Licensing() {
                             {/* Top Pagination */}
                             <div className="px-1 py-4 mb-4 border-b border-zinc-900">
                                 <div className="flex items-center justify-between text-zinc-500 font-medium text-xs tracking-wide uppercase">
-                                    <div>{renderCountText()}</div>
+                                    <div>{!loadingClaims && !isDebouncing && claims.length === 0 ? 'No Released Claims' : renderCountText()}</div>
                                     {!loadingClaims && !isDebouncing && claims && claims.length > 0 && <Pagination />}
                                 </div>
                             </div>
@@ -1628,7 +1660,6 @@ export default function Licensing() {
 				</div>
 			) : (
 			<div className="min-h-[600px]">
-					<div className="max-w-2xl mx-auto">
 						<div className="text-center mb-8">
 							<Shield className="h-10 w-10 mx-auto mb-3 text-orange-600" />
 							<h3 className="text-lg font-bold uppercase tracking-wide text-white">Manual Claim Release</h3>
@@ -1637,7 +1668,7 @@ export default function Licensing() {
 							</p>
 						</div>
 
-						<div className="relative" ref={manualDropdownRef}>
+<div className="relative max-w-2xl mx-auto" ref={manualDropdownRef}>
 							<div className="relative group">
 								<svg className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
 								<input
@@ -1678,7 +1709,7 @@ export default function Licensing() {
 															VIDEO ID: {result.video_id}
 														</div>
 													</div>
-													<Youtube className="h-5 w-5 text-red-600 flex-shrink-0" />
+													<Tv className="h-5 w-5 text-red-600 flex-shrink-0" />
 												</div>
 												
 												<div className="flex items-center gap-4 text-[10px] text-zinc-400">
@@ -1719,7 +1750,6 @@ export default function Licensing() {
 								</div>
 							)}
 						</div>
-					</div>
 			</div>
 			)}
 			</>
@@ -1830,7 +1860,7 @@ export default function Licensing() {
 									License Type
 								</label>
 								<div className="flex flex-col items-center justify-center gap-2 px-4 py-3 rounded-sm border border-orange-500/30 bg-orange-900/10 text-orange-500">
-									<Youtube className="h-5 w-5" />
+									<Tv className="h-5 w-5" />
 									<span className="text-[10px] font-bold uppercase tracking-wider">Channel</span>
 								</div>
 							</div>
@@ -2076,65 +2106,76 @@ export default function Licensing() {
 
 			{/* Release Confirmation Dialog */}
 			{releaseDialogOpen && claimToReleaseConfirm && (
-				<div style={{ marginTop: "0px" }} className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-					<div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md">
+				<div style={{ marginTop: "0px" }} className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-start justify-center z-50 p-4 overflow-y-auto">
+					<div className="bg-black rounded-none border border-zinc-800 shadow-2xl w-full max-w-md my-8">
 						{/* Dialog Header */}
-						<div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-700">
+						<div className="flex items-center justify-between px-8 py-6 border-b border-zinc-800">
 							<div className="flex items-center gap-3">
-								<div className="h-8 w-8 rounded-lg bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 grid place-items-center">
-									<Shield className="h-4 w-4" />
+								<div className="h-10 w-10 flex items-center justify-center rounded-sm bg-orange-900/20 text-orange-600">
+									<Shield className="h-5 w-5" />
 								</div>
 								<h2 className="text-xl font-bold uppercase text-white tracking-wide">Confirm Release</h2>
 							</div>
 							<button
 								onClick={handleReleaseCancel}
-								className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
+								className="text-zinc-500 hover:text-white transition-colors p-1"
 							>
-								<X className="h-5 w-5" />
+								<X className="h-6 w-6" />
 							</button>
 						</div>
 
 						{/* Dialog Body */}
 						<div className="px-6 py-5">
-							<p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
+							<p className="text-sm font-medium text-zinc-400 mb-6 leading-relaxed">
 								Are you sure you want to release this claim? This action will re-release the claim on the YouTube.
 							</p>
-							<div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-4 space-y-2">
+							<div className="space-y-6">
 								<div className="flex flex-col gap-1">
-									<span className="text-xs font-medium text-slate-500 dark:text-slate-400">Video</span>
-									<span className="text-sm text-slate-800 dark:text-slate-200">{claimToReleaseConfirm.video_title || '—'}</span>
+									<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Video</span>
+									<span className="text-sm font-bold text-white tracking-wide">{claimToReleaseConfirm.video_title || '—'}</span>
 								</div>
 								<div className="flex flex-col gap-1">
-									<span className="text-xs font-medium text-slate-500 dark:text-slate-400">Video ID</span>
-									<span className="text-sm font-mono text-slate-800 dark:text-slate-200">{claimToReleaseConfirm.video_id || '—'}</span>
+									<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Video ID</span>
+									<span className="text-sm font-mono text-zinc-300">{claimToReleaseConfirm.video_id || '—'}</span>
 								</div>
 								<div className="flex flex-col gap-1">
-									<span className="text-xs font-medium text-slate-500 dark:text-slate-400">Claim ID</span>
-									<span className="text-sm font-mono text-slate-800 dark:text-slate-200">{claimToReleaseConfirm.claim_id}</span>
+									<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Claim ID</span>
+									<span className="text-sm font-mono text-zinc-300">{claimToReleaseConfirm.claim_id}</span>
 								</div>
 								{claimToReleaseConfirm.asset_id && (
 									<div className="flex flex-col gap-1">
-										<span className="text-xs font-medium text-slate-500 dark:text-slate-400">Asset ID</span>
-										<span className="text-sm font-mono text-slate-800 dark:text-slate-200">{claimToReleaseConfirm.asset_id}</span>
+										<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Asset ID</span>
+										<span className="text-sm font-mono text-zinc-300">{claimToReleaseConfirm.asset_id}</span>
 									</div>
 								)}
 							</div>
 						</div>
 
 						{/* Dialog Footer */}
-						<div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-200 dark:border-slate-700">
+						<div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-zinc-800">
 							<button
 								onClick={handleReleaseCancel}
-								className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+								disabled={releasingClaim}
+								className="px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500 hover:text-white transition-colors disabled:opacity-50"
 							>
 								Cancel
 							</button>
 							<button
 								onClick={handleReleaseConfirm}
-								className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-colors"
+								disabled={releasingClaim}
+								className="inline-flex items-center gap-2 px-6 py-2 bg-orange-600 hover:bg-orange-700 text-white text-[10px] font-bold uppercase tracking-widest rounded-sm shadow-none focus:outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 							>
-								<Shield className="h-4 w-4" />
-								<span>Confirm Release</span>
+								{releasingClaim ? (
+									<>
+										<Loader2 className="h-4 w-4 animate-spin" />
+										<span>Releasing...</span>
+									</>
+								) : (
+									<>
+										<Shield className="h-4 w-4" />
+										<span>Confirm Release</span>
+									</>
+								)}
 							</button>
 						</div>
 					</div>
@@ -2387,7 +2428,7 @@ export default function Licensing() {
 												rel="noopener noreferrer"
 												className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 hover:text-white mt-2 inline-flex items-center gap-1 transition-colors"
 											>
-												<Youtube className="h-3 w-3" />
+												<Tv className="h-3 w-3" />
 												View Channel
 											</a>
 										)}

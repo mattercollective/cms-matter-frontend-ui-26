@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Info } from 'lucide-react';
+import { Info, X } from 'lucide-react';
 import { getAdminVideoReleases, downloadAdminVideoReleases, type VideoRelease } from '@/api/videoReleases';
 import { getChannel, type ChannelItem } from '@/api/channels';
 import { getOrganization } from '@/api/orgs';
@@ -49,33 +49,27 @@ function formatArtistWithFeatured(artist: string[], featuredArtist: string[]): s
 function getStatusColors(statusText: string): string {
 	const status = statusText.toLowerCase();
 	
-	// Yellow - Pending or Queued
 	if (status.includes('pending') || status.includes('queued')) {
-		return 'bg-yellow-100 text-yellow-700 dark:bg-yellow-600/20 dark:text-yellow-300';
+		return 'bg-yellow-900/30 text-yellow-500 border border-yellow-900/50';
 	}
 	
-	// Orange - Delivering
 	if (status.includes('delivering')) {
-		return 'bg-orange-100 text-orange-700 dark:bg-orange-600/20 dark:text-orange-300';
+		return 'bg-orange-900/30 text-orange-500 border border-orange-900/50';
 	}
 	
-	// Blue - Delivered
 	if (status.includes('delivered')) {
-		return 'bg-blue-100 text-blue-700 dark:bg-blue-600/20 dark:text-blue-300';
+		return 'bg-blue-900/30 text-blue-400 border border-blue-900/50';
 	}
 	
-	// Green - Success
 	if (status.includes('success')) {
-		return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-600/20 dark:text-emerald-300';
+		return 'bg-emerald-900/30 text-emerald-400 border border-emerald-900/50';
 	}
 	
-	// Red - Failure or Error
 	if (status.includes('failure') || status.includes('error')) {
-		return 'bg-rose-100 text-rose-700 dark:bg-rose-600/20 dark:text-rose-300';
+		return 'bg-rose-900/30 text-rose-500 border border-rose-900/50';
 	}
 	
-	// Default - Gray
-	return 'bg-slate-100 text-slate-700 dark:bg-slate-600/20 dark:text-slate-300';
+	return 'bg-zinc-800 text-zinc-400 border border-zinc-700';
 }
 
 function formatFileSize(bytes?: number): string {
@@ -174,10 +168,10 @@ function ChannelCell({ channelId, initialOrgId }: { channelId: string; initialOr
 		return (
 			<div className="flex flex-col gap-1.5 animate-pulse">
 				<div className="flex items-center gap-2">
-					<div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700"></div>
-					<div className="h-3 w-24 bg-slate-200 dark:bg-slate-700 rounded"></div>
+					<div className="w-5 h-5 rounded-full bg-zinc-800"></div>
+					<div className="h-3 w-24 bg-zinc-800 rounded"></div>
 				</div>
-				<div className="h-2 w-16 bg-slate-200 dark:bg-slate-700 rounded"></div>
+				<div className="h-2 w-16 bg-zinc-800 rounded"></div>
 			</div>
 		);
 	}
@@ -194,19 +188,19 @@ function ChannelCell({ channelId, initialOrgId }: { channelId: string; initialOr
 						src={imageUrl} 
 						alt=""
 						referrerPolicy="no-referrer"
-						className="w-5 h-5 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 flex-shrink-0"
+						className="w-5 h-5 rounded-full object-cover ring-1 ring-zinc-800 flex-shrink-0 grayscale opacity-70 hover:grayscale-0 hover:opacity-100 transition-all"
 					/>
 				)}
 				<a 
 					href={`https://www.youtube.com/channel/${channelId}`}
 					target="_blank"
 					rel="noopener noreferrer"
-					className="text-slate-600 dark:text-slate-400 text-xs hover:text-indigo-600 dark:hover:text-indigo-400"
+					className="text-zinc-500 text-xs hover:text-white hover:underline decoration-orange-600 underline-offset-4 decoration-2"
 				>
 					{truncate(title)}
 				</a>
 			</div>
-			<div className="text-slate-500 dark:text-slate-500 text-[10px]" title={displayOrgName}>
+			<div className="text-zinc-600 text-[9px] uppercase tracking-widest font-bold" title={displayOrgName}>
 				{truncate(displayOrgName)}
 			</div>
 		</>
@@ -219,7 +213,14 @@ export default function Releases() {
 	const [loadingReleases, setLoadingReleases] = useState<boolean>(false);
 	const [releasesError, setReleasesError] = useState<string | null>(null);
 	const [releasesSearch, setReleasesSearch] = useState<string>('');
+	const [hoveredMetadata, setHoveredMetadata] = useState<{ x: number; y: number; release: VideoRelease } | null>(null);
 	const [debouncedReleasesSearch, setDebouncedReleasesSearch] = useState<string>('');
+	const [defaultMonthYear] = useState<string>(() => {
+		const now = new Date();
+		const year = now.getFullYear();
+		const month = String(now.getMonth() + 1).padStart(2, '0');
+		return `${year}-${month}`;
+	});
 	const [selectedMonthYear, setSelectedMonthYear] = useState<string>(() => {
 		const now = new Date();
 		const year = now.getFullYear();
@@ -319,78 +320,87 @@ export default function Releases() {
 			const PAGE_SIZE = 10;
 			const startIdx = (pageNumber - 1) * PAGE_SIZE + 1;
 			const endIdx = Math.min(startIdx + Math.max(rows.length, 1) - 1, initialTotal);
-			const suffix = initialTotal === 1 ? 'estimated row' : 'estimated rows';
+			const suffix = initialTotal === 1 ? 'estimated item' : 'estimated items';
 			return `Showing ${startIdx}-${endIdx} of ${initialTotal} ${suffix}`;
 		}
 		if (totalStr) {
 			const matches = totalStr.match(/\d+/g);
 			const lastNum = matches && matches.length > 0 ? parseInt(matches[matches.length - 1], 10) : NaN;
-			const suffix = lastNum === 1 ? 'estimated row' : 'estimated rows';
+			const suffix = lastNum === 1 ? 'estimated item' : 'estimated items';
 			return `Showing ${totalStr.replace('/', ' of ')} ${suffix}`;
 		}
 		return `${rows.length} result${rows.length !== 1 ? 's' : ''}`;
 	};
 
 	const Pagination = () => (
-		<div className="flex items-center gap-1 text-xs">
-			<button onClick={handlePrev} disabled={!prevCursor || loadingReleases} className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/60"><span className="sr-only">Previous</span><svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5l-5 5 5 5"/></svg></button>
-			<button onClick={handleNext} disabled={!nextCursor || loadingReleases} className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/60"><span className="sr-only">Next</span><svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5"/></svg></button>
+		<div className="flex items-center gap-2 text-xs">
+			<button 
+				onClick={handlePrev} 
+				disabled={!prevCursor || loadingReleases} 
+				className="h-8 w-8 inline-flex items-center justify-center border border-zinc-800 bg-transparent text-zinc-500 hover:bg-white hover:text-black hover:border-white transition-all duration-200 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 disabled:hover:border-zinc-800"
+			>
+				<span className="sr-only">Previous</span>
+				<svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5l-5 5 5 5"/></svg>
+			</button>
+			<button 
+				onClick={handleNext} 
+				disabled={!nextCursor || loadingReleases} 
+				className="h-8 w-8 inline-flex items-center justify-center border border-zinc-800 bg-transparent text-zinc-500 hover:bg-white hover:text-black hover:border-white transition-all duration-200 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 disabled:hover:border-zinc-800"
+			>
+				<span className="sr-only">Next</span>
+				<svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5"/></svg>
+			</button>
 		</div>
 	);
 
 	return (
-		<div className="space-y-6">
+		<div className="w-full mx-auto p-8 bg-black min-h-screen text-zinc-300 font-sans selection:bg-orange-900 selection:text-white">
 			{/* Header */}
-			<div className="flex items-center gap-3">
-				<div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
-					<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-						<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
-						<path d="m3.3 7 8.7 5 8.7-5"/>
-						<path d="M12 22V12"/>
-					</svg>
-				</div>
+			<div className="mb-8 flex items-end justify-between border-b border-zinc-900 pb-6">
 				<div>
-					<h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">Releases</h1>
-					<p className="text-xs text-slate-500 dark:text-slate-400">
+					<h1 className="text-3xl font-bold text-white tracking-tight uppercase flex items-center gap-2">
+						<span className="text-orange-600">YOUTUBE</span> DELIVERIES
+					</h1>
+					<p className="text-[10px] font-bold text-zinc-500 tracking-[0.2em] mt-2 uppercase">
 						{loadingReleases ? 'Loading…' : 'Browse and manage all video releases across organizations'}
 					</p>
 				</div>
 			</div>
 
 			{/* Search bar and Month/Year Filter */}
-			<div className="mb-4 flex items-end gap-3">
-			<div className="relative flex-1">
-				<label className="block text-[10px] font-medium uppercase tracking-wide text-transparent mb-1">SEARCH</label>
-				<div className="relative">
-					<svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-					<input
-						value={releasesSearch}
-						onChange={(e) => setReleasesSearch(e.target.value)}
-						placeholder="Search releases…"
-						className="w-full rounded-lg bg-white border border-slate-300 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
-					/>
+			<div className="mb-8 flex items-end gap-6">
+				<div className="relative flex-1">
+					<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">SEARCH</label>
+					<div className="relative group">
+						<svg className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+						<input
+							value={releasesSearch}
+							onChange={(e) => setReleasesSearch(e.target.value)}
+							placeholder="SEARCH DELIVERIES..."
+							className="w-full bg-transparent border-b border-zinc-800 pl-8 pr-3 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
+						/>
+					</div>
 				</div>
-			</div>
+				<div className="flex flex-col">
+					<label htmlFor="month-year-filter" className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">FILTER BY MONTH</label>
+					<select
+						id="month-year-filter"
+						value={selectedMonthYear}
+						onChange={(e) => setSelectedMonthYear(e.target.value)}
+						className="min-w-[180px] h-[38px] bg-transparent border-b border-zinc-800 text-white text-sm focus:outline-none focus:border-white transition-colors font-medium cursor-pointer"
+					>
+						{generateMonthYearOptions().map((option) => (
+							<option key={option.value} value={option.value} className="bg-black text-white">
+								{option.label}
+							</option>
+						))}
+					</select>
+				</div>
 			<div className="flex flex-col">
-				<label htmlFor="month-year-filter" className="block text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">FILTER BY MONTH</label>
-				<select
-					id="month-year-filter"
-					value={selectedMonthYear}
-					onChange={(e) => setSelectedMonthYear(e.target.value)}
-					className="min-w-[180px] h-[38px] rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200"
-				>
-					{generateMonthYearOptions().map((option) => (
-						<option key={option.value} value={option.value}>
-							{option.label}
-						</option>
-					))}
-				</select>
-			</div>
-			<div className="flex-none">
-				<label className="block text-[10px] font-medium uppercase tracking-wide text-transparent mb-1 select-none">Download</label>
+				<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2 select-none">Action</label>
 				<button
 					type="button"
-					className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2 focus:ring-indigo-400/40 disabled:opacity-50 disabled:cursor-not-allowed dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-200"
+					className="h-[38px] px-4 rounded-sm border border-zinc-800 bg-zinc-900 text-zinc-400 text-xs font-bold uppercase tracking-widest hover:bg-zinc-800 hover:text-white hover:border-zinc-700 transition-colors focus:outline-none flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
 					aria-label={downloading ? 'Downloading CSV' : 'Download CSV'}
 					disabled={downloading}
 					onClick={async () => {
@@ -421,66 +431,99 @@ export default function Releases() {
 						}}
 					>
 						{downloading ? (
-							<svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+							<svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
 						) : (
-							<svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+							<svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
 						)}
-						<span>{downloading ? 'Downloading…' : 'Download CSV'}</span>
+						<span>{downloading ? 'CSV' : 'Download CSV'}</span>
 					</button>
 				</div>
 			</div>
 
-			{/* Releases Table */}
-			<div className="rounded-2xl border bg-white/70 backdrop-blur shadow-xl border-slate-200 dark:border-slate-800 dark:bg-slate-950/70">
-				{/* Top summary + pagination */}
-				<div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-					<span>{renderCountText()}</span>
-					{!loadingReleases && releases && releases.length > 0 && <Pagination />}
+			{/* Clear Filters Button */}
+			{(releasesSearch || selectedMonthYear !== defaultMonthYear) && (
+				<div className="mb-4">
+					<button
+						onClick={() => {
+							// Clear debounce timer
+							if (releasesDebounceRef.current) {
+								window.clearTimeout(releasesDebounceRef.current);
+								releasesDebounceRef.current = null;
+							}
+							// Reset filters to defaults
+							setReleasesSearch('');
+							setDebouncedReleasesSearch('');
+							setSelectedMonthYear(defaultMonthYear);
+							setPageNumber(1);
+							setInitialTotal(null);
+							// Reload with default filters (current month only)
+							const [year, month] = defaultMonthYear.split('-');
+							const monthYearFilter = `month:${month} year:${year}`;
+							loadReleases(monthYearFilter);
+						}}
+						className="text-[10px] font-bold uppercase tracking-widest text-rose-500 hover:text-rose-400 flex items-center gap-2 transition-colors"
+					>
+						<X className="h-3 w-3" />
+						Clear Filters
+					</button>
 				</div>
-				<div className="overflow-x-auto">
-					{loadingReleases ? (
-						<div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-							Loading releases...
+			)}
+
+			{/* Releases Table */}
+			<div className="min-h-[300px]">
+				{/* Top summary + pagination */}
+				<div className="px-1 py-4 mb-4">
+					<div className="flex items-center justify-between text-zinc-500 font-medium text-xs tracking-wide uppercase">
+						<div>{renderCountText()}</div>
+						{!loadingReleases && releases && releases.length > 0 && <Pagination />}
+					</div>
+				</div>
+				
+				<div className="overflow-x-auto relative min-h-[300px]">
+					{loadingReleases && (
+						<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50 backdrop-blur-[1px] z-10" aria-busy="true">
+							<svg className="h-8 w-8 animate-spin text-orange-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+							<span className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Loading…</span>
 						</div>
-					) : releasesError ? (
-						<div className="p-8 text-center text-sm text-rose-500">
+					)}
+					{releasesError ? (
+						<div className="p-8 text-center text-sm font-bold uppercase tracking-wide text-rose-500 border border-rose-900/30 bg-rose-900/10">
 							{releasesError}
 						</div>
-					) : releases.length === 0 ? (
-						<div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-							No releases found.
+					) : releases.length === 0 && !loadingReleases ? (
+						<div className="p-12 text-center border border-dashed border-zinc-800">
+							<p className="text-sm font-bold uppercase tracking-wide text-zinc-600 mb-6">No deliveries found</p>
 						</div>
 					) : (
-						<table className="w-full text-sm">
-							<thead className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800">
+						<table className="w-full text-sm text-left border-collapse">
+							<thead className="text-[10px] font-bold uppercase tracking-widest text-zinc-600 border-b border-zinc-900">
 								<tr>
-									<th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 dark:text-slate-300">Sent</th>
-									<th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 dark:text-slate-300">Video Info</th>
-									<th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 dark:text-slate-300">YouTube IDs</th>
-									<th className="px-4 py-3 text-left text-xs font-semibold text-slate-700 dark:text-slate-300">Music Metadata</th>
+									<th className="px-4 py-4 font-bold">Sent</th>
+									<th className="px-4 py-4 font-bold">Video Info</th>
+								<th className="px-4 py-4 font-bold">YouTube Metadata</th>
 								</tr>
 							</thead>
-							<tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+							<tbody className="divide-y divide-zinc-900">
 								{releases.map((release) => (
-									<tr key={release.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-colors">
-											<td className="px-4 py-3 whitespace-nowrap">
+									<tr key={release.id} className="group hover:bg-zinc-900/30 transition-colors">
+											<td className="px-4 py-4 align-top whitespace-nowrap">
 												{(() => {
 													const createdAt = release.delivery_created_at;
 													return createdAt ? (
-													<div className="flex flex-col gap-1.5">
+													<div className="flex flex-col gap-2">
 														<div className="flex flex-col">
-															<span className="text-slate-700 dark:text-slate-300 text-sm font-medium">
+															<span className="text-zinc-300 text-sm font-bold">
 																{new Date(createdAt).toLocaleDateString()}
 															</span>
-															<span className="text-slate-500 dark:text-slate-400 text-xs">
+															<span className="text-zinc-600 text-[10px] uppercase tracking-wider font-mono">
 																{new Date(createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
 															</span>
 															</div>
-															<div className="flex flex-col gap-1">
+															<div className="flex flex-col gap-1.5">
 																{release.delivery_delivery_type && (
 																	<div className="flex items-center gap-1.5">
-																		<span className="text-slate-500 dark:text-slate-500 text-xs">Type:</span>
-																		<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700 dark:bg-slate-600/20 dark:text-slate-300">
+																		<span className="text-zinc-600 text-[9px] uppercase tracking-wider font-bold">Type:</span>
+																		<span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[9px] font-bold uppercase tracking-wider bg-zinc-800 text-zinc-400">
 																			{release.delivery_delivery_type === 'Initial' 
 																				? 'Initial Delivery' 
 																				: release.delivery_delivery_type === 'Update' 
@@ -493,48 +536,46 @@ export default function Releases() {
 																)}
 																{release.delivery_status_text ? (
 																<div className="flex items-center gap-1.5">
-																		<span className="text-slate-500 dark:text-slate-500 text-xs">Status:</span>
+																		<span className="text-zinc-600 text-[9px] uppercase tracking-wider font-bold">Status:</span>
 																		<div className="flex items-center gap-1">
-																			<span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium ${getStatusColors(release.delivery_status_text)}`}>
+																			<span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[9px] font-bold uppercase tracking-wider ${getStatusColors(release.delivery_status_text)}`}>
 																				{release.delivery_status_text
 																				.split(' ')
 																				.map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
 																					.join(' ')}
 																			</span>
 																			{release.delivery_status_text.toLowerCase().includes('failure') && release.delivery_error_text && (
-																				<div className="relative group">
-																				<Info className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400 cursor-help" />
-																				<div className="absolute left-full ml-2 top-1/2 -translate-y-1/2 hidden group-hover:block z-50 pointer-events-none">
-																					<div className="max-w-xs w-max min-w-[16rem] px-3 py-2 text-xs bg-slate-900 dark:bg-slate-800 text-white rounded-lg shadow-lg whitespace-normal">
-																						<div className="font-semibold mb-1 whitespace-nowrap">Error Details:</div>
-																						<div className="text-slate-300">{release.delivery_error_text}</div>
+																				<div className="relative group/tooltip">
+																				<Info className="h-3.5 w-3.5 text-rose-500 cursor-help" />
+																				<div className="absolute left-full ml-2 top-1/2 -translate-y-1/2 hidden group-hover/tooltip:block z-50 pointer-events-none">
+																					<div className="max-w-xs w-max min-w-[16rem] px-3 py-2 text-xs bg-black border border-zinc-800 text-zinc-300 rounded-sm shadow-xl whitespace-normal">
+																						<div className="font-bold mb-1 whitespace-nowrap text-white uppercase tracking-wider">Error Details</div>
+																						<div className="text-rose-400">{release.delivery_error_text}</div>
 																					</div>
-																					<div className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-t-4 border-b-4 border-r-4 border-t-transparent border-b-transparent border-r-slate-900 dark:border-r-slate-800"></div>
 																				</div>
 																			</div>
 																		)}
 																	</div>
 																</div>
 																) : (
-																	<span className="text-slate-500 dark:text-slate-400 text-xs">—</span>
+																	<span className="text-zinc-600 text-xs">—</span>
 																)}
 																{release.file?.filesize != null && ['pending', 'queued', 'delivering'].includes(release.delivery_status_text?.toLowerCase() || '') && (
 																<div className="flex items-center gap-1.5">
-																	<span className="text-slate-500 dark:text-slate-500 text-[10px]">File Size:</span>
-																	<span className="text-slate-600 dark:text-slate-400 text-[10px]">{formatFileSize(release.file.filesize)}</span>
+																	<span className="text-zinc-600 text-[9px] uppercase tracking-wider font-bold">File Size:</span>
+																	<span className="text-zinc-400 text-[9px] font-mono">{formatFileSize(release.file.filesize)}</span>
 																	</div>
 																)}
 																{release.delivery_status_text?.toLowerCase() === 'delivering' && release.file?.filesize != null && (
 																<div className="flex items-center gap-1.5 -mt-1">
-																	<span className="text-slate-500 dark:text-slate-500 text-[10px]">Est. Total Delivery Time:</span>
-																	<span className="text-slate-600 dark:text-slate-400 text-[10px]">{calculateEstimatedDeliveryTime(release.file.filesize)}</span>
-																	<div className="relative group">
-																		<Info className="h-3 w-3 text-slate-400 dark:text-slate-500 cursor-help" />
-																		<div className="absolute left-full ml-2 top-1/2 -translate-y-1/2 hidden group-hover:block z-50 pointer-events-none">
-																			<div className="max-w-xs w-max px-3 py-2 text-xs bg-slate-900 dark:bg-slate-800 text-white rounded-lg shadow-lg whitespace-normal">
+																	<span className="text-zinc-600 text-[9px] uppercase tracking-wider font-bold">Est. Time:</span>
+																	<span className="text-zinc-400 text-[9px] font-mono">{calculateEstimatedDeliveryTime(release.file.filesize)}</span>
+																	<div className="relative group/tooltip">
+																		<Info className="h-3 w-3 text-zinc-600 hover:text-white cursor-help" />
+																		<div className="absolute left-full ml-2 top-1/2 -translate-y-1/2 hidden group-hover/tooltip:block z-50 pointer-events-none">
+																			<div className="max-w-xs w-max px-3 py-2 text-xs bg-black border border-zinc-800 text-zinc-400 rounded-sm shadow-xl whitespace-normal">
 																				This is an estimation of the total time a delivery will take from the time it was sent based on the size of the video file.
 																			</div>
-																			<div className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-t-4 border-b-4 border-r-4 border-t-transparent border-b-transparent border-r-slate-900 dark:border-r-slate-800"></div>
 																		</div>
 																	</div>
 																</div>
@@ -542,95 +583,137 @@ export default function Releases() {
 														</div>
 													</div>
 												) : (
-													<span className="text-slate-700 dark:text-slate-300 text-sm font-medium">—</span>
+													<span className="text-zinc-600 text-sm font-medium">—</span>
 												);
 											})()}
 										</td>
-									<td className="px-4 py-3">
-										<div className="flex flex-col gap-1.5">
+									<td className="px-4 py-4 align-top">
+										<div className="flex flex-col gap-2">
 											{/* Video Title */}
-											<div className="text-slate-800 dark:text-slate-200 font-medium" title={release.video_title || '—'}>
+											<div 
+												className="text-left text-white font-bold tracking-tight" 
+												title={release.video_title || '—'}
+											>
 												{truncate(release.video_title || '—')}
 											</div>
 											
 											{/* Channel with image and Organization */}
 											<ChannelCell channelId={release.channel} initialOrgId={release.organization} />
 												{/* Delivery Type and Method */}
-														<div className="flex flex-wrap items-center gap-1.5">
-															<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-600/20 dark:text-indigo-300">
+														<div className="flex flex-wrap items-center gap-1.5 mt-1">
+															<span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[9px] font-bold uppercase tracking-wider ${
+																formatDeliveryType(release.delivery_type) === 'Music Video'
+																	? 'bg-purple-900/20 text-purple-400 border border-purple-900/30'
+																	: 'bg-blue-900/20 text-blue-400 border border-blue-900/30'
+															}`}>
 																{formatDeliveryType(release.delivery_type)}
 															</span>
-															<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-purple-100 text-purple-700 dark:bg-purple-600/20 dark:text-purple-300">
+															<span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[9px] font-bold uppercase tracking-wider ${
+																formatDeliveryMethod(release.delivery_method) === 'YouTube + Content ID'
+																	? 'bg-orange-900/20 text-orange-400 border border-orange-900/30'
+																	: formatDeliveryMethod(release.delivery_method) === 'Content ID Only'
+																	? 'bg-yellow-900/20 text-yellow-500 border border-yellow-900/30'
+																	: 'bg-rose-900/20 text-rose-500 border border-rose-900/30'
+															}`}>
 																{formatDeliveryMethod(release.delivery_method)}
 															</span>
 														</div>
 											</div>
 										</td>
-										<td className="px-4 py-3 text-slate-600 dark:text-slate-400 font-mono text-xs">
-											<div className="flex flex-col gap-1">
+										<td className="px-4 py-4 align-top text-zinc-500 font-mono text-[10px]">
+											<div className="flex flex-col gap-1.5">
 														<div className="flex items-center gap-2">
-															<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Video ID:</span>
+															<span className="text-[9px] text-zinc-600 uppercase font-bold tracking-wider w-24 text-right">Video ID:</span>
 															{release.video_id && release.video_id !== '—' ? (
 																<a 
 																	href={`https://www.youtube.com/watch?v=${release.video_id}`}
 																	target="_blank"
 																	rel="noopener noreferrer"
-																	className="text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400"
+																	className="text-zinc-400 hover:text-white transition-colors"
 																	title={release.video_id}
 																>
 																	{truncate(release.video_id, 30)}
 																</a>
 															) : (
-																<span title={release.video_id || '—'}>{truncate(release.video_id || '—', 30)}</span>
+																<span className="text-zinc-400" title={release.video_id || '—'}>{truncate(release.video_id || '—', 30)}</span>
 															)}
 														</div>
 													<div className="flex items-center gap-2">
-														<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Asset ID:</span>
-													<span title={release.asset_id || '—'}>{truncate(release.asset_id || '—', 30)}</span>
+														<span className="text-[9px] text-zinc-600 uppercase font-bold tracking-wider w-24 text-right">Asset ID:</span>
+													<span className="text-zinc-400" title={release.asset_id || '—'}>{truncate(release.asset_id || '—', 30)}</span>
 											</div>
 											<div className="flex items-center gap-2">
-												<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Custom ID:</span>
-												<span title={release.custom_id || '—'}>{truncate(release.custom_id || '—', 30)}</span>
+												<span className="text-[9px] text-zinc-600 uppercase font-bold tracking-wider w-24 text-right">Custom ID:</span>
+												<span className="text-zinc-400" title={release.custom_id || '—'}>{truncate(release.custom_id || '—', 30)}</span>
+											</div>
+										<div className="flex items-center gap-2">
+											<div className="w-24 text-right flex-none">
+												<span 
+													className="text-[9px] text-zinc-600 uppercase font-bold tracking-wider cursor-help border-b border-dashed border-zinc-600 hover:text-white hover:border-white transition-colors"
+													onMouseEnter={(e) => {
+														const rect = e.currentTarget.getBoundingClientRect();
+														setHoveredMetadata({
+															x: rect.right,
+															y: rect.top,
+															release: release
+														});
+													}}
+													onMouseLeave={() => setHoveredMetadata(null)}
+												>
+													Song Metadata
+												</span>
 											</div>
 										</div>
-									</td>
-									<td className="px-4 py-3 text-slate-600 dark:text-slate-400 font-mono text-xs">
-											<div className="flex flex-col gap-1">
-														{/* Song and Artist */}
-														<div className="flex items-center gap-2">
-															<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Song:</span>
-															<span title={release.song_title || '—'}>{truncate(release.song_title || '—')}</span>
-														</div>
-														<div className="flex items-center gap-2">
-															<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Artist:</span>
-															<span title={formatArtistWithFeatured(release.artist, release.featured_artist)}>{truncate(formatArtistWithFeatured(release.artist, release.featured_artist))}</span>
-														</div>														{/* Codes */}
-														<div className="flex items-center gap-2">
-															<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Audio ISRC:</span>
-															<span title={release.audio_isrc || '—'}>{truncate(release.audio_isrc || '—')}</span>
-														</div>
-														<div className="flex items-center gap-2">
-															<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">Video ISRC:</span>
-															<span title={release.video_isrc || '—'}>{truncate(release.video_isrc || '—')}</span>
-														</div>
-														<div className="flex items-center gap-2">
-															<span className="text-[10px] text-slate-500 dark:text-slate-500 uppercase font-semibold">UPC:</span>
-															<span title={release.upc || '—'}>{truncate(release.upc || '—')}</span>
-														</div>
-											</div>
-										</td>
-									</tr>
+									</div>
+								</td>
+							</tr>
 								))}
 							</tbody>
 						</table>
 					)}
 				</div>
 				{/* Bottom summary + pagination */}
-				<div className="flex items-center justify-between gap-4 px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
-					<span>{renderCountText()}</span>
+				<div className="flex items-center justify-between gap-4 px-1 py-4 mt-4 border-t border-zinc-900 text-xs text-zinc-600 font-medium tracking-wide uppercase">
+					<div>{renderCountText()}</div>
 					{!loadingReleases && releases && releases.length > 0 && <Pagination />}
 				</div>
 			</div>
+
+			{hoveredMetadata && (
+				<div 
+					className="fixed z-[9999] pointer-events-none"
+					style={{ 
+						top: hoveredMetadata.y, 
+						left: hoveredMetadata.x + 10
+					}}
+				>
+					<div className="w-[20rem] -translate-y-1/2 px-4 py-3 bg-black border border-zinc-800 text-zinc-400 rounded-sm shadow-xl whitespace-normal flex flex-col gap-2">
+						<div className="font-bold text-white uppercase tracking-wider mb-1 border-b border-zinc-800 pb-1">Music Metadata</div>
+						<div className="flex flex-col gap-2">
+							<div className="grid grid-cols-[80px_1fr] gap-2 items-start">
+								<span className="text-[9px] text-zinc-500 uppercase font-bold tracking-wider text-right">Song:</span>
+								<span className="text-zinc-300 font-mono text-[10px]">{hoveredMetadata.release.song_title || '—'}</span>
+							</div>
+							<div className="grid grid-cols-[80px_1fr] gap-2 items-start">
+								<span className="text-[9px] text-zinc-500 uppercase font-bold tracking-wider text-right">Artist:</span>
+								<span className="text-zinc-300 font-mono text-[10px]">{formatArtistWithFeatured(hoveredMetadata.release.artist, hoveredMetadata.release.featured_artist)}</span>
+							</div>
+							<div className="grid grid-cols-[80px_1fr] gap-2 items-start">
+								<span className="text-[9px] text-zinc-500 uppercase font-bold tracking-wider text-right">Audio ISRC:</span>
+								<span className="text-zinc-300 font-mono text-[10px]">{hoveredMetadata.release.audio_isrc || '—'}</span>
+							</div>
+							<div className="grid grid-cols-[80px_1fr] gap-2 items-start">
+								<span className="text-[9px] text-zinc-500 uppercase font-bold tracking-wider text-right">Video ISRC:</span>
+								<span className="text-zinc-300 font-mono text-[10px]">{hoveredMetadata.release.video_isrc || '—'}</span>
+							</div>
+							<div className="grid grid-cols-[80px_1fr] gap-2 items-start">
+								<span className="text-[9px] text-zinc-500 uppercase font-bold tracking-wider text-right">UPC:</span>
+								<span className="text-zinc-300 font-mono text-[10px]">{hoveredMetadata.release.upc || '—'}</span>
+							</div>
+						</div>
+					</div>
+				</div>
+			)}
 		</div>
 	);
 }

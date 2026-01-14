@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { Loader2, Tv2, Search } from 'lucide-react';
+import { Loader2, Search, X } from 'lucide-react';
 import { getChannels, downloadChannels, type ChannelItem, editChannel } from '@/api/channels';
 import type { OrganizationResult } from '@/api/data';
 
@@ -116,9 +116,23 @@ export default function Channels() {
 		};
 
 		const Pagination = () => (
-			<div className="flex items-center gap-1 text-xs">
-				<button onClick={gotoPrev} disabled={!canPrev} className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/60"><span className="sr-only">Previous</span><svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5l-5 5 5 5"/></svg></button>
-				<button onClick={gotoNext} disabled={!canNext} className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/60"><span className="sr-only">Next</span><svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5"/></svg></button>
+			<div className="flex items-center gap-2 text-xs">
+				<button 
+					onClick={gotoPrev} 
+					disabled={!canPrev} 
+					className="h-8 w-8 inline-flex items-center justify-center border border-zinc-800 bg-transparent text-zinc-500 hover:bg-white hover:text-black hover:border-white transition-all duration-200 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 disabled:hover:border-zinc-800"
+				>
+					<span className="sr-only">Previous</span>
+					<svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5l-5 5 5 5"/></svg>
+				</button>
+				<button 
+					onClick={gotoNext} 
+					disabled={!canNext} 
+					className="h-8 w-8 inline-flex items-center justify-center border border-zinc-800 bg-transparent text-zinc-500 hover:bg-white hover:text-black hover:border-white transition-all duration-200 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 disabled:hover:border-zinc-800"
+				>
+					<span className="sr-only">Next</span>
+					<svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5"/></svg>
+				</button>
 			</div>
 		);
 
@@ -204,34 +218,34 @@ export default function Channels() {
 					<button
 						type="button"
 						onClick={() => setOpen(o => !o)}
-						className="w-full flex items-center justify-between text-left rounded-lg border border-slate-300 bg-white/70 px-3 pr-7 py-2 text-sm text-slate-700 shadow-inner backdrop-blur hover:bg-white/90 focus:outline-none focus:ring-2 focus:ring-indigo-400/40 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800/70"
+						className="w-full flex items-center justify-between text-left border-b border-zinc-800 bg-transparent px-0 pr-5 py-2 text-sm text-white transition-colors hover:border-white focus:outline-none focus:border-white relative"
 					>
 						<span className="truncate">{currentLabel}</span>
-						<svg className={`pointer-events-none absolute right-2 h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7l6 6 6-6" /></svg>
+						<svg className={`pointer-events-none absolute right-0 h-3 w-3 transition-transform text-zinc-500 ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7l6 6 6-6" /></svg>
 					</button>
 					{open && (
-					<div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-slate-300 bg-white shadow-lg ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-800">
-						<div className="p-2 border-b border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 sticky top-0">
+					<div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto border border-zinc-800 bg-zinc-900 shadow-lg">
+						<div className="p-2 border-b border-zinc-800 bg-zinc-950/60 sticky top-0">
 							<div className="relative">
 								<input
 									ref={searchInputRef}
 									value={filter}
 									onChange={(e) => setFilter(e.target.value)}
 									placeholder="Search organizations..."
-									className="w-full rounded-md border border-slate-300 bg-white/70 px-2 py-1 text-xs text-slate-700 shadow-inner outline-none backdrop-blur placeholder:text-slate-400 focus:border-slate-400 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-slate-500"
+									className="w-full border-b border-zinc-800 bg-transparent px-0 py-1 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors"
 								/>
 								{searching && (
-									<div className="absolute right-2 top-1/2 -translate-y-1/2">
-										<Loader2 className="h-3 w-3 animate-spin text-slate-400" />
+									<div className="absolute right-0 top-1/2 -translate-y-1/2">
+										<Loader2 className="h-3 w-3 animate-spin text-zinc-400" />
 									</div>
 								)}
 							</div>
 						</div>
-							<ul className="divide-y divide-slate-200 dark:divide-slate-700">
+							<ul className="divide-y divide-zinc-800">
 								<li>
 									<button
 										onClick={() => { onChange(null, null); setOpen(false); }}
-										className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 italic text-slate-500 dark:text-slate-400 ${valueId == null ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+										className={`w-full text-left px-3 py-1.5 hover:bg-zinc-800 italic text-zinc-500 ${valueId == null ? 'bg-zinc-800/70 font-medium' : ''}`}
 									>
 										All channels
 									</button>
@@ -239,7 +253,7 @@ export default function Channels() {
 								<li>
 									<button
 										onClick={() => { onChange(ANY_ORG_SENTINEL, null); setOpen(false); }}
-										className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 italic text-slate-500 dark:text-slate-400 ${valueId === ANY_ORG_SENTINEL ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+										className={`w-full text-left px-3 py-1.5 hover:bg-zinc-800 italic text-zinc-500 ${valueId === ANY_ORG_SENTINEL ? 'bg-zinc-800/70 font-medium' : ''}`}
 									>
 										Any organization
 									</button>
@@ -247,7 +261,7 @@ export default function Channels() {
 								<li>
 									<button
 										onClick={() => { onChange(NO_ORG_SENTINEL, null); setOpen(false); }}
-										className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 italic text-slate-500 dark:text-slate-400 ${valueId === NO_ORG_SENTINEL ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+										className={`w-full text-left px-3 py-1.5 hover:bg-zinc-800 italic text-zinc-500 ${valueId === NO_ORG_SENTINEL ? 'bg-zinc-800/70 font-medium' : ''}`}
 									>
 									No organization
 								</button>
@@ -256,7 +270,7 @@ export default function Channels() {
 							<li key={opt.id}>
 								<button
 									onClick={() => { onChange(opt.id, opt.name); setOpen(false); }}
-									className={`w-full text-left px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700/60 ${opt.id === valueId ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+									className={`w-full text-left px-3 py-1.5 text-zinc-200 hover:bg-zinc-800 ${opt.id === valueId ? 'bg-zinc-800/70 font-medium' : ''}`}
 									style={{ paddingLeft: `${12 + opt.depth * 16}px` }}
 									title={opt.name}
 								>
@@ -398,52 +412,52 @@ export default function Channels() {
 								type="button"
 									ref={anchorBtnRef}
 									onClick={() => setOpen(o => !o)}
-								className="w-full flex items-center justify-between text-left rounded-md border border-slate-300 bg-white/70 px-2 py-1 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-700/60 focus:outline-none focus:ring-2 focus:ring-indigo-400/40"
+									className="w-full flex items-center justify-between text-left border border-zinc-800 bg-zinc-900/30 px-2 py-1 text-zinc-200 hover:bg-zinc-800/60 transition-colors focus:outline-none"
 							>
-								<span className={`truncate ${noOrgSelected ? 'text-slate-400 dark:text-slate-500' : ''}`}>{currentLabel}</span>
+								<span className={`truncate ${noOrgSelected ? 'text-zinc-500' : ''}`}>{currentLabel}</span>
 								<svg className={`pointer-events-none h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7l6 6 6-6" /></svg>
 							</button>
 											{open && typeof document !== 'undefined' && createPortal(
 									<div
 										ref={menuRef}
-													className="z-[9999] max-h-56 overflow-auto rounded-md border border-slate-300 bg-white shadow-lg ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-800 text-[11px]"
+													className="z-[9999] max-h-56 overflow-auto border border-zinc-800 bg-zinc-900 shadow-lg text-[11px]"
 										style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, width: menuPos.width }}
 									>
-										<div className="p-2 border-b border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 sticky top-0">
+										<div className="p-2 border-b border-zinc-800 bg-zinc-950/60 sticky top-0">
 											<div className="relative">
 												<input
 													ref={searchInputRef}
 													value={filter}
 													onChange={(e) => setFilter(e.target.value)}
 													placeholder="Search organizations..."
-													className="w-full rounded-md border border-slate-300 bg-white/70 px-2 py-1 text-[11px] text-slate-700 shadow-inner outline-none backdrop-blur placeholder:text-slate-400 focus:border-slate-400 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-slate-500"
+													className="w-full border-b border-zinc-800 bg-transparent px-0 py-1 text-[11px] text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors"
 												/>
 												{searching && (
-													<div className="absolute right-2 top-1/2 -translate-y-1/2">
-														<Loader2 className="h-3 w-3 animate-spin text-slate-400" />
+													<div className="absolute right-0 top-1/2 -translate-y-1/2">
+														<Loader2 className="h-3 w-3 animate-spin text-zinc-400" />
 													</div>
 												)}
 											</div>
 										</div>
 										<ul>
-											<li className={(displayOrgs.length > 0 || (debouncedFilter && displayOrgs.length === 0)) ? "border-b border-slate-200 dark:border-slate-700" : ""}>
+											<li className={(displayOrgs.length > 0 || (debouncedFilter && displayOrgs.length === 0)) ? "border-b border-zinc-800" : ""}>
 												<button
 													onClick={() => { onChange('', undefined); setOpen(false); }}
-													className={`w-full text-left px-2 py-1 italic text-slate-500 dark:text-slate-400 hover:bg-indigo-50 dark:hover:bg-slate-700/60 ${noOrgSelected ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+													className={`w-full text-left px-2 py-1 italic text-zinc-500 hover:bg-zinc-800 ${noOrgSelected ? 'bg-zinc-800/70 font-medium' : ''}`}
 												>
 													No organization
 												</button>
 											</li>
 											{debouncedFilter && !searching && displayOrgs.length === 0 && debouncedFilter === lastSearchedQuery ? (
-												<li className="px-2 py-1 text-slate-500 dark:text-slate-400 italic text-center">
+												<li className="px-2 py-1 text-zinc-500 italic text-center">
 													No organizations found
 												</li>
 											) : (
 												displayOrgs.filter(org => org && org.id && org.name).map((org) => (
-													<li key={org.id} className="border-b last:border-b-0 border-slate-200 dark:border-slate-700">
+													<li key={org.id} className="border-b last:border-b-0 border-zinc-800">
 														<button
 															onClick={() => { onChange(org.id, org.name); setOpen(false); setFilter(''); }}
-															className={`w-full text-left px-2 py-1 hover:bg-indigo-50 dark:hover:bg-slate-700/60 ${org.id === currentId ? 'bg-indigo-100/70 dark:bg-slate-700/40 font-medium' : ''}`}
+															className={`w-full text-left px-2 py-1 text-zinc-200 hover:bg-zinc-800 ${org.id === currentId ? 'bg-zinc-800/70 font-medium' : ''}`}
 															title={org.name}
 														>
 															{org.name}
@@ -495,111 +509,147 @@ export default function Channels() {
 		};
 
 	return (
-	<div className="w-full mx-auto p-6">
-				<div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-			<div className="flex items-center gap-3">
-				<div className="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 ring-1 ring-indigo-200 grid place-items-center dark:bg-indigo-600/20 dark:text-indigo-300 dark:ring-indigo-500/30">
-					<Tv2 className="h-5 w-5" />
-				</div>
+		<div className="w-full mx-auto p-8 bg-black min-h-screen text-zinc-300 font-sans selection:bg-orange-900 selection:text-white">
+			{/* Header */}
+			<div className="mb-8 flex items-end justify-between border-b border-zinc-900 pb-6">
 				<div>
-					<h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">YouTube Channels</h1>
-					<p className="text-xs text-slate-500 dark:text-slate-400">List of content channels</p>
+					<h1 className="text-3xl font-bold text-white tracking-tight uppercase flex items-center gap-2">
+						<span className="text-orange-600">YOUTUBE</span> CHANNELS
+					</h1>
+					<p className="text-[10px] font-bold text-zinc-500 tracking-[0.2em] mt-2 uppercase">
+						{loading ? 'Loading…' : 'Browse and manage all YouTube channels'}
+					</p>
 				</div>
 			</div>
-										<div className="flex items-center gap-3 w-full md:w-auto">
-											<div className="relative flex-1 md:w-80">
-										<Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
-										<input
-											value={search}
-											onChange={e => setSearch(e.target.value)}
-											placeholder="Search channels…"
-											className="w-full rounded-lg bg-white border border-slate-300 pl-9 pr-3 py-2 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500/60 dark:bg-slate-900/70 dark:border-slate-700/60 dark:text-slate-200 dark:placeholder-slate-500"
-										/>
-									</div>
-											{/* Organization filter */}
-											<div className="min-w-[220px]">
-												<OrgFilterDropdown
-														valueId={selectedOrgId}
-														valueName={selectedOrgName}
 
-														onChange={(id, name) => { setSelectedOrgId(id); setSelectedOrgName(name || null); }}
-													/>
-											</div>
-											<button
-												type="button"
-												disabled={downloading}
-												className={[
-													'inline-flex items-center gap-2 rounded-lg border text-sm font-medium px-4 py-2 shadow focus:outline-none focus:ring-2',
-													downloading
-														? 'border-slate-300 bg-slate-200 text-slate-500 focus:ring-indigo-300/40 dark:border-slate-700/60 dark:bg-slate-800/60 dark:text-slate-500 cursor-wait'
-														: 'border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 focus:ring-indigo-400/40 dark:border-slate-700/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70 dark:text-slate-200'
-												].join(' ')}
-												onClick={async () => {
-													setDownloading(true);
-													try {
-															const orgParam = selectedOrgId === ANY_ORG_SENTINEL
-																? 'ALL'
-																: (selectedOrgId === NO_ORG_SENTINEL ? 'NULL' : (selectedOrgId || undefined));
-															const res = await downloadChannels(debouncedSearch, orgParam);
-														if (!res.ok) {
-															console.error(res.error || 'Download failed');
-														}
-													} finally {
-														setDownloading(false);
-													}
-												}}
-											>
-												{downloading ? (
-													<Loader2 className="h-4 w-4 animate-spin" />
-												) : (
-													// Download icon similar to Orgs page inline
-													<svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-												)}
-												{downloading ? 'Downloading…' : 'Download CSV'}
-											</button>
-								</div>
+			{/* Search, Filters and Download */}
+			<div className="mb-4 flex items-end gap-6">
+				<div className="relative flex-1">
+					<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">SEARCH</label>
+					<div className="relative group">
+						<Search className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" />
+						<input
+							value={search}
+							onChange={e => setSearch(e.target.value)}
+							placeholder="SEARCH CHANNELS..."
+							className="w-full bg-transparent border-b border-zinc-800 pl-8 pr-3 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
+						/>
+					</div>
+				</div>
+				{/* Organization filter */}
+				<div className="flex flex-col">
+					<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">ORGANIZATION</label>
+					<div className="min-w-[220px]">
+						<OrgFilterDropdown
+							valueId={selectedOrgId}
+							valueName={selectedOrgName}
+							onChange={(id, name) => { setSelectedOrgId(id); setSelectedOrgName(name || null); }}
+						/>
+					</div>
+				</div>
+				<div className="flex flex-col">
+					<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2 select-none">Action</label>
+					<button
+						type="button"
+						disabled={downloading}
+						className="h-[38px] px-4 rounded-sm border border-zinc-800 bg-zinc-900 text-zinc-400 text-xs font-bold uppercase tracking-widest hover:bg-zinc-800 hover:text-white hover:border-zinc-700 transition-colors focus:outline-none flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+						onClick={async () => {
+							setDownloading(true);
+							try {
+								const orgParam = selectedOrgId === ANY_ORG_SENTINEL
+									? 'ALL'
+									: (selectedOrgId === NO_ORG_SENTINEL ? 'NULL' : (selectedOrgId || undefined));
+								const res = await downloadChannels(debouncedSearch, orgParam);
+								if (!res.ok) {
+									console.error(res.error || 'Download failed');
+								}
+							} finally {
+								setDownloading(false);
+							}
+						}}
+					>
+						{downloading ? (
+							<svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+						) : (
+							<svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+						)}
+						<span>{downloading ? 'CSV' : 'Download CSV'}</span>
+					</button>
+				</div>
 			</div>
 
-						<div className="rounded-2xl border bg-white/70 backdrop-blur shadow-xl min-h-[300px] border-slate-200 dark:border-slate-800 dark:bg-slate-950/70">
-							{/* Top summary + pagination (match YouTubeAssets) */}
-							<div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-                <span>{renderCountText()}</span>
-                {!loading && channels && channels.length > 0 && <Pagination />}
-              </div>
-						<div className="relative min-h-[240px] px-4 py-5">
-						{loading && (
-						<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/60 dark:bg-slate-950/40 backdrop-blur-[1px] rounded-xl z-10" aria-busy="true">
-							<Loader2 className="h-8 w-8 animate-spin text-indigo-600 dark:text-indigo-400" />
-								<span className="text-xs font-medium text-slate-600 dark:text-slate-300 tracking-wide">Loading…</span>
+			{/* Clear Filters */}
+			{(search || selectedOrgId !== null) && (
+				<div className="mb-8">
+					<button
+						onClick={() => {
+							if (debounceRef.current) {
+								window.clearTimeout(debounceRef.current);
+								debounceRef.current = null;
+							}
+							setSearch('');
+							setDebouncedSearch('');
+							setSelectedOrgId(null);
+							setSelectedOrgName(null);
+							setPageNumber(1);
+							setInitialTotal(null);
+							setPrevCursor(null);
+							setNextCursor(null);
+							loadWithCursor(undefined, undefined, '');
+						}}
+						className="text-[10px] font-bold uppercase tracking-widest text-rose-500 hover:text-rose-400 flex items-center gap-2 transition-colors"
+					>
+						<X className="h-3 w-3" />
+						Clear Filters
+					</button>
+				</div>
+			)}
+
+			{/* Main Table Container */}
+			<div className="border border-zinc-800 bg-zinc-950">
+				{/* Top summary + pagination */}
+				<div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-zinc-900/30">
+					<span className="text-xs font-bold uppercase tracking-widest text-zinc-500">{renderCountText()}</span>
+					{!loading && channels && channels.length > 0 && <Pagination />}
+				</div>
+				
+				<div className="overflow-x-auto">
+					{loading && (
+						<div className="p-8 text-center text-sm text-zinc-400">
+							<Loader2 className="h-6 w-6 animate-spin mx-auto mb-2 text-orange-600" />
+							Loading channels…
 						</div>
 					)}
 
 					{!loading && error && (
-					<div className="py-10 text-center">
-						<p className="text-sm text-red-600 dark:text-red-400 font-medium mb-3">{error}</p>
-						<button
-							onClick={() => loadWithCursor(undefined, undefined)}
-							className="inline-flex items-center gap-2 rounded-md bg-red-600/90 hover:bg-red-600 text-white text-xs font-semibold px-3 py-1.5"
-						>Retry</button>
-					</div>
-				)}
+						<div className="p-8 text-center">
+							<p className="text-sm text-red-400 mb-3">{error}</p>
+							<button
+								onClick={() => loadWithCursor(undefined, undefined)}
+								className="inline-flex items-center gap-2 bg-red-900/30 hover:bg-red-900/50 border border-red-900/50 text-red-400 text-xs font-bold uppercase tracking-wider px-3 py-1.5"
+							>
+								Retry
+							</button>
+						</div>
+					)}
 
 					{!loading && !error && channels && channels.length === 0 && (
-					<div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">No channels found.</div>
-				)}
+						<div className="p-8 text-center text-sm text-zinc-400">
+							No channels found.
+						</div>
+					)}
 
-									{!loading && !error && channels && channels.length > 0 && (
-											<div className="overflow-x-auto overflow-y-visible">
-													<table className="min-w-full text-sm">
-								<thead>
-									<tr className="text-left text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-										<th className="px-3 py-2 font-medium">ID</th>
-										<th className="px-3 py-2 font-medium">Title</th>
-										<th className="px-3 py-2 font-medium">Organization</th>
-									</tr>
-								</thead>
-																								<tbody>
-																										{channels.map((c) => {
+					{!loading && !error && channels && channels.length > 0 && (
+						<table className="w-full">
+							<thead className="bg-zinc-900/50 border-b border-zinc-800">
+								<tr>
+									<th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">ID</th>
+									<th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Title</th>
+									<th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Organization</th>
+								</tr>
+							</thead>
+							<tbody>
+								{channels.map((c) => {
 																											// Prefer showing the organization name; if the server provided only an ID string
 																										// Get organization ID and name from the channel data
 																										let currentId: string | undefined;
@@ -611,62 +661,64 @@ export default function Channels() {
 																											// If it's a string, treat it as the name
 																											currentName = c.organization;
 																											}
-																											const saving = Boolean(savingOrgByChannel[c.id]);
-																			return (
-																				<tr key={c.id} className="border-b last:border-b-0 border-slate-100 dark:border-slate-800/70">
-																					<td className="px-3 py-2 text-slate-700 dark:text-slate-200 align-middle">
-																						<a 
-																							href={`https://www.youtube.com/channel/${c.id}`}
-																							target="_blank"
-																							rel="noopener noreferrer"
-																							className="text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400"
-																						>
-																							{c.id}
-																						</a>
-																					</td>
-																					<td className="px-3 py-2 text-slate-700 dark:text-slate-200">
-																						<a 
-																							href={`https://www.youtube.com/channel/${c.id}`}
-																							target="_blank"
-																							rel="noopener noreferrer"
-																							className="flex items-center gap-3 text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400"
-																						>
-																							{c.image_url ? (
-																								<img src={c.image_url} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded object-cover bg-slate-200 dark:bg-slate-700" />
-																							) : (
-																								<div className="h-8 w-8 rounded bg-slate-200 dark:bg-slate-700" />
-																							)}
-																							<span className="truncate max-w-[40ch]" title={c.title}>{c.title}</span>
-																						</a>
-																					</td>
-																																											<td className="px-3 py-2 text-slate-700 dark:text-slate-200 align-middle">
-																																												<div className="flex items-center gap-2">
-																																													<div className="min-w-[220px] max-w-[320px]">
-																																														<RowOrgDropdown
-																																															currentId={currentId}
-																																															currentName={currentName}
-																																															onChange={(orgId, orgName) => handleRowOrgChange(c.id, orgId, orgName)}
-																																														/>
-																																													</div>
-																																													{saving && (
-																																			<svg className="h-3.5 w-3.5 animate-spin text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
-																																		)}
-																																	</div>
-																																</td>
-																				</tr>
-																			);
-																		})}
-																</tbody>
-							</table>
-						</div>
+									const saving = Boolean(savingOrgByChannel[c.id]);
+									return (
+										<tr key={c.id} className="group border-b border-zinc-800 hover:bg-zinc-900/30 transition-colors">
+											<td className="px-4 py-3.5 text-sm text-zinc-400">
+												<a 
+													href={`https://www.youtube.com/channel/${c.id}`}
+													target="_blank"
+													rel="noopener noreferrer"
+													className="text-zinc-400 hover:text-orange-500 transition-colors"
+												>
+													{c.id}
+												</a>
+											</td>
+											<td className="px-4 py-3.5 text-sm text-zinc-200">
+												<a 
+													href={`https://www.youtube.com/channel/${c.id}`}
+													target="_blank"
+													rel="noopener noreferrer"
+													className="flex items-center gap-3 text-zinc-200 hover:text-orange-500 transition-colors"
+												>
+													{c.image_url ? (
+														<img src={c.image_url} alt="" referrerPolicy="no-referrer" className="h-8 w-8 object-cover bg-zinc-800 border border-zinc-700" />
+													) : (
+														<div className="h-8 w-8 bg-zinc-800 border border-zinc-700" />
+													)}
+													<span className="truncate max-w-[40ch] font-medium" title={c.title}>{c.title}</span>
+												</a>
+											</td>
+											<td className="px-4 py-3.5">
+												<div className="flex items-center gap-2">
+													<div className="min-w-[220px] max-w-[320px]">
+														<RowOrgDropdown
+															currentId={currentId}
+															currentName={currentName}
+															onChange={(orgId, orgName) => handleRowOrgChange(c.id, orgId, orgName)}
+														/>
+													</div>
+													{saving && (
+														<Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
+													)}
+												</div>
+											</td>
+										</tr>
+									);
+								})}
+							</tbody>
+						</table>
 					)}
 				</div>
-										{/* Bottom summary + pagination (match YouTubeAssets) */}
-										<div className="flex items-center justify-between gap-4 px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
-			                <span>{renderCountText()}</span>
-		                {!loading && channels && channels.length > 0 && <Pagination />}
-			              </div>
-									</div>
+				
+				{/* Bottom pagination */}
+				{!loading && channels && channels.length > 0 && (
+					<div className="flex items-center justify-between px-6 py-4 border-t border-zinc-800 bg-zinc-900/30">
+						<span className="text-xs font-bold uppercase tracking-widest text-zinc-500">{renderCountText()}</span>
+						<Pagination />
+					</div>
+				)}
+			</div>
 		</div>
 	);
 }
