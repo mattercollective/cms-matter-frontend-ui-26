@@ -413,6 +413,7 @@ export default function UserReleaseEdit() {
 							type="text"
 							value={videoTitle}
 							onChange={(e) => setVideoTitle(e.target.value)}
+							maxLength={100}
 							className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							required
 						/>
@@ -659,11 +660,16 @@ export default function UserReleaseEdit() {
 									type="text"
 									value={keywordsInput}
 									onChange={(e) => setKeywordsInput(e.target.value)}
+									disabled={keywords.length >= 20}
 									onKeyDown={(e) => {
 										if (e.key === 'Enter' || e.key === ',') {
 											e.preventDefault();
 											const kws = keywordsInput.split(',').map(k => k.trim()).filter(Boolean);
 											if (kws.length) {
+												if (keywords.length + kws.length > 20) {
+													showToast('Maximum 20 keywords allowed', 'error');
+													return;
+												}
 												setKeywords([...keywords, ...kws]);
 												setKeywordsInput('');
 											}
@@ -675,12 +681,16 @@ export default function UserReleaseEdit() {
 									onBlur={() => {
 										const kws = keywordsInput.split(',').map(k => k.trim()).filter(Boolean);
 										if (kws.length) {
+											if (keywords.length + kws.length > 20) {
+												showToast('Maximum 20 keywords allowed', 'error');
+												return;
+											}
 											setKeywords([...keywords, ...kws]);
 											setKeywordsInput('');
 										}
 									}}
-									placeholder={keywords.length === 0 ? "Type and enter a comma to add" : ""}
-									className="flex-1 min-w-[200px] bg-transparent text-sm text-white placeholder-zinc-700 outline-none font-medium tracking-wide"
+									placeholder={keywords.length >= 20 ? "Maximum keywords reached" : (keywords.length === 0 ? "Type and enter a comma to add" : "")}
+									className={`flex-1 min-w-[200px] bg-transparent text-sm text-white placeholder-zinc-700 outline-none font-medium tracking-wide ${keywords.length >= 20 ? 'cursor-not-allowed opacity-50' : ''}`}
 								/>
 							</div>
 						</div>
@@ -705,6 +715,7 @@ export default function UserReleaseEdit() {
 							type="text"
 							value={customId}
 							onChange={(e) => setCustomId(e.target.value)}
+							maxLength={30}
 							className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 						/>
 					</div>
@@ -861,6 +872,7 @@ export default function UserReleaseEdit() {
 							type="text"
 							value={songTitle}
 							onChange={(e) => setSongTitle(e.target.value)}
+							maxLength={100}
 							className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							required
 						/>
@@ -883,6 +895,7 @@ export default function UserReleaseEdit() {
 										newArtists[idx] = e.target.value;
 										setMainArtists(newArtists);
 									}}
+									maxLength={100}
 									className="flex-1 bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 									required
 								/>
@@ -923,6 +936,7 @@ export default function UserReleaseEdit() {
 										newArtists[idx] = e.target.value;
 										setFeaturedArtists(newArtists);
 									}}
+									maxLength={100}
 									className="flex-1 bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 								/>
 								<button
@@ -971,6 +985,7 @@ export default function UserReleaseEdit() {
 								type="text"
 								value={subgenre}
 								onChange={(e) => setSubgenre(e.target.value)}
+								maxLength={50}
 								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							/>
 						</div>
@@ -988,6 +1003,7 @@ export default function UserReleaseEdit() {
 								type="text"
 								value={recordLabel}
 								onChange={(e) => setRecordLabel(e.target.value)}
+								maxLength={100}
 								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							/>
 						</div>
@@ -1071,6 +1087,7 @@ export default function UserReleaseEdit() {
 								type="text"
 								value={copyrightText}
 								onChange={(e) => setCopyrightText(e.target.value)}
+								maxLength={200}
 								className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
 							/>
 						</div>
@@ -1104,6 +1121,7 @@ export default function UserReleaseEdit() {
 									type="text"
 									value={composersInput}
 									onChange={(e) => setComposersInput(e.target.value)}
+									maxLength={100}
 									onKeyDown={(e) => {
 										if (e.key === 'Enter' || e.key === ',') {
 											e.preventDefault();
@@ -1159,6 +1177,7 @@ export default function UserReleaseEdit() {
 									type="text"
 									value={producersInput}
 									onChange={(e) => setProducersInput(e.target.value)}
+									maxLength={100}
 									onKeyDown={(e) => {
 										if (e.key === 'Enter' || e.key === ',') {
 											e.preventDefault();
@@ -1214,6 +1233,7 @@ export default function UserReleaseEdit() {
 									type="text"
 									value={directorsInput}
 									onChange={(e) => setDirectorsInput(e.target.value)}
+									maxLength={100}
 									onKeyDown={(e) => {
 										if (e.key === 'Enter' || e.key === ',') {
 											e.preventDefault();
