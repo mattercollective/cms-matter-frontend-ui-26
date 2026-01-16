@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Shield, Filter, X, Tv, Loader2, Calendar, Info } from 'lucide-react';
+import { Shield, X, Tv, Loader2, Info } from 'lucide-react';
 import { getReleasedClaims, createManualRelease, getUsageReleasesCount, type ReleasedClaim } from '@/api/releasedClaims';
 import { createLicense, getLicenses, getLicense, deleteLicense, type License } from '@/api/licenses';
 import { getCookie } from '@/api/data';

@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, ShieldCheck, Mail, Copy, CheckCheck, UsersRound, Building2, Plus, Loader2, ChevronUp, X } from 'lucide-react';
+import { Search, ShieldCheck, Mail, Copy, CheckCheck, Building2, Plus, Loader2, ChevronUp, X } from 'lucide-react';
 import { getProfiles, createProfile, editProfile, deleteProfile, ProfileAccess, type ProfileOrder } from '@/api/profiles';
 import type { OrganizationResult } from '@/api/data';
 

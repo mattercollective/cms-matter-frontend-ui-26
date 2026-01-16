@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Mail, Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
+import { Eye, EyeOff, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import clsx from "clsx";
 import { useTheme } from "@/theme/ThemeProvider";
 import type { LoginPayload } from "@/api/login";
