@@ -234,6 +234,7 @@ export default function Wizard() {
 	const [matchPolicy, setMatchPolicy] = useState('Monetize');
 	const [madeForKids, setMadeForKids] = useState(false);
 	const [customId, setCustomId] = useState('');
+	const [showCustomId, setShowCustomId] = useState(false);
 
 	// Step 5: Music Video Details
 	const [songTitle, setSongTitle] = useState('');
@@ -1063,7 +1064,7 @@ export default function Wizard() {
 												<div className="text-sm font-bold text-white truncate uppercase tracking-tight">Music Video</div>
 												<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Description</div>
 												<div className="text-xs font-mono text-zinc-500 leading-tight">
-													Official music videos, visualizers, lyrics
+													Official music videos, visualizers, lyric videos
 												</div>
 											</div>
 										</div>
@@ -1589,25 +1590,58 @@ export default function Wizard() {
 
 				{deliveryMethod !== 'video' && (
 								<div>
-									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
-										<span className="inline-flex items-center gap-1">
-											Custom ID
-											<div className="relative group inline-flex">
+									{!showCustomId ? (
+										<div className="flex items-center gap-2">
+											<button
+												type="button"
+												onClick={() => setShowCustomId(true)}
+												className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 hover:text-white transition-colors py-2"
+											>
+												+ Add Custom ID
+											</button>
+											<div className="relative group inline-flex block text-[10px] font-bold uppercase tracking-widest text-zinc-500">
 												<Info className="h-3 w-3 text-zinc-500 cursor-help" />
 												<div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
-													A unique custom ID applied to the YouTube asset within Content ID set by you for internal use and asset identification.
+													A unique custom ID applied to the YouTube asset within Content ID set by you for internal use and asset identification. In the vast majority of cases, you don't need to set this.
 													<div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
 												</div>
 											</div>
-										</span>
-									</label>
-									<input
-										type="text"
-										value={customId}
-										onChange={(e) => setCustomId(e.target.value)}
-										maxLength={30}
-										className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
-									/>
+										</div>
+									) : (
+										<>
+											<div className="flex justify-between items-center mb-2">
+												<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+													<span className="inline-flex items-center gap-1">
+														Custom ID
+														<div className="relative group inline-flex">
+															<Info className="h-3 w-3 text-zinc-500 cursor-help" />
+															<div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
+																A unique custom ID applied to the YouTube asset within Content ID set by you for internal use and asset identification. In the vast majority of cases, you won't need to set this.
+																<div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
+															</div>
+														</div>
+													</span>
+												</label>
+												<button
+													type="button"
+													onClick={() => {
+														setCustomId('');
+														setShowCustomId(false);
+													}}
+													className="text-[10px] font-bold uppercase tracking-widest text-red-500 hover:text-red-400 transition-colors"
+												>
+													Remove
+												</button>
+											</div>
+											<input
+												type="text"
+												value={customId}
+												onChange={(e) => setCustomId(e.target.value)}
+												maxLength={30}
+												className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
+											/>
+										</>
+									)}
 								</div>
 
 				)}

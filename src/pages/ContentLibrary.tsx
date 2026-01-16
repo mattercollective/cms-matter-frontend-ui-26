@@ -95,7 +95,7 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 		}
 		
 		// Show user-friendly message for genuine errors
-		setErr('Cannot play video, likely due to Apple ProRes codec not being compatible for playback in this browser. Don\'t worry, you can still delivery this video.');
+		setErr('Unable to play video likely due to codec issues within this browser. Don\'t worry, you can still deliver this video.');
 		
 		// Don't remove from cache - it might work on next render
 	}, []);
