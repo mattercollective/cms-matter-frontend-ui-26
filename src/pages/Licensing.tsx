@@ -168,7 +168,7 @@ export default function Licensing() {
 			});
 			
 			await Promise.all(countPromises);
-			setUsageReleaseCounts(counts);
+			setUsageReleaseCounts(prev => ({ ...prev, ...counts }));
 		} catch (error) {
 			console.error('Failed to load usage release counts:', error);
 		} finally {
@@ -1223,7 +1223,7 @@ export default function Licensing() {
 											</td>
 											<td className="px-4 py-3">
 												<div className="flex items-center gap-2">
-													{loadingUsageCounts ? (
+													{loadingUsageCounts && usageReleaseCounts[license.id] === undefined ? (
 														<Loader2 className="h-3 w-3 animate-spin text-orange-600" />
 													) : (
 														<button
@@ -1244,12 +1244,12 @@ export default function Licensing() {
 											</td>
 											<td className="px-4 py-3">
 												{(license as any).deleting ? (
-													<div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-sm bg-zinc-900 text-zinc-500 text-[10px] font-bold uppercase tracking-wider border border-zinc-800">
+													<div className="group/revoking inline-flex items-center gap-2 px-3 py-1.5 rounded-sm bg-zinc-900 text-zinc-500 text-[10px] font-bold uppercase tracking-wider border border-zinc-800">
 														<Loader2 className="h-3 w-3 animate-spin text-orange-600" />
 														<span>Revoking</span>
-														<div className="relative group">
+														<div className="relative">
 															<Info className="h-3 w-3 cursor-help" />
-															<div className="absolute bottom-full right-0 mb-2 px-3 py-2 bg-zinc-800 text-white text-[10px] rounded-sm whitespace-nowrap opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-opacity pointer-events-none z-50 border border-zinc-700">
+															<div className="absolute bottom-full right-0 mb-2 px-3 py-2 bg-zinc-800 text-white text-[10px] rounded-sm whitespace-nowrap opacity-0 invisible group-hover/revoking:opacity-100 group-hover/revoking:visible transition-opacity pointer-events-none z-50 border border-zinc-700">
 																Deleting the license and activating previously released claims.
 															</div>
 														</div>
