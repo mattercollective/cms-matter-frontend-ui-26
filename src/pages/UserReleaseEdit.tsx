@@ -320,7 +320,7 @@ export default function UserReleaseEdit() {
 			// Add Content ID specific fields
 			if (isContentIDDelivery) {
 				payload.match_policy = matchPolicy;
-				payload.custom_id = customId || undefined;
+				payload.custom_id = customId;
 				payload.territories = territories.length > 0 ? (territories.includes('Worldwide') ? ['Worldwide'] : territories) : undefined;
 				payload.made_for_kids = madeForKids;
 			}
