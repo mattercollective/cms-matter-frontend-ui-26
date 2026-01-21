@@ -9,7 +9,7 @@ import {
   Building2, Files, Users, TvMinimalPlay, Truck,
   HelpCircle,
   LogOut,
-  //Shield,
+  Shield,
   Crown
 } from "lucide-react";
 import { useAuth } from "../context/AuthProvider";
@@ -35,7 +35,7 @@ export default function AppDashboard() {
     { label: "Content Library", icon: Library, to: "/" },
     { label: "YouTube Deliveries", icon: Truck, to: "/deliveries" },
     { label: "YouTube Channels", icon: TvMinimalPlay, to: "/channels" },
-    //{ label: "Licensing & Claims", icon: Shield, to: "/licensing" },
+    { label: "Licensing & Claims", icon: Shield, to: "/licensing" },
     { label: "Help & FAQs", icon: HelpCircle, to: "/help" },
   ];
 
