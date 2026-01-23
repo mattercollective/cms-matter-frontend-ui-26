@@ -35,7 +35,6 @@ export default function AppDashboard() {
     { label: "Content Library", icon: Library, to: "/" },
     { label: "YouTube Deliveries", icon: Truck, to: "/deliveries" },
     { label: "YouTube Channels", icon: TvMinimalPlay, to: "/channels" },
-    { label: "Licensing & Claims", icon: Shield, to: "/licensing" },
     { label: "Help & FAQs", icon: HelpCircle, to: "/help" },
   ];
 
@@ -44,6 +43,7 @@ export default function AppDashboard() {
     { label: "Channels", icon: TvMinimalPlay, to: "/admin/channels" },
     { label: "Users", icon: Users, to: "/admin/users" },
     { label: "YouTube Assets", icon: Files, to: "/admin/youtube" },
+    { label: "Licensing & Claims", icon: Shield, to: "/licensing" },
     { label: "Releases", icon: Truck, to: "/admin/releases" },
   ];
 
@@ -51,7 +51,7 @@ export default function AppDashboard() {
   const sidebarWidth = sidebarHover ? 280 : 80;
 
   return (
-    <div className="flex min-h-screen w-full bg-white text-slate-900 dark:bg-black dark:text-slate-200">
+    <div className="flex min-h-screen w-full bg-black text-slate-900 dark:bg-black dark:text-slate-200">
         {/* Sidebar */}
         <motion.aside
           onMouseEnter={() => setSidebarHover(true)}
