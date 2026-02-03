@@ -1,5 +1,6 @@
 import { getCookie } from "@/api/data";
 import type { DataResponse } from "@/api/data";
+import * as tus from 'tus-js-client';
 
 // Asset result shape mirrors the sample in pages/YouTubeAssets.tsx
 export interface MatterAssetOrg {
@@ -415,8 +416,8 @@ export function uploadToSignedUrlWithProgress(
 
 /**
  * Upload a file to Google Cloud Storage using a resumable upload session URI.
- * Implements the GCS resumable upload protocol with automatic retry and resumption.
- * https://cloud.google.com/storage/docs/resumable-uploads
+ * Uses the tus protocol for robust resumable uploads with automatic retry.
+ * https://github.com/tus/tus-js-client
  */
 export async function uploadToGCSResumableWithProgress(
   uploadURL: string,
@@ -431,169 +432,71 @@ export async function uploadToGCSResumableWithProgress(
       speedBps: number; // bytes/sec (smoothed)
       etaSeconds: number; // seconds remaining (est.)
     }) => void;
-    chunkSize?: number; // chunk size in bytes, default 5MB
-    maxRetries?: number; // max retry attempts per chunk, default 3
+    chunkSize?: number; // chunk size in bytes
+    maxRetries?: number; // max retry attempts, default Infinity
   }
 ): Promise<{ ok: boolean; status: number; statusText: string }> {
-  const chunkSize = opts?.chunkSize || 5 * 1024 * 1024; // 5MB default
-  const maxRetries = opts?.maxRetries ?? 3;
-  const contentType = opts?.contentType || (file instanceof File ? file.type : 'application/octet-stream') || 'application/octet-stream';
-  
-  let uploadedBytes = 0;
-  let lastTime = Date.now();
-  let lastLoaded = 0;
-  let emaSpeed = 0;
-  let lastProgressTime = 0;
+  return new Promise((resolve, reject) => {
+    let lastTime = Date.now();
+    let lastLoaded = 0;
+    let emaSpeed = 0;
+    let lastProgressTime = 0;
 
-  const updateProgress = (loaded: number) => {
-    const now = Date.now();
-    const dt = Math.max(1, now - lastTime) / 1000;
-    const dBytes = loaded - lastLoaded;
-    const instSpeed = dBytes / dt;
-    
-    emaSpeed = emaSpeed === 0 ? instSpeed : (0.2 * instSpeed + 0.8 * emaSpeed);
-    const remaining = Math.max(0, file.size - loaded);
-    const eta = emaSpeed > 0 ? remaining / emaSpeed : Infinity;
-
-    lastTime = now;
-    lastLoaded = loaded;
-
-    if (now - lastProgressTime >= 100 || loaded === file.size) {
-      lastProgressTime = now;
-      opts?.onProgress?.({
-        loaded,
-        total: file.size,
-        percent: Math.min(100, Math.max(0, (loaded / file.size) * 100)),
-        speedBps: emaSpeed,
-        etaSeconds: isFinite(eta) ? eta : 0,
-      });
-    }
-  };
-
-  // Query current upload status to support resumption
-  const queryUploadStatus = async (): Promise<number> => {
-    const response = await fetch(uploadURL, {
-      method: 'PUT',
-      headers: {
-        'Content-Length': '0',
-        'Content-Range': `bytes */${file.size}`,
+    const upload = new tus.Upload(file, {
+      endpoint: uploadURL,
+      uploadUrl: uploadURL,
+      retryDelays: opts?.maxRetries !== undefined ? 
+        Array(opts.maxRetries).fill(0).map((_, i) => Math.min(1000 * Math.pow(2, i), 10000)) :
+        [0, 1000, 3000, 5000, 10000], // default retry delays
+      chunkSize: opts?.chunkSize || 5 * 1024 * 1024, // 5MB default
+      metadata: {
+        contentType: opts?.contentType || (file instanceof File ? file.type : 'application/octet-stream') || 'application/octet-stream',
       },
-      signal: opts?.signal,
+      onProgress: (bytesUploaded: number, bytesTotal: number) => {
+        const now = Date.now();
+        const dt = Math.max(1, now - lastTime) / 1000;
+        const dBytes = bytesUploaded - lastLoaded;
+        const instSpeed = dBytes / dt;
+        
+        emaSpeed = emaSpeed === 0 ? instSpeed : (0.2 * instSpeed + 0.8 * emaSpeed);
+        const remaining = Math.max(0, bytesTotal - bytesUploaded);
+        const eta = emaSpeed > 0 ? remaining / emaSpeed : Infinity;
+
+        lastTime = now;
+        lastLoaded = bytesUploaded;
+
+        if (now - lastProgressTime >= 100 || bytesUploaded === bytesTotal) {
+          lastProgressTime = now;
+          opts?.onProgress?.({
+            loaded: bytesUploaded,
+            total: bytesTotal,
+            percent: Math.min(100, Math.max(0, (bytesUploaded / bytesTotal) * 100)),
+            speedBps: emaSpeed,
+            etaSeconds: isFinite(eta) ? eta : 0,
+          });
+        }
+      },
+      onError: (error: Error) => {
+        reject(error);
+      },
+      onSuccess: () => {
+        resolve({ ok: true, status: 200, statusText: 'OK' });
+      },
     });
 
-    if (response.status === 308) {
-      // Resume incomplete - check Range header
-      const range = response.headers.get('Range');
-      if (range) {
-        const match = range.match(/bytes=0-(\d+)/);
-        if (match) {
-          return parseInt(match[1], 10) + 1;
-        }
+    // Handle abort signal
+    if (opts?.signal) {
+      if (opts.signal.aborted) {
+        upload.abort(true);
+        return reject(new DOMException('Aborted', 'AbortError'));
       }
-      return 0;
-    } else if (response.status === 200 || response.status === 201) {
-      // Upload complete
-      return file.size;
-    }
-    return 0;
-  };
-
-  // Upload a single chunk with retry logic
-  const uploadChunk = async (start: number, end: number, retryCount = 0): Promise<void> => {
-    if (opts?.signal?.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
+      opts.signal.addEventListener('abort', () => {
+        upload.abort(true);
+        reject(new DOMException('Aborted', 'AbortError'));
+      }, { once: true });
     }
 
-    const chunk = file.slice(start, end);
-    const contentRange = `bytes ${start}-${end - 1}/${file.size}`;
-
-    try {
-      const response = await fetch(uploadURL, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': contentType,
-          'Content-Range': contentRange,
-        },
-        body: chunk,
-        signal: opts?.signal,
-      });
-
-      if (response.status === 308) {
-        // Resume incomplete - continue with next chunk
-        uploadedBytes = end;
-        updateProgress(uploadedBytes);
-      } else if (response.status === 200 || response.status === 201) {
-        // Upload complete
-        uploadedBytes = file.size;
-        updateProgress(uploadedBytes);
-      } else if (response.status >= 500 && retryCount < maxRetries) {
-        // Server error - retry after delay
-        await new Promise(resolve => setTimeout(resolve, Math.min(1000 * Math.pow(2, retryCount), 10000)));
-        return uploadChunk(start, end, retryCount + 1);
-      } else {
-        throw new Error(`Upload failed with status ${response.status}: ${response.statusText}`);
-      }
-    } catch (error: any) {
-      if (error.name === 'AbortError') {
-        throw error;
-      }
-      
-      // Network error - retry after checking status
-      if (retryCount < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, Math.min(1000 * Math.pow(2, retryCount), 10000)));
-        
-        // Query upload status to see where we left off
-        try {
-          const currentBytes = await queryUploadStatus();
-          if (currentBytes >= end) {
-            // This chunk was already uploaded
-            uploadedBytes = end;
-            updateProgress(uploadedBytes);
-            return;
-          } else if (currentBytes > start) {
-            // Partial upload - retry from where we left off
-            return uploadChunk(currentBytes, end, retryCount + 1);
-          }
-        } catch (statusError) {
-          // If status query fails, retry the original chunk
-        }
-        
-        return uploadChunk(start, end, retryCount + 1);
-      }
-      
-      throw error;
-    }
-  };
-
-  try {
-    // Check if there's a previous upload to resume
-    uploadedBytes = await queryUploadStatus();
-    
-    if (uploadedBytes >= file.size) {
-      // Already complete
-      updateProgress(file.size);
-      return { ok: true, status: 200, statusText: 'OK' };
-    }
-
-    updateProgress(uploadedBytes);
-
-    // Upload remaining chunks
-    while (uploadedBytes < file.size) {
-      if (opts?.signal?.aborted) {
-        throw new DOMException('Aborted', 'AbortError');
-      }
-
-      const start = uploadedBytes;
-      const end = Math.min(start + chunkSize, file.size);
-      
-      await uploadChunk(start, end);
-    }
-
-    return { ok: true, status: 200, statusText: 'OK' };
-  } catch (error: any) {
-    if (error.name === 'AbortError') {
-      throw error;
-    }
-    throw error;
-  }
+    // Start the upload
+    upload.start();
+  });
 }
