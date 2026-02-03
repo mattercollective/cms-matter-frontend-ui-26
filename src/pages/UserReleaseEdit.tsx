@@ -422,7 +422,6 @@ export default function UserReleaseEdit() {
 					</div>
 
 					{/* Description */}
-					{isVideoDelivery && (
 					<div>
 						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							Description 
@@ -434,7 +433,6 @@ export default function UserReleaseEdit() {
 							className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide resize-none"
 						/>
 					</div>
-					)}
 
 					{/* Thumbnail */}
 					{isVideoDelivery && (
@@ -637,6 +635,7 @@ export default function UserReleaseEdit() {
 					)}
 
 					{/* Keywords */}
+					{isVideoDelivery && (
 					<div>
 						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							Keywords 
@@ -697,6 +696,7 @@ export default function UserReleaseEdit() {
 							</div>
 						</div>
 					</div>
+					)}
 
 					{/* Custom ID */}
 					{isContentIDDelivery && (
@@ -869,6 +869,7 @@ export default function UserReleaseEdit() {
 					)}
 
 					{/* Made for Kids */}
+					{isVideoDelivery && (
 					<div>
 						<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 							<span className="inline-flex items-center gap-1">
@@ -896,6 +897,7 @@ export default function UserReleaseEdit() {
 							/>
 						</button>
 					</div>
+					)}
 
 					{/* Song Title */}
 					{isMusicalWork && (

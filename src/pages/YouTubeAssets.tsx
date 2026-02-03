@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import React from "react";
 import { CheckCircle2, AlertTriangle, HelpCircle, Loader2, Search, X } from 'lucide-react';
 import clsx from "clsx";
-import { getMatterAssets, type MatterAssetItem, downloadMatterAssets, getSignedUrlForBulkMatterAssetsUpdate, editMatterAsset, uploadToSignedUrlWithProgress } from "@/api/matterAssets";
+import { getMatterAssets, getEntertainmentAssets, type MatterAssetItem, type EntertainmentAssetItem, downloadMatterAssets, downloadEntertainmentAssets, getSignedUrlForBulkMatterAssetsUpdate, editMatterAsset, uploadToSignedUrlWithProgress } from "@/api/matterAssets";
 import { getOrganizations } from "@/api/orgs";
 import type { OrganizationResult } from "@/api/data";
 
@@ -237,7 +237,7 @@ function OrgFilterDropdown({ valueId, valueName, onChange }: { valueId: string |
 export default function YouTubeAssets() {
   const PAGE_SIZE = 100;
   // data state from API
-  const [rows, setRows] = React.useState<MatterAssetItem[]>([]);
+  const [rows, setRows] = React.useState<(MatterAssetItem | EntertainmentAssetItem)[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [prevCursor, setPrevCursor] = React.useState<string | null>(null);
@@ -247,6 +247,7 @@ export default function YouTubeAssets() {
   const [pageNumber, setPageNumber] = React.useState(1); // 1-based page index
   const [search, setSearch] = React.useState("");
   const [debouncedSearch, setDebouncedSearch] = React.useState("");
+  const [activeTab, setActiveTab] = React.useState<'music' | 'entertainment'>('music');
   const [selectedOrgId, setSelectedOrgId] = React.useState<string | null>(null);
   const [selectedOrgName, setSelectedOrgName] = React.useState<string | null>(null);
   const [orgOptionsFlat, setOrgOptionsFlat] = React.useState<FlattenedOrg[]>([]);
@@ -408,7 +409,14 @@ export default function YouTubeAssets() {
     const activeOrg = selectedOrgId === ANY_ORG_SENTINEL
       ? 'ALL'
       : (selectedOrgId === NO_ORG_SENTINEL ? 'NULL' : (selectedOrgId || undefined));
-    const resp = await getMatterAssets(dir, cursor, activeSearch, activeOrg);
+    
+    let resp;
+    if (activeTab === 'entertainment') {
+      resp = await getEntertainmentAssets(dir, cursor, activeSearch, activeOrg);
+    } else {
+      resp = await getMatterAssets(dir, cursor, activeSearch, activeOrg);
+    }
+    
     // Ignore if a newer request started after this one
     if (reqId !== activeRequestRef.current) return;
     if (resp.ok && resp.data) {
@@ -436,7 +444,7 @@ export default function YouTubeAssets() {
     }
     // Only clear loading if this is the latest request
     if (reqId === activeRequestRef.current) setLoading(false);
-  }, [debouncedSearch, selectedOrgId]);
+  }, [debouncedSearch, selectedOrgId, activeTab]);
 
   React.useEffect(() => {
     (async () => {
@@ -471,7 +479,7 @@ export default function YouTubeAssets() {
     })();
   }, []);
 
-  // when org filter changes, reset pagination and fetch
+  // when org filter or tab changes, reset pagination and fetch
   React.useEffect(() => {
     setPageNumber(1);
     setInitialTotal(null);
@@ -479,7 +487,7 @@ export default function YouTubeAssets() {
     setNextCursor(null);
     fetchAssets();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedOrgId]);
+  }, [selectedOrgId, activeTab]);
   // server-side pagination via cursors
   // simple local list of selectable org names (placeholder) for per-row dropdowns
   // removed old rowOrgOptions since per-row dropdown now uses full org list
@@ -725,6 +733,43 @@ export default function YouTubeAssets() {
           </p>
         </div>
       </div>
+
+      {/* Tabs */}
+      <div className="mb-8 border-b border-zinc-900">
+        <div className="flex gap-8">
+          <button
+            onClick={() => setActiveTab('music')}
+            className={clsx(
+              "pb-4 text-[10px] font-bold uppercase tracking-widest transition-colors relative",
+              activeTab === 'music' ? "text-white" : "text-zinc-600 hover:text-zinc-400"
+            )}
+          >
+            Music Network
+            {activeTab === 'music' && (
+              <motion.div
+                layoutId="activeTab"
+                className="absolute bottom-0 left-0 right-0 h-0.5 bg-orange-600"
+              />
+            )}
+          </button>
+          <button
+            onClick={() => setActiveTab('entertainment')}
+            className={clsx(
+              "pb-4 text-[10px] font-bold uppercase tracking-widest transition-colors relative",
+              activeTab === 'entertainment' ? "text-white" : "text-zinc-600 hover:text-zinc-400"
+            )}
+          >
+            Entertainment Network
+            {activeTab === 'entertainment' && (
+              <motion.div
+                layoutId="activeTab"
+                className="absolute bottom-0 left-0 right-0 h-0.5 bg-orange-600"
+              />
+            )}
+          </button>
+        </div>
+      </div>
+
       {/* Search and Filters */}
       <div className="mb-8">
         <div className="grid grid-cols-12 gap-6 items-end min-w-0">
@@ -753,62 +798,64 @@ export default function YouTubeAssets() {
                   }}
                 />
               </div>
-              <div className="flex-none">
-                <label className="block text-[10px] font-bold uppercase tracking-widest text-transparent mb-2 select-none">Download</label>
-                <button
+              <div className="flex flex-col">
+                <label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2 select-none">ACTIONS</label>
+                <div className="flex gap-4">
+                  <button
                     type="button"
-                    className="inline-flex items-center justify-center gap-2 border border-zinc-800 bg-transparent text-zinc-400 hover:bg-white hover:text-black hover:border-white text-sm font-bold uppercase tracking-wider px-4 py-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-zinc-400 disabled:hover:border-zinc-800"
+                    className="h-[38px] px-4 rounded-sm border border-zinc-800 bg-zinc-900 text-white text-xs font-bold uppercase tracking-widest hover:bg-zinc-800 hover:border-zinc-700 transition-colors focus:outline-none flex items-center justify-center gap-2"
                     aria-label={downloadingCSV ? 'Downloading CSV' : 'Download CSV'}
                     disabled={downloadingCSV}
-                      onClick={async () => {
-                        try {
-                          setDownloadingCSV(true);
-                          const start = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-                          const q = search.trim() || undefined;
-                          const orgParam = selectedOrgId === ANY_ORG_SENTINEL
-                            ? 'ALL'
-                            : (selectedOrgId === NO_ORG_SENTINEL ? 'NULL' : (selectedOrgId || undefined));
-                          const res = await downloadMatterAssets(q, orgParam);
-                          if (!res.ok) {
-                            // Optional minimal feedback; replace with a toast if available
-                            console.error(res.error || 'Failed to download CSV');
-                            if (typeof window !== 'undefined') {
-                              alert(res.error || 'Failed to download CSV');
-                            }
+                    title="Download CSV"
+                    onClick={async () => {
+                      try {
+                        setDownloadingCSV(true);
+                        const start = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+                        const q = search.trim() || undefined;
+                        const orgParam = selectedOrgId === ANY_ORG_SENTINEL
+                          ? 'ALL'
+                          : (selectedOrgId === NO_ORG_SENTINEL ? 'NULL' : (selectedOrgId || undefined));
+                        const res = activeTab === 'entertainment'
+                          ? await downloadEntertainmentAssets(q, orgParam)
+                          : await downloadMatterAssets(q, orgParam);
+                        if (!res.ok) {
+                          console.error(res.error || 'Failed to download CSV');
+                          if (typeof window !== 'undefined') {
+                            alert(res.error || 'Failed to download CSV');
                           }
-                          // Ensure spinner is visible briefly so the user sees feedback
-                          const MIN_SPINNER_MS = 500;
-                          const elapsed = ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - start;
-                          if (elapsed < MIN_SPINNER_MS) {
-                            await new Promise(resolve => setTimeout(resolve, MIN_SPINNER_MS - elapsed));
-                          }
-                        } finally {
-                          setDownloadingCSV(false);
                         }
-                      }}
-                    >
+                        const MIN_SPINNER_MS = 500;
+                        const elapsed = ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - start;
+                        if (elapsed < MIN_SPINNER_MS) {
+                          await new Promise(resolve => setTimeout(resolve, MIN_SPINNER_MS - elapsed));
+                        }
+                      } finally {
+                        setDownloadingCSV(false);
+                      }
+                    }}
+                  >
                     {downloadingCSV ? (
-                      <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+                      <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
                     ) : (
-                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                      <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
                     )}
-                    <span>{downloadingCSV ? 'Downloading…' : 'CSV'}</span>
+                    <span>{downloadingCSV ? 'Downloading…' : 'Download CSV'}</span>
                   </button>
-              </div>
-              <div className="flex-none">
-                <label className="block text-[10px] font-bold uppercase tracking-widest text-transparent mb-2 select-none">Upload</label>
-                <button
+                  <button
                     type="button"
                     onClick={handleUploadUpdate}
                     title={uploading && uploadProgress ? `Speed ${humanFileSpeed(uploadProgress.speedBps)} · ETA ${humanETA(uploadProgress.etaSeconds)} (Click to cancel)` : 'Upload update file'}
                     aria-label={uploading ? 'Uploading update' : 'Upload update'}
                     className={clsx(
-                      'relative overflow-hidden inline-flex h-10 items-center gap-2 border border-orange-900/50 bg-orange-900/30 hover:bg-orange-900/50 text-orange-400 text-sm font-bold uppercase tracking-wider px-4 transition-all duration-200',
+                      'relative overflow-hidden inline-flex items-center justify-between gap-3 h-[38px] px-4 rounded-sm text-xs font-bold uppercase tracking-widest transition-all duration-200 focus:outline-none',
                       'min-w-0 lg:min-w-[12rem]',
-                      uploading && 'ring-2 ring-orange-400/40'
+                      // Idle state: White background, black text (Primary Action style)
+                      !uploading && 'bg-white text-black hover:bg-zinc-200',
+                      // Uploading state: Darker background to show progress bar clearly, or keep it distinct
+                      uploading && 'bg-zinc-900 border border-orange-900/50 text-orange-400 ring-2 ring-orange-400/40'
                     )}
                   >
-                    {/* Determinate progress background */}
+                    {/* Determinate progress background - only visible when uploading */}
                     {uploading && uploadProgress && (
                       <span
                         aria-hidden
@@ -816,43 +863,45 @@ export default function YouTubeAssets() {
                         style={{ width: `${Math.max(0, Math.min(100, uploadProgress.percent))}%` }}
                       />
                     )}
-                      <span className="relative z-10 flex items-center justify-between gap-3 w-full">
-                        <span className="inline-flex items-center gap-2">
-                          {uploading ? (
-                            <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
-                          ) : (
-                            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                              <polyline points="7 9 12 4 17 9" />
-                              <line x1="12" y1="4" x2="12" y2="16" />
-                            </svg>
-                          )}
-                          <span className="truncate">
-                            {uploading && uploadProgress
-                              ? `Uploading ${Math.round(uploadProgress.percent)}% · ${humanETA(uploadProgress.etaSeconds)}`
-                              : 'Upload Update'}
-                          </span>
+                    <span className="relative z-10 flex items-center gap-2">
+                       {uploading ? (
+                          <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+                        ) : (
+                          <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="7 9 12 4 17 9" />
+                            <line x1="12" y1="4" x2="12" y2="16" />
+                          </svg>
+                        )}
+                        <span className="truncate">
+                          {uploading && uploadProgress
+                            ? `Uploading ${Math.round(uploadProgress.percent)}%`
+                            : 'Upload Update'}
                         </span>
-                      <span
-                        role="button"
-                        aria-label="More info about uploads"
-                        title="More info about uploads"
-                        className="hidden md:inline-flex items-center justify-center h-[22px] w-[22px] rounded-full text-orange-400 hover:text-orange-300 bg-zinc-900 hover:bg-zinc-800 shadow-sm ring-1 ring-inset ring-orange-900/40"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setUploadDialog({
-                            open: true,
-                            tone: 'info',
-                            title: 'About Upload Updates',
-                            message: 'Use this option to upload a CSV to bulk update the assigned organizations of YouTube assets.<br><br>First, create the CSV file with the target Asset IDs in a column entitled <code>asset_id</code> and their corresponding organization IDs in a column entitled <code>organization_id</code>.<br><br>Downloading CSV files of YouTube Assets and of Organizations help immensely with this process.<br><br>After upload completes, processing happens on the server and may take several minutes before changes appear.'
-                          });
-                        }}
-                      >
-                        <HelpCircle className="h-4 w-4" />
-                      </span>
                     </span>
-      </button>
+                    <span
+                      role="button"
+                      aria-label="More info about uploads"
+                      title="More info about uploads"
+                      className={clsx(
+                        "hidden md:inline-flex items-center justify-center h-[18px] w-[18px] rounded-full shadow-sm ring-1 ring-inset ml-2",
+                        !uploading ? "text-zinc-500 hover:text-black bg-zinc-200 hover:bg-zinc-300 ring-zinc-300" : "text-orange-400 hover:text-orange-300 bg-zinc-800 hover:bg-zinc-700 ring-orange-900/40"
+                      )}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setUploadDialog({
+                          open: true,
+                          tone: 'info',
+                          title: 'About Upload Updates',
+                          message: 'Use this option to upload a CSV to bulk update the assigned organizations of YouTube assets.<br><br>First, create the CSV file with the target Asset IDs in a column entitled <code>asset_id</code> and their corresponding organization IDs in a column entitled <code>organization_id</code>.<br><br>Downloading CSV files of YouTube Assets and of Organizations help immensely with this process.<br><br>After upload completes, processing happens on the server and may take several minutes before changes appear.'
+                        });
+                      }}
+                    >
+                      <HelpCircle className="h-3 w-3" />
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -921,6 +970,60 @@ export default function YouTubeAssets() {
           )}
           {!loading && !error && rows.map((row, idx) => {
             const allTags = String(row.asset_label || '').split('|').filter(Boolean);
+            
+            if (activeTab === 'entertainment') {
+              const entRow = row as EntertainmentAssetItem;
+              return (
+                <motion.div
+                  key={row.asset_id + idx}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(idx * 0.004, 0.25), duration: 0.35, ease: 'easeOut' }}
+                  className="group px-4 py-3 hover:bg-zinc-900/30 transition-colors"
+                >
+                  <div className="grid gap-6 md:gap-4 md:grid-cols-5">
+                    {/* Column 1 */}
+                    <div className="space-y-1">
+                      <Field label="Asset ID" value={<span className="font-bold text-slate-800 dark:text-slate-100">{entRow.asset_id}</span>} />
+                      {entRow.constituent_asset_id && <Field label="Other Asset IDs" value={<span>{entRow.constituent_asset_id}</span>} />}
+                      <Field label="Custom ID" value={<span>{entRow.custom_id}</span>} />
+                      <Field label="Asset Type" value={<span>{entRow.asset_type?.replace(/_/g,' ')}</span>} />
+                    </div>
+                    {/* Column 2 */}
+                    <div className="space-y-1 min-w-0">
+                      <Field label="Episode Title" value={<span>{entRow.episode_title}</span>} />
+                    </div>
+                    {/* Column 3 - Tags */}
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Asset Labels:</div>
+                      <TagList tags={allTags} />
+                    </div>
+                    {/* Column 4 - Empty logic or extra fields if needed */}
+                    <div className="space-y-1">
+                      {/* Placeholder for future fields */}
+                    </div>
+                    {/* Column 5 - Org (interactive assignment dropdown) */}
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Org:</div>
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 min-w-0">
+                          <RowOrgDropdown
+                            currentId={entRow.organization_id || undefined}
+                            currentName={entRow.organization_name || undefined}
+                            onChange={(orgId, orgName) => handleRowOrgChange(entRow.asset_id, orgId, orgName)}
+                          />
+                        </div>
+                        {savingOrgByAsset[entRow.asset_id] && (
+                          <svg className="h-3.5 w-3.5 animate-spin text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              );
+            }
+
+            const musicRow = row as MatterAssetItem;
             return (
               <motion.div
                 key={row.asset_id + idx}
@@ -932,18 +1035,18 @@ export default function YouTubeAssets() {
                 <div className="grid gap-6 md:gap-4 md:grid-cols-5">
                   {/* Column 1 */}
                   <div className="space-y-1">
-                    <Field label="Asset ID" value={<span className="font-bold text-slate-800 dark:text-slate-100">{row.asset_id}</span>} />
-                    {row.constituent_asset_id && <Field label="Other Asset IDs" value={<span className="font-bold text-slate-800 dark:text-slate-100">{row.constituent_asset_id}</span>} />}
-                    <Field label="ISRC" value={<span>{row.display_isrc}</span>} />
-                    <Field label="Custom ID" value={<span>{row.custom_id}</span>} />
-                    <Field label="Asset Type" value={<span>{row.asset_type?.replace(/_/g,' ')}</span>} />
+                    <Field label="Asset ID" value={<span className="font-bold text-slate-800 dark:text-slate-100">{musicRow.asset_id}</span>} />
+                    {musicRow.constituent_asset_id && <Field label="Other Asset IDs" value={<span className="font-bold text-slate-800 dark:text-slate-100">{musicRow.constituent_asset_id}</span>} />}
+                    <Field label="ISRC" value={<span>{musicRow.display_isrc}</span>} />
+                    <Field label="Custom ID" value={<span>{musicRow.custom_id}</span>} />
+                    <Field label="Asset Type" value={<span>{musicRow.asset_type?.replace(/_/g,' ')}</span>} />
                   </div>
                   {/* Column 2 */}
                   <div className="space-y-1 min-w-0">
-                    <Field label="Asset Title" value={<span>{row.asset_title}</span>} />
-                    <Field label="Artist" value={<span>{row.artist}</span>} />
-                    <Field label="Album" value={<span>{row.album}</span>} />
-                    <Field label="Label" value={<span>{row.label}</span>} />
+                    <Field label="Asset Title" value={<span>{musicRow.asset_title}</span>} />
+                    <Field label="Artist" value={<span>{musicRow.artist}</span>} />
+                    <Field label="Album" value={<span>{musicRow.album}</span>} />
+                    <Field label="Label" value={<span>{musicRow.label}</span>} />
                   </div>
                   {/* Column 3 - Tags */}
                   <div className="space-y-1">
@@ -952,7 +1055,7 @@ export default function YouTubeAssets() {
                   </div>
                   {/* Column 4 - Embedded ID */}
                   <div className="space-y-1">
-                    <Field label="Embedded ID" value={row.embedded_asset_id || ''} />
+                    <Field label="Embedded ID" value={musicRow.embedded_asset_id || ''} />
                   </div>
                   {/* Column 5 - Org (interactive assignment dropdown) */}
                   <div className="space-y-1">
@@ -960,12 +1063,12 @@ export default function YouTubeAssets() {
                     <div className="flex items-center gap-2">
                       <div className="flex-1 min-w-0">
                         <RowOrgDropdown
-                          currentId={row.organization_id || undefined}
-                          currentName={row.organization_name || undefined}
-                          onChange={(orgId, orgName) => handleRowOrgChange(row.asset_id, orgId, orgName)}
+                          currentId={musicRow.organization_id || undefined}
+                          currentName={musicRow.organization_name || undefined}
+                          onChange={(orgId, orgName) => handleRowOrgChange(musicRow.asset_id, orgId, orgName)}
                         />
                       </div>
-                      {savingOrgByAsset[row.asset_id] && (
+                      {savingOrgByAsset[musicRow.asset_id] && (
                         <svg className="h-3.5 w-3.5 animate-spin text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" /></svg>
                       )}
                     </div>
@@ -998,6 +1101,7 @@ export default function YouTubeAssets() {
           </div>
         )}
       </div>
+
       {uploadDialog.open && typeof document !== 'undefined' && createPortal(
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4"

@@ -644,6 +644,7 @@ export default function Channels() {
 							<thead className="bg-zinc-900/50 border-b border-zinc-800">
 								<tr>
 									<th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">ID</th>
+									<th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Network</th>
 									<th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Title</th>
 									<th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Organization</th>
 								</tr>
@@ -673,6 +674,17 @@ export default function Channels() {
 												>
 													{c.id}
 												</a>
+											</td>
+											<td className="px-4 py-3.5 text-sm text-zinc-400">
+												{(() => {
+													if (c.network === 'znErcrlfZBTs3Fww25R5Ag') {
+														return <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-purple-500/10 text-purple-400 border border-purple-500/20">Music</span>;
+													}
+													if (c.network === 'J8g7R47ksUHF78DMrbZXYw') {
+														return <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Entertainment</span>;
+													}
+													return c.network || <span className="opacity-30">-</span>;
+												})()}
 											</td>
 											<td className="px-4 py-3.5 text-sm text-zinc-200">
 												<a 

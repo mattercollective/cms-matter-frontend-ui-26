@@ -20,6 +20,7 @@ const Channels = lazy(() => import("@/pages/Channels"));
 const UserChannels = lazy(() => import("@/pages/UserChannels"));
 const Users = lazy(() => import("@/pages/Users"));
 const YouTubeAssets = lazy(() => import("@/pages/YouTubeAssets"));
+const BaseContracts = lazy(() => import("@/pages/BaseContracts"));
 const Login = lazy(() => import("@/pages/Login"));
 const Help = lazy(() => import("@/pages/Help"));
 const Licensing = lazy(() => import("@/pages/Licensing"));
@@ -84,6 +85,7 @@ function RootLayout() {
     "/admin/orgs": "Organizations",
     "/admin/channels": "Channels",
     "/admin/releases": "Releases",
+    "/admin/contracts": "Base Contracts",
     "/admin/users": "Users",
     "/admin/youtube": "YouTube Assets",
     "/login": "Login",
@@ -163,6 +165,7 @@ export const router = createBrowserRouter([
                   { path: "orgs", element: <Orgs /> },
                   { path: "channels", element: <Channels /> },
                   { path: "releases", element: <Releases /> },
+                  { path: "contracts", element: <BaseContracts /> },
                   { path: "users", element: <Users /> },
                   { path: "youtube", element: <YouTubeAssets /> },
                 ],

@@ -35,6 +35,9 @@ export interface VideoReleasePayload {
   thumbnail?: string;
   asset_labels?: string[];
   made_for_kids?: boolean;
+  episode_number?: string | number;
+  season_number?: string | number;
+  show_title?: string;
 }
 
 export interface VideoRelease {

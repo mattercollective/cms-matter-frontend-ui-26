@@ -15,6 +15,10 @@ function formatDeliveryType(deliveryType: string): string {
 	if (deliveryType === 'ShortFormNonMusicalWorkVideo' || deliveryType === 'LongFormNonMusicalWorkVideo') {
 		return 'Web Video';
 	}
+
+	if (deliveryType === 'tv_episode') {
+		return 'TV Episode';
+	}
 	
 	return deliveryType;
 }

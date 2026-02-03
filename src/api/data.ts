@@ -34,6 +34,8 @@ export interface OrganizationResult {
   children?: OrganizationResult[];
   num_of_children?: number;
   base_split?: number;
+  contract_base_id?: string | null;
+  contract_base_matter_split?: number | null;
 }
 
 export interface ProfileResult {

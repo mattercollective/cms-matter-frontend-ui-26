@@ -24,11 +24,30 @@ export interface MatterAssetItem {
   organization_name: string | null;
 }
 
+export interface EntertainmentAssetItem {
+  asset_id: string;
+  asset_type: string;
+  custom_id: string;
+  episode_title: string;
+  constituent_asset_id: string;
+  asset_label: string;
+  organization: string | null;
+  organization_id: string | null;
+  organization_name: string | null;
+}
+
 export interface MatterAssetsResponse {
   data: MatterAssetItem[];
   prev: string;
   next: string;
   total: string; // e.g., "0-100/376926"
+}
+
+export interface EntertainmentAssetsResponse {
+  data: EntertainmentAssetItem[];
+  prev: string;
+  next: string;
+  total: string;
 }
 
 // Fetch Matter Assets list from backend. Returns DataResponse with MatterAssetsResponse.
@@ -39,6 +58,36 @@ export async function getMatterAssets(
   org?: string
 ): Promise<DataResponse<MatterAssetsResponse>> {
   const url = new URL("/api/admin/matter-assets", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  if (dir && dir.length > 0) url.searchParams.set('dir', dir);
+  if (cursor && cursor.length > 0) url.searchParams.set('cursor', cursor);
+  if (search && search.trim().length > 0) url.searchParams.set('search', search.trim());
+  if (org && org.length > 0) url.searchParams.set('org', org);
+  const endpoint = url.toString();
+  try {
+    const res = await fetch(endpoint, {
+      method: "GET",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    });
+    if (!res.ok) {
+      return { ok: false };
+    }
+    let data: any = null;
+    try { data = await res.json(); } catch (_e) {}
+    return { ok: true, data };
+  } catch (_e) {
+    return { ok: false };
+  }
+}
+
+// Fetch Entertainment Assets list from backend.
+export async function getEntertainmentAssets(
+  dir?: string,
+  cursor?: string,
+  search?: string,
+  org?: string
+): Promise<DataResponse<EntertainmentAssetsResponse>> {
+  const url = new URL("/api/admin/entertainment-assets", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
   if (dir && dir.length > 0) url.searchParams.set('dir', dir);
   if (cursor && cursor.length > 0) url.searchParams.set('cursor', cursor);
   if (search && search.trim().length > 0) url.searchParams.set('search', search.trim());
@@ -100,6 +149,71 @@ export async function downloadMatterAssets(
   org?: string
 ): Promise<{ ok: boolean; error?: string }> {
   const url = new URL("/api/admin/download/matter-assets", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  if (search && search.trim().length > 0) url.searchParams.set('search', search.trim());
+  if (org && org.length > 0) url.searchParams.set('org', org);
+  const endpoint = url.toString();
+  try {
+    // To show progress in the browser's native Downloads UI, do NOT fetch.
+    // Instead, trigger a normal navigation download so the browser manages it.
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  return await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+        // Hidden iframe approach prevents leaving the page and works with cookies.
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        iframe.width = '0';
+        iframe.height = '0';
+
+        let settled = false;
+        let fallbackTimer: number | null = null;
+        let cleanupTimer: number | null = null;
+        const clearTimers = () => {
+          if (fallbackTimer != null) { try { window.clearTimeout(fallbackTimer); } catch {} fallbackTimer = null; }
+          if (cleanupTimer != null) { try { window.clearTimeout(cleanupTimer); } catch {} cleanupTimer = null; }
+        };
+        const settleOnce = () => {
+          if (settled) return;
+          settled = true;
+          clearTimers();
+          resolve({ ok: true });
+        };
+
+        // If the server responds with a document (or even an error page),
+        // load/error will fire. For attachment responses, some browsers will
+        // still fire load after headers are processed; to be robust, we also
+        // set a short fallback timeout so the UI doesn't get stuck.
+  const onLoad = () => settleOnce();
+  const onError = () => settleOnce();
+        iframe.addEventListener('load', onLoad, { once: true } as any);
+        iframe.addEventListener('error', onError, { once: true } as any);
+
+        // Fallback: if no event fires (common with pure attachment), assume
+        // the download started shortly after navigation.
+  const fallbackMs = 2500; // adjust if needed
+  fallbackTimer = window.setTimeout(settleOnce, fallbackMs) as unknown as number;
+
+        // Cleanup the iframe later (download continues independently)
+        const cleanupMs = 60_000;
+        cleanupTimer = window.setTimeout(() => {
+          try { document.body.removeChild(iframe); } catch { /* ignore */ }
+        }, cleanupMs) as unknown as number;
+
+        iframe.src = endpoint; // cookies are included automatically
+        document.body.appendChild(iframe);
+      });
+    }
+    return { ok: false, error: 'Not a browser environment' };
+  } catch (e: any) {
+    return { ok: false, error: e?.message || 'Unexpected error' };
+  }
+}
+
+// Download Entertainment Assets as a file (e.g., CSV). Triggers a browser download.
+// Optionally accepts the same filter params as list endpoint.
+export async function downloadEntertainmentAssets(
+  search?: string,
+  org?: string
+): Promise<{ ok: boolean; error?: string }> {
+  const url = new URL("/api/admin/download/entertainment-assets", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
   if (search && search.trim().length > 0) url.searchParams.set('search', search.trim());
   if (org && org.length > 0) url.searchParams.set('org', org);
   const endpoint = url.toString();

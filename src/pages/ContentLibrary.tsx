@@ -606,6 +606,11 @@ export default function ContentLibrary() {
 				if (visualInputRef.current) visualInputRef.current.value = '';
 				return;
 			}
+			if (width > 3500 || height > 3500) {
+				setVisualError('Visual component must not exceed 3500 x 3500 pixels.');
+				if (visualInputRef.current) visualInputRef.current.value = '';
+				return;
+			}
 		} catch (err) {
 			console.error('Failed to check dimensions:', err);
 			setVisualError('Could not verify file dimensions.');

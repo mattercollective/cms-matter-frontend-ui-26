@@ -123,6 +123,7 @@ export default function UserChannels() {
 								<thead>
 									<tr className="text-left border-b border-zinc-900">
 										<th className="px-3 py-4 font-bold text-[10px] uppercase tracking-widest text-orange-600">ID</th>
+										<th className="px-3 py-4 font-bold text-[10px] uppercase tracking-widest text-orange-600">Network</th>
 										<th className="px-3 py-4 font-bold text-[10px] uppercase tracking-widest text-orange-600">Title</th>
 										<th className="px-3 py-4 font-bold text-[10px] uppercase tracking-widest text-orange-600">Organization</th>
 									</tr>
@@ -150,6 +151,17 @@ export default function UserChannels() {
 													>
 														{c.id}
 													</a>
+												</td>
+												<td className="px-3 py-4 text-zinc-400 align-middle text-xs">
+													{(() => {
+														if (c.network === 'znErcrlfZBTs3Fww25R5Ag') {
+															return <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-purple-500/10 text-purple-400 border border-purple-500/20">Music</span>;
+														}
+														if (c.network === 'J8g7R47ksUHF78DMrbZXYw') {
+															return <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Entertainment</span>;
+														}
+														return c.network || <span className="opacity-30">-</span>;
+													})()}
 												</td>
 												<td className="px-3 py-4 text-white">
 													<a 

@@ -4,6 +4,7 @@ import { getCookie } from '@/api/data';
 export interface ChannelItem {
   id: string;
   title: string;
+  network?: string | null;
   image_url?: string | null;
   organization?: string | { id?: string; name?: string } | null;
   organization_id?: string | null;

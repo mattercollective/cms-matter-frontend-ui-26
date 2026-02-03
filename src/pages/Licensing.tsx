@@ -49,12 +49,24 @@ export default function Licensing() {
 	const [endDate, setEndDate] = useState('');
 	const [licenseScope, setLicenseScope] = useState('all');
 	const [limitedClaimsCount, setLimitedClaimsCount] = useState<string>('2');
-	const [selectedOrganization, setSelectedOrganization] = useState<string>('');
+	const [selectedOrganization, setSelectedOrganization] = useState<OrganizationResult | null>(null);
 	const [organizations, setOrganizations] = useState<OrganizationResult[]>([]);
 	const [loadingOrganizations, setLoadingOrganizations] = useState(false);
 	const [organizationSearch, setOrganizationSearch] = useState<string>('');
 	const [organizationDropdownOpen, setOrganizationDropdownOpen] = useState(false);
 	const organizationDropdownRef = useRef<HTMLDivElement>(null);
+
+	// Filter organization state for Active Licenses tab
+	const [filterOrganization, setFilterOrganization] = useState<OrganizationResult | null>(null);
+	const [filterOrganizationDropdownOpen, setFilterOrganizationDropdownOpen] = useState(false);
+	const [filterOrganizationSearch, setFilterOrganizationSearch] = useState<string>('');
+	const filterOrganizationDropdownRef = useRef<HTMLDivElement>(null);
+
+	// Filter organization state for Released Claims tab
+	const [claimsFilterOrganization, setClaimsFilterOrganization] = useState<OrganizationResult | null>(null);
+	const [claimsFilterOrganizationDropdownOpen, setClaimsFilterOrganizationDropdownOpen] = useState(false);
+	const [claimsFilterOrganizationSearch, setClaimsFilterOrganizationSearch] = useState<string>('');
+	const claimsFilterOrganizationDropdownRef = useRef<HTMLDivElement>(null);
 
 	// Released Claims state
 	const [claims, setClaims] = useState<ReleasedClaim[]>([]);
@@ -86,6 +98,8 @@ export default function Licensing() {
 	const manualSearchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const manualDropdownRef = useRef<HTMLDivElement>(null);
 	const licensesSearchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const organizationSearchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const filterOrganizationSearchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	// Reclaim confirmation dialog state
 	const [reclaimDialogOpen, setReclaimDialogOpen] = useState(false);
@@ -127,6 +141,8 @@ export default function Licensing() {
 	const [usageReleaseCounts, setUsageReleaseCounts] = useState<Record<string, number>>({});
 	const [loadingUsageCounts, setLoadingUsageCounts] = useState(false);
 	const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+	const [currentLicensesCursor, setCurrentLicensesCursor] = useState<string | undefined>(undefined);
+	const [currentLicensesDirection, setCurrentLicensesDirection] = useState<'next' | 'prev' | undefined>(undefined);
 
 	const tabs: { id: TabType; label: string }[] = [
 		{ id: 'active', label: 'Active Licenses' },
@@ -177,11 +193,14 @@ export default function Licensing() {
 	}, []);
 
 	// Load licenses
-	const loadLicenses = useCallback(async (search?: string, cursor?: string, dir?: 'next' | 'prev', method?: 'asc' | 'desc') => {
+	const loadLicenses = useCallback(async (search?: string, cursor?: string, dir?: 'next' | 'prev', method?: 'asc' | 'desc', organization?: string) => {
 		setLoadingLicenses(true);
 		setLicensesError(null);
+		// Track the current cursor and direction
+		setCurrentLicensesCursor(cursor);
+		setCurrentLicensesDirection(dir);
 		try {
-			const res = await getLicenses(search, cursor, dir, method);
+			const res = await getLicenses(search, cursor, dir, method, organization);
 			if (res.ok && res.data) {
 				// Handle paginated response
 				const licenseList = Array.isArray(res.data) ? res.data : res.data.data || [];
@@ -226,16 +245,16 @@ export default function Licensing() {
 		return memoizedLicenses.some(license => (license as any).deleting === true);
 	}, [memoizedLicenses]);
 
-	// Load licenses when switching to active tab or when search changes
+	// Load licenses when switching to active tab or when search/filter changes
 	useEffect(() => {
 		if (activeTab === 'active') {
 			setLicensesPageNumber(1);
 			setLicensesInitialTotal(null);
-			loadLicenses(debouncedLicensesSearch || undefined, undefined, undefined, sortOrder).finally(() => {
+			loadLicenses(debouncedLicensesSearch || undefined, undefined, undefined, sortOrder, filterOrganization?.id).finally(() => {
 				setIsTabTransitioning(false);
 			});
 		}
-	}, [activeTab, debouncedLicensesSearch, sortOrder, loadLicenses]);
+	}, [activeTab, debouncedLicensesSearch, sortOrder, filterOrganization, loadLicenses]);
 
 	// Periodic fetch when licenses are in deleting state
 	useEffect(() => {
@@ -245,7 +264,8 @@ export default function Licensing() {
 
 		const intervalId = setInterval(() => {
 			// Fetch licenses without resetting pagination or showing loading state
-			getLicenses(debouncedLicensesSearch || undefined, undefined, undefined, sortOrder).then(res => {
+			// Use the current cursor and direction to stay on the same page
+			getLicenses(debouncedLicensesSearch || undefined, currentLicensesCursor, currentLicensesDirection, sortOrder, filterOrganization?.id).then(res => {
 				if (res.ok && res.data) {
 					const licenseList = Array.isArray(res.data) ? res.data : res.data.data || [];
 					setLicenses(licenseList);
@@ -257,45 +277,54 @@ export default function Licensing() {
 		}, 30000); // 30 seconds
 
 		return () => clearInterval(intervalId);
-	}, [activeTab, hasLicensesDeleting, debouncedLicensesSearch, sortOrder, loadUsageReleaseCounts]);
+	}, [activeTab, hasLicensesDeleting, debouncedLicensesSearch, sortOrder, filterOrganization, loadUsageReleaseCounts, currentLicensesCursor, currentLicensesDirection]);
 
-	// Load organizations when dialog opens
-	useEffect(() => {
-		if (isDialogOpen && organizations.length === 0) {
-			const fetchOrganizations = async () => {
-				setLoadingOrganizations(true);
-				try {
-					const response = await fetch('/api/organizations', {
-						method: 'GET',
-						credentials: 'include',
-						headers: { 'Content-Type': 'application/json' },
-					});
-					if (response.ok) {
-						const data = await response.json();
-						if (data?.data) {
-							setOrganizations(data.data);
-						}
-					}
-				} catch (error) {
-					console.error('Failed to load organizations:', error);
-				} finally {
-					setLoadingOrganizations(false);
+	// Fetch organizations with search support
+	const fetchOrganizations = useCallback(async (search: string = '') => {
+		setLoadingOrganizations(true);
+		try {
+			const queryParams = new URLSearchParams();
+			if (search) queryParams.append('search', search);
+
+			const response = await fetch(`/api/organizations?${queryParams.toString()}`, {
+				method: 'GET',
+				credentials: 'include',
+				headers: { 'Content-Type': 'application/json' },
+			});
+			if (response.ok) {
+				const data = await response.json();
+				if (data?.data) {
+					setOrganizations(data.data);
 				}
-			};
-			fetchOrganizations();
+			}
+		} catch (error) {
+			console.error('Failed to load organizations:', error);
+		} finally {
+			setLoadingOrganizations(false);
 		}
-	}, [isDialogOpen, organizations.length]);
+	}, []);
 
-	// Filter organizations based on search query
-	const filteredOrganizations = useMemo(() => {
-		if (!organizationSearch.trim()) {
-			return organizations;
+	// Load organizations when dialog opens and when search changes
+	useEffect(() => {
+		if (!isDialogOpen) return;
+
+		if (organizationSearchDebounceRef.current) {
+			clearTimeout(organizationSearchDebounceRef.current);
 		}
-		const searchLower = organizationSearch.toLowerCase();
-		return organizations.filter(org => 
-			org.name.toLowerCase().includes(searchLower)
-		);
-	}, [organizations, organizationSearch]);
+
+		organizationSearchDebounceRef.current = setTimeout(() => {
+			fetchOrganizations(organizationSearch);
+		}, 300);
+
+		return () => {
+			if (organizationSearchDebounceRef.current) {
+				clearTimeout(organizationSearchDebounceRef.current);
+			}
+		};
+	}, [isDialogOpen, organizationSearch, fetchOrganizations]);
+
+	// Filtered organizations is now just the organizations list as filtering happens server-side
+	const filteredOrganizations = organizations;
 
 	// Handle click outside organization dropdown
 	useEffect(() => {
@@ -303,20 +332,71 @@ export default function Licensing() {
 			if (organizationDropdownRef.current && !organizationDropdownRef.current.contains(event.target as Node)) {
 				setOrganizationDropdownOpen(false);
 			}
+			if (filterOrganizationDropdownRef.current && !filterOrganizationDropdownRef.current.contains(event.target as Node)) {
+				setFilterOrganizationDropdownOpen(false);
+			}
+			if (claimsFilterOrganizationDropdownRef.current && !claimsFilterOrganizationDropdownRef.current.contains(event.target as Node)) {
+				setClaimsFilterOrganizationDropdownOpen(false);
+			}
 		};
 
-		if (organizationDropdownOpen) {
+		if (organizationDropdownOpen || filterOrganizationDropdownOpen || claimsFilterOrganizationDropdownOpen) {
 			document.addEventListener('mousedown', handleClickOutside);
 			return () => document.removeEventListener('mousedown', handleClickOutside);
 		}
-	}, [organizationDropdownOpen]);
+	}, [organizationDropdownOpen, filterOrganizationDropdownOpen, claimsFilterOrganizationDropdownOpen]);
+
+	// Load organizations when active tab is active (for filter dropdown)
+	useEffect(() => {
+		if (activeTab === 'active' && organizations.length === 0) {
+			fetchOrganizations();
+		}
+	}, [activeTab, organizations.length, fetchOrganizations]);
+
+	// Debounced search for filter organization dropdown
+	useEffect(() => {
+		if (!filterOrganizationDropdownOpen) return;
+
+		if (filterOrganizationSearchDebounceRef.current) {
+			clearTimeout(filterOrganizationSearchDebounceRef.current);
+		}
+
+		filterOrganizationSearchDebounceRef.current = setTimeout(() => {
+			fetchOrganizations(filterOrganizationSearch);
+		}, 300);
+
+		return () => {
+			if (filterOrganizationSearchDebounceRef.current) {
+				clearTimeout(filterOrganizationSearchDebounceRef.current);
+			}
+		};
+	}, [filterOrganizationDropdownOpen, filterOrganizationSearch, fetchOrganizations]);
+
+	// Debounced search for Released Claims filter organization dropdown
+	useEffect(() => {
+		if (!claimsFilterOrganizationDropdownOpen) return;
+
+		if (filterOrganizationSearchDebounceRef.current) {
+			clearTimeout(filterOrganizationSearchDebounceRef.current);
+		}
+
+		filterOrganizationSearchDebounceRef.current = setTimeout(() => {
+			fetchOrganizations(claimsFilterOrganizationSearch);
+		}, 300);
+
+		return () => {
+			if (filterOrganizationSearchDebounceRef.current) {
+				clearTimeout(filterOrganizationSearchDebounceRef.current);
+			}
+		};
+	}, [claimsFilterOrganizationDropdownOpen, claimsFilterOrganizationSearch, fetchOrganizations]);
 
 	// Load released claims
-	const loadClaims = useCallback(async (cursor?: string, dir?: 'next' | 'prev', date?: string, source?: string, search?: string, license?: string) => {
+	const loadClaims = useCallback(async (cursor?: string, dir?: 'next' | 'prev', date?: string, source?: string, search?: string, license?: string, organization?: string) => {
 		setLoadingClaims(true);
 		setClaimsError(null);
 		try {
-			const res = await getReleasedClaims(cursor, dir, date, source, search, license);
+			const res = await getReleasedClaims(cursor, dir, date, source, search, license, organization);
 			if (res.ok && res.data) {
 				setClaims(res.data.data || []);
 				setNextCursor(res.data.next && res.data.next.length > 0 ? res.data.next : null);
@@ -349,11 +429,13 @@ export default function Licensing() {
 		if (activeTab === 'claims' && !clearingFiltersRef.current) {
 			const sourceParam = filterSource === 'Any' ? undefined : filterSource;
 			const licenseParam = (filterSource === 'License' && filterLicense !== 'All') ? filterLicense : undefined;
-			loadClaims(undefined, undefined, filterDate || undefined, sourceParam, searchQuery || undefined, licenseParam).finally(() => {
+			setPageNumber(1);
+			setInitialTotal(null);
+			loadClaims(undefined, undefined, filterDate || undefined, sourceParam, searchQuery || undefined, licenseParam, claimsFilterOrganization?.id).finally(() => {
 				setIsTabTransitioning(false);
 			});
 		}
-	}, [activeTab, loadClaims, filterDate, filterSource, filterLicense, searchQuery]);
+	}, [activeTab, loadClaims, filterDate, filterSource, filterLicense, searchQuery, claimsFilterOrganization]);
 
 	// Clear transition state for manual tab (no async loading on mount)
 	useEffect(() => {
@@ -366,7 +448,7 @@ export default function Licensing() {
 		if (!prevCursor) return;
 		const sourceParam = filterSource === 'Any' ? undefined : filterSource;
 		const licenseParam = (filterSource === 'License' && filterLicense !== 'All') ? filterLicense : undefined;
-		loadClaims(prevCursor, 'prev', filterDate || undefined, sourceParam, searchQuery || undefined, licenseParam);
+		loadClaims(prevCursor, 'prev', filterDate || undefined, sourceParam, searchQuery || undefined, licenseParam, claimsFilterOrganization?.id);
 		setPageNumber(prev => Math.max(1, prev - 1));
 	};
 
@@ -374,20 +456,20 @@ export default function Licensing() {
 		if (!nextCursor) return;
 		const sourceParam = filterSource === 'Any' ? undefined : filterSource;
 		const licenseParam = (filterSource === 'License' && filterLicense !== 'All') ? filterLicense : undefined;
-		loadClaims(nextCursor, 'next', filterDate || undefined, sourceParam, searchQuery || undefined, licenseParam);
+		loadClaims(nextCursor, 'next', filterDate || undefined, sourceParam, searchQuery || undefined, licenseParam, claimsFilterOrganization?.id);
 		setPageNumber(prev => prev + 1);
 	};
 
 	// Licenses pagination handlers
 	const handlePrevLicensesPage = () => {
 		if (!prevLicensesCursor) return;
-		loadLicenses(debouncedLicensesSearch || undefined, prevLicensesCursor, 'prev', sortOrder);
+		loadLicenses(debouncedLicensesSearch || undefined, prevLicensesCursor, 'prev', sortOrder, filterOrganization?.id);
 		setLicensesPageNumber(prev => Math.max(1, prev - 1));
 	};
 
 	const handleNextLicensesPage = () => {
 		if (!nextLicensesCursor) return;
-		loadLicenses(debouncedLicensesSearch || undefined, nextLicensesCursor, 'next', sortOrder);
+		loadLicenses(debouncedLicensesSearch || undefined, nextLicensesCursor, 'next', sortOrder, filterOrganization?.id);
 		setLicensesPageNumber(prev => prev + 1);
 	};
 
@@ -407,7 +489,7 @@ export default function Licensing() {
 			setInitialTotal(null);
 			const sourceParam = filterSource === 'Any' ? undefined : filterSource;
 			const licenseParam = (filterSource === 'License' && filterLicense !== 'All') ? filterLicense : undefined;
-			loadClaims(undefined, undefined, newDate || undefined, sourceParam, searchQuery || undefined, licenseParam);
+			loadClaims(undefined, undefined, newDate || undefined, sourceParam, searchQuery || undefined, licenseParam, claimsFilterOrganization?.id);
 			setIsDebouncing(false);
 		}, 500);
 	};
@@ -428,7 +510,7 @@ export default function Licensing() {
 			setInitialTotal(null);
 			const sourceParam = filterSource === 'Any' ? undefined : filterSource;
 			const licenseParam = (filterSource === 'License' && filterLicense !== 'All') ? filterLicense : undefined;
-			loadClaims(undefined, undefined, filterDate || undefined, sourceParam, newSearch || undefined, licenseParam);
+			loadClaims(undefined, undefined, filterDate || undefined, sourceParam, newSearch || undefined, licenseParam, claimsFilterOrganization?.id);
 			setIsDebouncing(false);
 		}, 500);
 	};
@@ -509,7 +591,7 @@ export default function Licensing() {
 		if (loadingClaims || isDebouncing) return 'Loading…';
 		const rows = Array.isArray(claims) ? claims : [];
 		if (initialTotal != null) {
-			const PAGE_SIZE = 10;
+			const PAGE_SIZE = 50;
 			const startIdx = (pageNumber - 1) * PAGE_SIZE + 1;
 			const endIdx = Math.min(startIdx + Math.max(rows.length, 1) - 1, initialTotal);
 			const suffix = initialTotal === 1 ? 'released claim' : 'released claims';
@@ -528,7 +610,7 @@ export default function Licensing() {
 		if (loadingLicenses) return 'Loading…';
 		const rows = Array.isArray(licenses) ? licenses : [];
 		if (licensesInitialTotal != null) {
-			const PAGE_SIZE = 10;
+			const PAGE_SIZE = 25;
 			const startIdx = (licensesPageNumber - 1) * PAGE_SIZE + 1;
 			const endIdx = Math.min(startIdx + Math.max(rows.length, 1) - 1, licensesInitialTotal);
 			const suffix = licensesInitialTotal === 1 ? 'license' : 'licenses';
@@ -712,6 +794,19 @@ export default function Licensing() {
 		}
 	};
 
+	const formatDateUTC = (dateStr: string) => {
+		if (!dateStr) return '—';
+		try {
+			const date = new Date(dateStr);
+			const year = date.getUTCFullYear();
+			const month = date.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+			const day = date.getUTCDate();
+			return `${month} ${day}, ${year}`;
+		} catch {
+			return dateStr;
+		}
+	};
+
 	const handleReclaimClick = (claim: ReleasedClaim) => {
 		setClaimToReclaim(claim);
 		setReclaimDialogOpen(true);
@@ -736,10 +831,12 @@ export default function Licensing() {
 			});
 			
 			if (res.ok) {
-				// Reload the current page
+				// Reload the current page and reset pagination
+				setPageNumber(1);
+				setInitialTotal(null);
 				const sourceParam = filterSource === 'Any' ? undefined : filterSource;
 				const licenseParam = (filterSource === 'License' && filterLicense !== 'All') ? filterLicense : undefined;
-				loadClaims(undefined, undefined, filterDate || undefined, sourceParam, searchQuery || undefined, licenseParam);
+				loadClaims(undefined, undefined, filterDate || undefined, sourceParam, searchQuery || undefined, licenseParam, claimsFilterOrganization?.id);
 			} else {
 				console.error('Failed to reclaim');
 			}
@@ -784,10 +881,12 @@ export default function Licensing() {
 			});
 			
 			if (res.ok) {
-				// Reload the current page
+				// Reload the current page and reset pagination 
+				setPageNumber(1);
+				setInitialTotal(null);
 				const sourceParam = filterSource === 'Any' ? undefined : filterSource;
 				const licenseParam = (filterSource === 'License' && filterLicense !== 'All') ? filterLicense : undefined;
-				loadClaims(undefined, undefined, filterDate || undefined, sourceParam, searchQuery || undefined, licenseParam);
+				loadClaims(undefined, undefined, filterDate || undefined, sourceParam, searchQuery || undefined, licenseParam, claimsFilterOrganization?.id);
 			} else {
 				console.error('Failed to release claim');
 			}
@@ -849,21 +948,45 @@ export default function Licensing() {
 		if (!licenseToRevoke) return;
 		
 		setRevokingLicense(true);
+		
+		// Immediately update the current license to show "Revoking" state
+		setLicenses(prevLicenses => 
+			prevLicenses.map(license => 
+				license.id === licenseToRevoke.id 
+					? { ...license, deleting: true } as any
+					: license
+			)
+		);
+		
+		// Close dialog immediately
+		setRevokeLicenseDialogOpen(false);
+		setLicenseToRevoke(null);
+		setRevokingLicense(false);
+		
 		try {
 			const response = await deleteLicense(licenseToRevoke.id);
-			if (response.ok) {
-				// Refresh the licenses list
-				await loadLicenses();
-				setRevokeLicenseDialogOpen(false);
-				setLicenseToRevoke(null);
-			} else {
+			if (!response.ok) {
 				console.error('Failed to revoke license');
-				// You might want to show an error toast here
+				// Revert the deleting state on error
+				setLicenses(prevLicenses => 
+					prevLicenses.map(license => 
+						license.id === licenseToRevoke.id 
+							? { ...license, deleting: false } as any
+							: license
+					)
+				);
 			}
+			// On success, the periodic refresh will handle updating the list
 		} catch (error) {
 			console.error('Error revoking license:', error);
-		} finally {
-			setRevokingLicense(false);
+			// Revert the deleting state on error
+			setLicenses(prevLicenses => 
+				prevLicenses.map(license => 
+					license.id === licenseToRevoke.id 
+						? { ...license, deleting: false } as any
+						: license
+				)
+			);
 		}
 	};
 
@@ -928,7 +1051,7 @@ export default function Licensing() {
 				value: extractedChannelId,
 				start_date: startDate,
 				scope: scopeValue,
-				organization: selectedOrganization
+				organization: selectedOrganization?.id
 			};
 
 			// Only include end_date if it's set
@@ -948,7 +1071,8 @@ export default function Licensing() {
 				setEndDate('');
 				setLicenseScope('all');
 				setLimitedClaimsCount('2');
-				setSelectedOrganization('');
+				setSelectedOrganization(null);
+				setOrganizationSearch('');
 				console.log('License created successfully:', res.data);
 				// Refresh the licenses list
 				await loadLicenses();
@@ -1015,16 +1139,98 @@ export default function Licensing() {
 		<div className="min-h-[600px]">
 			{/* Search bar and New License button */}
 			<div className="mb-8 flex items-end justify-between gap-6">
-				<div className="flex-1 max-w-md">
-					<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">SEARCH</label>
-					<div className="relative group">
-						<svg className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-						<input
-							value={licensesSearch}
-							onChange={(e) => setLicensesSearch(e.target.value)}
-							placeholder="SEARCH LICENSES..."
-							className="w-full bg-transparent border-b border-zinc-800 pl-8 pr-3 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
-						/>
+				<div className="flex gap-4 flex-1">
+					<div className="flex-1 max-w-md">
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">SEARCH</label>
+						<div className="relative group">
+							<svg className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+							<input
+								value={licensesSearch}
+								onChange={(e) => setLicensesSearch(e.target.value)}
+								placeholder="SEARCH LICENSES..."
+								className="w-full bg-transparent border-b border-zinc-800 pl-8 pr-3 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
+							/>
+						</div>
+					</div>
+					<div className="w-[200px] relative" ref={filterOrganizationDropdownRef}>
+						<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">FILTER BY ORGANIZATION</label>
+						<button
+							type="button"
+							onClick={() => {
+								if (!filterOrganizationDropdownOpen) {
+									setFilterOrganizationSearch('');
+								}
+								setFilterOrganizationDropdownOpen(!filterOrganizationDropdownOpen);
+							}}
+							className="w-full bg-transparent border-b border-zinc-800 px-3 py-2 text-sm text-white focus:outline-none focus:border-white transition-colors font-medium tracking-wide text-left flex items-center justify-between"
+						>
+							<span className={filterOrganization ? 'text-white' : 'text-zinc-700'}>
+								{filterOrganization ? filterOrganization.name : 'ALL ORGANIZATIONS'}
+							</span>
+							<svg className="h-4 w-4 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+								<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+							</svg>
+						</button>
+						{filterOrganizationDropdownOpen && (
+							<div className="absolute z-10 mt-1 w-full bg-zinc-900 border border-zinc-800 rounded-sm shadow-lg max-h-64 overflow-hidden">
+								{/* Search Input */}
+								<div className="p-2 border-b border-zinc-800">
+									<input
+										type="text"
+										value={filterOrganizationSearch}
+										onChange={(e) => setFilterOrganizationSearch(e.target.value)}
+										placeholder="Search organizations..."
+										className="w-full px-3 py-2 bg-black border border-zinc-700 rounded-sm text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500 text-sm"
+										autoFocus
+									/>
+								</div>
+								{/* Options List */}
+								<div className="max-h-48 overflow-y-auto">
+									{/* All Organizations Option */}
+									<button
+										type="button"
+										onClick={() => {
+											setFilterOrganization(null);
+											setFilterOrganizationDropdownOpen(false);
+											setFilterOrganizationSearch('');
+											fetchOrganizations('');
+										}}
+										className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
+											!filterOrganization
+												? 'bg-orange-900/20 text-orange-400'
+												: 'text-zinc-300 hover:bg-zinc-800'
+										}`}
+									>
+										All Organizations
+									</button>
+									{organizations.length === 0 ? (
+										<div className="px-4 py-3 text-sm text-zinc-500 text-center">
+											{loadingOrganizations ? 'Loading...' : 'No organizations found'}
+										</div>
+									) : (
+										organizations.map((org) => (
+											<button
+												key={org.id}
+												type="button"
+												onClick={() => {
+													setFilterOrganization(org);
+													setFilterOrganizationDropdownOpen(false);
+													setFilterOrganizationSearch('');
+													fetchOrganizations('');
+												}}
+												className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
+													filterOrganization?.id === org.id
+														? 'bg-orange-900/20 text-orange-400'
+														: 'text-zinc-300 hover:bg-zinc-800'
+												}`}
+											>
+												{org.name}
+											</button>
+										))
+									)}
+								</div>
+							</div>
+						)}
 					</div>
 				</div>
 				<div className="flex flex-col">
@@ -1034,6 +1240,7 @@ export default function Licensing() {
 							onClick={() => {
 								const params = new URLSearchParams();
 								if (debouncedLicensesSearch) params.append('search', debouncedLicensesSearch);
+								if (filterOrganization?.id) params.append('organization', filterOrganization.id);
 								params.append('method', sortOrder);
 								const url = `/api/download/licenses${params.toString() ? `?${params.toString()}` : ''}`;
 								window.location.href = url;
@@ -1062,7 +1269,7 @@ export default function Licensing() {
 
 			{/* Clear Filters */}
 			<div className="flex items-center justify-between mb-4">
-				{licensesSearch && (
+				{(licensesSearch || filterOrganization) && (
 					<button
 						onClick={() => {
 							if (licensesSearchDebounceRef.current) {
@@ -1071,9 +1278,11 @@ export default function Licensing() {
 							}
 							setLicensesSearch('');
 							setDebouncedLicensesSearch('');
+							setFilterOrganization(null);
+							setFilterOrganizationSearch('');
 							setLicensesPageNumber(1);
 							setLicensesInitialTotal(null);
-							loadLicenses(undefined, undefined, undefined, sortOrder);
+							loadLicenses(undefined, undefined, undefined, sortOrder, undefined);
 						}}
 						className="text-[10px] font-bold uppercase tracking-widest text-rose-500 hover:text-rose-400 flex items-center gap-2 transition-colors"
 					>
@@ -1306,7 +1515,7 @@ export default function Licensing() {
 						<div className="flex flex-col gap-6">
                             <div className="flex items-end gap-6 flex-wrap">
                                 {/* Search Filter */}
-                                <div className="flex-1 min-w-[300px] max-w-md">
+                                <div className="flex-1 min-w-[300px] max-w-sm">
                                     <label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">
                                         <span className="inline-flex items-center gap-1">
                                             SEARCH
@@ -1332,7 +1541,7 @@ export default function Licensing() {
                                 
                                 {/* Date Filter */}
                                 <div className="w-auto">
-                                    <label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-600 mb-2">RELEASED DATE</label>
+                                    <label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">RELEASED DATE</label>
                                     <input
                                         type="date"
                                         value={filterDate}
@@ -1342,9 +1551,95 @@ export default function Licensing() {
                                     />
                                 </div>
 
+                                {/* Organization Filter */}
+                                <div className="w-[200px] relative" ref={claimsFilterOrganizationDropdownRef}>
+                                    <label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">ORGANIZATION</label>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            if (!claimsFilterOrganizationDropdownOpen) {
+                                                setClaimsFilterOrganizationSearch('');
+                                            }
+                                            setClaimsFilterOrganizationDropdownOpen(!claimsFilterOrganizationDropdownOpen);
+                                        }}
+                                        className="w-full h-[38px] bg-transparent border-b border-zinc-800 px-3 py-2 text-sm text-white focus:outline-none focus:border-white transition-colors font-medium tracking-wide text-left flex items-center justify-between"
+                                    >
+                                        <span className={claimsFilterOrganization ? 'text-white' : 'text-zinc-700'}>
+                                            {claimsFilterOrganization ? claimsFilterOrganization.name : 'ALL ORGANIZATIONS'}
+                                        </span>
+                                        <svg className="h-4 w-4 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                                        </svg>
+                                    </button>
+                                    {claimsFilterOrganizationDropdownOpen && (
+                                        <div className="absolute z-10 mt-1 w-full bg-zinc-900 border border-zinc-800 rounded-sm shadow-lg max-h-64 overflow-hidden">
+                                            {/* Search Input */}
+                                            <div className="p-2 border-b border-zinc-800">
+                                                <input
+                                                    type="text"
+                                                    value={claimsFilterOrganizationSearch}
+                                                    onChange={(e) => setClaimsFilterOrganizationSearch(e.target.value)}
+                                                    placeholder="Search organizations..."
+                                                    className="w-full px-3 py-2 bg-black border border-zinc-700 rounded-sm text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500 text-sm"
+                                                    autoFocus
+                                                />
+                                            </div>
+                                            {/* Options List */}
+                                            <div className="max-h-48 overflow-y-auto">
+                                                {/* All Organizations Option */}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setClaimsFilterOrganization(null);
+                                                        setClaimsFilterOrganizationDropdownOpen(false);
+                                                        setClaimsFilterOrganizationSearch('');
+                                                        fetchOrganizations('');
+                                                        setPageNumber(1);
+                                                        setInitialTotal(null);
+                                                    }}
+                                                    className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
+                                                        !claimsFilterOrganization
+                                                            ? 'bg-orange-900/20 text-orange-400'
+                                                            : 'text-zinc-300 hover:bg-zinc-800'
+                                                    }`}
+                                                >
+                                                    All Organizations
+                                                </button>
+                                                {organizations.length === 0 ? (
+                                                    <div className="px-4 py-3 text-sm text-zinc-500 text-center">
+                                                        {loadingOrganizations ? 'Loading...' : 'No organizations found'}
+                                                    </div>
+                                                ) : (
+                                                    organizations.map((org) => (
+                                                        <button
+                                                            key={org.id}
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setClaimsFilterOrganization(org);
+                                                                setClaimsFilterOrganizationDropdownOpen(false);
+                                                                setClaimsFilterOrganizationSearch('');
+                                                                fetchOrganizations('');
+                                                                setPageNumber(1);
+                                                                setInitialTotal(null);
+                                                            }}
+                                                            className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
+                                                                claimsFilterOrganization?.id === org.id
+                                                                    ? 'bg-orange-900/20 text-orange-400'
+                                                                    : 'text-zinc-300 hover:bg-zinc-800'
+                                                            }`}
+                                                        >
+                                                            {org.name}
+                                                        </button>
+                                                    ))
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
                                 {/* Type Filter */}
                                 <div className="w-auto">
-                                    <label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-600 mb-2">TYPE</label>
+                                    <label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">TYPE</label>
                                     <select
                                         value={filterSource}
                                         onChange={(e) => {
@@ -1368,7 +1663,7 @@ export default function Licensing() {
                                 {/* License Filter */}
                                 {filterSource === 'License' && (
                                     <div className="w-auto">
-                                         <label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-600 mb-2">LICENSE</label>
+                                         <label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">LICENSE</label>
                                          <LicenseFilterDropdown
                                             valueId={filterLicense}
                                             valueName={licenseFilterName}
@@ -1391,6 +1686,8 @@ export default function Licensing() {
                                             if (searchQuery) params.append('search', searchQuery);
                                             if (filterSource !== 'Any') params.append('source', filterSource);
                                             if (filterDate) params.append('date', filterDate);
+                                            if (filterSource === 'License' && filterLicense !== 'All') params.append('license', filterLicense);
+                                            if (claimsFilterOrganization?.id) params.append('organization', claimsFilterOrganization.id);
                                             const url = `/api/download/released-claims${params.toString() ? `?${params.toString()}` : ''}`;
                                             window.location.href = url;
                                         }}
@@ -1409,7 +1706,7 @@ export default function Licensing() {
                             
                             <div className="flex items-center justify-between">
                                 {/* Clear Filters */}
-                                {(filterDate || searchQuery || filterSource !== 'Any') && (
+                                {(filterDate || searchQuery || filterSource !== 'Any' || claimsFilterOrganization) && (
                                     <button
                                         onClick={() => {
                                             clearingFiltersRef.current = true;
@@ -1426,10 +1723,11 @@ export default function Licensing() {
                                             setFilterLicense('All');
                                             setLicenseFilterName(null);
                                             setSearchQuery('');
+                                            setClaimsFilterOrganization(null);
                                             setPageNumber(1);
                                             setInitialTotal(null);
                                             setIsDebouncing(false);
-                                            loadClaims(undefined, undefined, undefined, undefined, undefined, undefined).finally(() => {
+                                            loadClaims(undefined, undefined, undefined, undefined, undefined, undefined, undefined).finally(() => {
                                                 clearingFiltersRef.current = false;
                                             });
                                         }}
@@ -1490,7 +1788,7 @@ export default function Licensing() {
                                                             </div>
                                                             <div className="text-zinc-500 font-mono text-[10px]">
                                                                 <span className="text-[10px] text-zinc-600 uppercase mr-1">Origin:</span>
-                                                                {formatDate(claim.claim_created_date)}
+                                                                {formatDateUTC(claim.claim_created_date)}
                                                             </div>
                                                         </div>
                                                     </td>
@@ -1552,16 +1850,24 @@ export default function Licensing() {
                                                             {claim.source === 'License' && claim.licenses?.name && claim.license_id 
                                                                 ? (
                                                                     <div className="flex flex-col gap-0.5">
-                                                                        <span className="text-[10px] text-zinc-600 uppercase tracking-wider">LICENSE</span>
-                                                                        <button
-                                                                            onClick={() => {
-                                                                                setActiveTab('active');
-                                                                                handleLicenseNameClick(claim.license_id!);
-                                                                            }}
-                                                                            className="text-blue-500 hover:text-orange-500 transition-colors text-left font-medium"
-                                                                        >
-                                                                            {claim.licenses.name}
-                                                                        </button>
+                                                                        <div className="text-zinc-400 font-mono text-xs">
+                                                                            <span className="text-[10px] text-zinc-600 uppercase mr-1">License:</span>
+                                                                            <button
+                                                                                onClick={() => {
+                                                                                    handleLicenseNameClick(claim.license_id!);
+                                                                                }}
+                                                                                className="text-blue-500 hover:text-orange-500 transition-colors font-medium"
+                                                                                title={claim.licenses.name}
+                                                                            >
+                                                                                {claim.licenses.name.length > 20 ? `${claim.licenses.name.substring(0, 20)}...` : claim.licenses.name}
+                                                                            </button>
+                                                                        </div>
+                                                                        {claim.licenses.organizations?.name && (
+                                                                            <div className="text-zinc-500 font-mono text-[10px]">
+                                                                                <span className="text-[10px] text-zinc-600 uppercase mr-1">Org:</span>
+                                                                                {claim.licenses.organizations.name}
+                                                                            </div>
+                                                                        )}
                                                                     </div>
                                                                 )
                                                                 : <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-zinc-800 text-zinc-400 text-[10px] font-bold uppercase tracking-wider">{claim.source || 'Manual'}</span>}
@@ -1799,12 +2105,11 @@ export default function Licensing() {
 								</label>
 								<button
 									type="button"
-									onClick={() => !loadingOrganizations && setOrganizationDropdownOpen(!organizationDropdownOpen)}
-									disabled={loadingOrganizations}
+									onClick={() => setOrganizationDropdownOpen(!organizationDropdownOpen)}
 									className="w-full px-4 py-2.5 bg-zinc-900 border border-zinc-800 rounded-sm text-white focus:outline-none focus:border-orange-500 transition-colors text-sm appearance-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed text-left flex items-center justify-between"
 								>
 									<span className={selectedOrganization ? 'text-white' : 'text-zinc-500'}>
-										{loadingOrganizations ? 'Loading...' : selectedOrganization ? organizations.find(org => org.id === selectedOrganization)?.name || 'Select an organization' : 'Select an organization'}
+										{selectedOrganization ? selectedOrganization.name : 'Select an organization'}
 									</span>
 									<svg className="h-4 w-4 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 										<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
@@ -1827,7 +2132,7 @@ export default function Licensing() {
 										<div className="max-h-48 overflow-y-auto">
 											{filteredOrganizations.length === 0 ? (
 												<div className="px-4 py-3 text-sm text-zinc-500 text-center">
-													No organizations found
+													{loadingOrganizations ? 'Loading...' : 'No organizations found'}
 												</div>
 											) : (
 												filteredOrganizations.map((org) => (
@@ -1835,12 +2140,12 @@ export default function Licensing() {
 														key={org.id}
 														type="button"
 														onClick={() => {
-															setSelectedOrganization(org.id);
+															setSelectedOrganization(org);
 															setOrganizationDropdownOpen(false);
 															setOrganizationSearch('');
 														}}
 														className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
-															selectedOrganization === org.id
+															selectedOrganization?.id === org.id
 																? 'bg-orange-900/20 text-orange-400'
 																: 'text-zinc-300 hover:bg-zinc-800'
 														}`}

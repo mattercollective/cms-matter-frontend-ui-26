@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ChevronLeft, Video, Youtube, Music2, Check, Fingerprint, Sparkles, Info } from 'lucide-react';
+import { ChevronLeft, Video, Youtube, Music2, Check, Fingerprint, Sparkles, Info, Tv, Clapperboard } from 'lucide-react';
 import { DateTime } from 'luxon';
 import { getContentLibrary, type ContentLibraryItem, getSignedVideoDownload } from '@/api/contentLibrary';
 import { getUserChannels, type ChannelItem } from '@/api/channels';
@@ -148,7 +148,7 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 	);
 });
 
-type DeliveryType = 'web' | 'music';
+type DeliveryType = 'web' | 'music' | 'tv' | 'movie';
 type DeliveryMethod = 'combined' | 'video' | 'contentid';
 
 export default function Wizard() {
@@ -199,6 +199,10 @@ export default function Wizard() {
 	// Step 5: Video Details (Web Video)
 	const [videoTitle, setVideoTitle] = useState('');
 	const [description, setDescription] = useState('');
+	// Step 5: TV/Movie Details
+	const [episodeNumber, setEpisodeNumber] = useState('');
+	const [seasonNumber, setSeasonNumber] = useState('');
+	const [showTitle, setShowTitle] = useState('');
 	const [visibility, setVisibility] = useState('unlisted');
 	const [scheduledDate, setScheduledDate] = useState('');
 	const [scheduledTime, setScheduledTime] = useState('');
@@ -318,7 +322,7 @@ export default function Wizard() {
 	}, []);
 
 	useEffect(() => {
-		if (step === 4 && channels.length === 0) {
+		if (step === 2 && channels.length === 0) {
 			loadChannels();
 		}
 	}, [step, channels.length, loadChannels]);
@@ -475,7 +479,7 @@ export default function Wizard() {
 				// If territories list is already loaded but territories not selected, set default
 				setTerritories([...territoriesList]);
 			}
-			if (visibilityModes.length === 0 && (deliveryType === 'web' || deliveryType === 'music')) {
+			if (visibilityModes.length === 0 && (deliveryType === 'web' || deliveryType === 'music' || deliveryType === 'tv' || deliveryType === 'movie')) {
 				getVisibilityModes().then(res => {
 					if (res.ok && res.data) {
 						// Filter out "premiere" option
@@ -526,9 +530,9 @@ export default function Wizard() {
 
 	const canProceed = () => {
 		if (step === 1) return selectedVideoId != null;
-		if (step === 2) return deliveryType != null;
-		if (step === 3) return deliveryMethod != null;
-		if (step === 4) return selectedChannelId != null;
+		if (step === 2) return selectedChannelId != null;
+		if (step === 3) return deliveryType != null;
+		if (step === 4) return deliveryMethod != null;
 		if (step === 5) {
 			if (deliveryType === 'music') {
 				// Require ISRC fields for all music video delivery methods
@@ -579,7 +583,11 @@ export default function Wizard() {
 			// Build and log the payload to console instead of submitting
 			const isLongForm = videoDuration != null && videoDuration >= 600; // 10 minutes = 600 seconds
 			let computedDeliveryType: string;
-			if (deliveryType === 'web') {
+			if (deliveryType === 'tv') {
+				computedDeliveryType = 'tv_episode';
+			} else if (deliveryType === 'movie') {
+				computedDeliveryType = 'movie';
+			} else if (deliveryType === 'web') {
 				computedDeliveryType = isLongForm ? 'LongFormNonMusicalWorkVideo' : 'ShortFormNonMusicalWorkVideo';
 			} else {
 				computedDeliveryType = isLongForm ? 'LongFormMusicalWorkVideo' : 'ShortFormMusicalWorkVideo';
@@ -645,27 +653,32 @@ export default function Wizard() {
 		if (step > 1) {
 			// Clear state for the current step before going back
 			if (step === 2) {
-				// Clear Step 2: Type selection
-				setDeliveryType(null);
+				// Clear Step 2: Channel selection
+				setSelectedChannelId(null);
+				setSelectedChannelOrg(null);
 				// Also clear Step 1 selection when backing out of Step 2
 				setSelectedVideoId(null);
 				setVideoDuration(null);
 			} else if (step === 3) {
-				// Clear Step 3: Method selection
-				setDeliveryMethod(null);
-				// Also clear Step 2 selection when backing out of Step 3
+				// Clear Step 3: Type selection
 				setDeliveryType(null);
-			} else if (step === 4) {
-				// Clear Step 4: Channel selection
+				// Also clear Step 2 selection when backing out of Step 3
 				setSelectedChannelId(null);
 				setSelectedChannelOrg(null);
-				// Also clear Step 3 selection when backing out of Step 4
+			} else if (step === 4) {
+				// Clear Step 4: Method selection
 				setDeliveryMethod(null);
+				// Also clear Step 3 selection when backing out of Step 4
+				setDeliveryType(null);
 			} else if (step === 5) {
 				// Clear Step 5: All details
 				// Web Video fields
 				setVideoTitle('');
 				setDescription('');
+				// TV fields
+				setEpisodeNumber('');
+				setSeasonNumber('');
+				setShowTitle('');
 				setVisibility('unlisted');
 				setScheduledDate('');
 				setScheduledTime('');
@@ -712,8 +725,7 @@ export default function Wizard() {
 				setTerritories([]);
 				
 				// Also clear Step 4 selection when backing out of Step 5
-				setSelectedChannelId(null);
-				setSelectedChannelOrg(null);
+				setDeliveryMethod(null);
 			}
 			
 			goToStep((step - 1) as any);
@@ -733,7 +745,11 @@ export default function Wizard() {
 			// Build payload
 			const isLongForm = videoDuration != null && videoDuration >= 600; // 10 minutes = 600 seconds
 			let computedDeliveryType: string;
-			if (deliveryType === 'web') {
+			if (deliveryType === 'tv') {
+				computedDeliveryType = 'tv_episode';
+			} else if (deliveryType === 'movie') {
+				computedDeliveryType = 'movie';
+			} else if (deliveryType === 'web') {
 				computedDeliveryType = isLongForm ? 'LongFormNonMusicalWorkVideo' : 'ShortFormNonMusicalWorkVideo';
 			} else {
 				computedDeliveryType = isLongForm ? 'LongFormMusicalWorkVideo' : 'ShortFormMusicalWorkVideo';
@@ -761,7 +777,16 @@ export default function Wizard() {
 			match_policy: matchPolicy,
 			custom_id: customId || undefined,
 			territories: territories.length > 0 ? (territories.includes('Worldwide') ? ['Worldwide'] : territories) : undefined,
-		};			// Add music-specific fields
+		};
+
+			// Add TV specific fields
+			if (deliveryType === 'tv') {
+				if (episodeNumber) payload.episode_number = parseInt(episodeNumber, 10);
+				if (seasonNumber) payload.season_number = parseInt(seasonNumber, 10);
+				if (showTitle) payload.show_title = showTitle;
+			}
+
+			// Add music-specific fields
 			if (deliveryType === 'music') {
 				payload.song_title = songTitle;
 				payload.artist = mainArtists.filter(a => a.trim());
@@ -860,13 +885,16 @@ export default function Wizard() {
 						if (s === 1 && selectedVideoId) {
 							const selectedItem = items.find(item => item.id === selectedVideoId);
 							selectedValue = selectedItem?.name || '';
-						} else if (s === 2 && deliveryType) {
-							selectedValue = deliveryType === 'web' ? 'Web Video' : 'Music Video';
-						} else if (s === 3 && deliveryMethod) {
-							selectedValue = deliveryMethod === 'combined' ? 'YouTube + Content ID' : deliveryMethod === 'video' ? 'YouTube Only' : 'Content ID Only';
-						} else if (s === 4 && selectedChannelId) {
+						} else if (s === 2 && selectedChannelId) {
 							const selectedChannel = channels.find(ch => ch.id === selectedChannelId);
 							selectedValue = selectedChannel?.title || '';
+						} else if (s === 3 && deliveryType) {
+							if (deliveryType === 'web') selectedValue = 'Web Video';
+							else if (deliveryType === 'music') selectedValue = 'Music Video';
+							else if (deliveryType === 'tv') selectedValue = 'TV Episode';
+							else if (deliveryType === 'movie') selectedValue = 'Movie';
+						} else if (s === 4 && deliveryMethod) {
+							selectedValue = deliveryMethod === 'combined' ? 'YouTube + Content ID' : deliveryMethod === 'video' ? 'YouTube Only' : 'Content ID Only';
 						}
 
 						return (
@@ -884,9 +912,9 @@ export default function Wizard() {
 											s === step ? 'text-white' : 'text-zinc-600'
 										}`}>
 											{s === 1 && 'Video'}
-											{s === 2 && 'Type'}
-											{s === 3 && 'Method'}
-											{s === 4 && 'Channel'}
+											{s === 2 && 'Channel'}
+											{s === 3 && 'Type'}
+											{s === 4 && 'Method'}
 											{s === 5 && 'Details'}
 										</div>
 										{selectedValue && s < step && (
@@ -1004,7 +1032,7 @@ export default function Wizard() {
 					</div>
 				)}
 
-				{/* Step 2: Choose Type */}
+				{/* Step 2: Select Channel */}
 				{step === 2 && (
 					<div className="w-full py-8">
 						<div className="flex flex-col gap-8 items-start">
@@ -1012,6 +1040,116 @@ export default function Wizard() {
 								<div className="mb-4">
 									<p className="text-[10px] font-bold text-orange-600 uppercase tracking-widest mb-4">
 										STEP 2 OF 5
+									</p>
+									<h2 className="text-3xl font-bold text-white uppercase tracking-tight mb-4">
+										What channel do you want this release to be on?
+									</h2>
+									<div className="max-w-2xl space-y-1">
+										<p className="text-sm font-medium text-zinc-400">
+											Pick a channel. You can search to narrow it down.
+										</p>
+									</div>
+								</div>
+							</div>
+
+							<div className="max-w-md">
+								<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">SEARCH CHANNELS</label>
+								<div className="relative group">
+									<svg className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+									<input
+										type="text"
+										placeholder="SEARCH CHANNELS..."
+										value={channelSearch}
+										onChange={(e) => setChannelSearch(e.target.value)}
+										className="w-full bg-transparent border-b border-zinc-800 pl-8 pr-3 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide uppercase"
+									/>
+								</div>
+							</div>
+						</div>
+
+						<div className="w-full">
+							<div className="flex flex-wrap gap-6 justify-start pt-3">
+								{loadingChannels ? (
+									<div className="w-full text-center py-12 text-zinc-500 flex items-center justify-center gap-3">
+										<div className="w-5 h-5 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin"></div>
+										Loading channels...
+									</div>
+								) : filteredChannels.length === 0 ? (
+									<div className="w-full text-center py-12 text-zinc-500">
+										No channels found
+									</div>
+								) : (
+									filteredChannels.map((channel) => (
+										<button
+											key={channel.id}
+											onClick={() => {
+												if (channel.network !== 'znErcrlfZBTs3Fww25R5Ag' && channel.network !== 'J8g7R47ksUHF78DMrbZXYw') {
+													showToast('Error: The selected channel is no longer in a Matter network. Please select a channel in a Matter YouTube network to deliver a video.', 'error');
+													return;
+												}
+												setSelectedChannelId(channel.id);
+												const orgId = typeof channel.organization === 'string' ? channel.organization : channel.organization?.id || channel.organization_id || '';
+												setSelectedChannelOrg(orgId);
+												setTimeout(() => goToStep(3), 300);
+											}}
+											className={`group text-left rounded-sm border p-4 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] ${
+												selectedChannelId === channel.id
+													? 'border-orange-600 bg-zinc-900'
+													: 'border-zinc-800 bg-black hover:bg-zinc-900/40'
+											}`}
+										>
+											<div className="flex gap-4 items-center h-full">
+												<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
+													{channel.image_url ? (
+														<img
+															src={channel.image_url}
+															alt={channel.title}
+															referrerPolicy="no-referrer"
+															className="w-full h-full object-cover"
+															/>
+													) : (
+														<Youtube className="h-8 w-8 text-zinc-700" />
+													)}
+												</div>
+												<div className="min-w-0 flex-1">
+													<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Channel</div>
+													<div className="text-sm font-bold text-white truncate uppercase tracking-tight">
+														{channel.title}
+													</div>
+													<div className="mt-3 grid grid-cols-2 gap-4">
+														<div>
+															<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Organization</div>
+															<div className="text-xs font-mono text-zinc-500 leading-tight truncate">
+																{typeof channel.organization === 'object' && channel.organization?.name
+																	? channel.organization.name
+																	: channel.organization_name || 'No organization'}
+															</div>
+														</div>
+														<div>
+															<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Network</div>
+															<div className="text-xs font-mono text-zinc-500 leading-tight truncate">
+																{channel.network === 'znErcrlfZBTs3Fww25R5Ag' ? 'Music' : channel.network === 'J8g7R47ksUHF78DMrbZXYw' ? 'Entertainment' : (channel.network || 'None')}
+															</div>
+														</div>
+													</div>
+												</div>
+											</div>
+										</button>
+									))
+								)}
+							</div>
+						</div>
+					</div>
+				)}
+
+				{/* Step 3: Choose Type */}
+				{step === 3 && (
+					<div className="w-full py-8">
+						<div className="flex flex-col gap-8 items-start">
+							<div className="w-full">
+								<div className="mb-4">
+									<p className="text-[10px] font-bold text-orange-600 uppercase tracking-widest mb-4">
+										STEP 3 OF 5
 									</p>
 									<h2 className="text-3xl font-bold text-white uppercase tracking-tight mb-4">
 										What type of delivery is this?
@@ -1025,13 +1163,13 @@ export default function Wizard() {
 							</div>
 
 							<div className="w-full">
-								<div className="flex flex-wrap gap-6 justify-start">
+								<div className="flex gap-6 w-full">
 									<button
 										onClick={() => {
 											setDeliveryType('web');
-											setTimeout(() => goToStep(3), 300);
+											setTimeout(() => goToStep(4), 300);
 										}}
-										className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full sm:w-[calc(50%-0.75rem)]"
+										className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 flex-1"
 									>
 										<div className="flex gap-4 items-center h-full">
 											<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
@@ -1048,12 +1186,61 @@ export default function Wizard() {
 										</div>
 									</button>
 
+									{channels.find(c => c.id === selectedChannelId)?.network === 'J8g7R47ksUHF78DMrbZXYw' && (
+										<>
+											<button
+												onClick={() => {
+													setDeliveryType('tv');
+													setTimeout(() => goToStep(4), 300);
+												}}
+												className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 flex-1"
+											>
+												<div className="flex gap-4 items-center h-full">
+													<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
+														<Tv className="h-8 w-8 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
+													</div>
+													<div className="min-w-0 flex-1">
+														<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Category</div>
+														<div className="text-sm font-bold text-white truncate uppercase tracking-tight">TV Episode</div>
+														<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Description</div>
+														<div className="text-xs font-mono text-zinc-500 leading-tight">
+															Episodes from a TV series or show
+														</div>
+													</div>
+												</div>
+											</button>
+
+											<button
+												onClick={() => {
+													setDeliveryType('movie');
+													setTimeout(() => goToStep(4), 300);
+												}}
+												className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 flex-1"
+											>
+												<div className="flex gap-4 items-center h-full">
+													<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
+														<Clapperboard className="h-8 w-8 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
+													</div>
+													<div className="min-w-0 flex-1">
+														<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Category</div>
+														<div className="text-sm font-bold text-white truncate uppercase tracking-tight">Movie</div>
+														<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Description</div>
+														<div className="text-xs font-mono text-zinc-500 leading-tight">
+															Full-length feature films
+														</div>
+													</div>
+												</div>
+											</button>
+										</>
+									)}
+
+									{channels.find(c => c.id === selectedChannelId)?.network !== 'J8g7R47ksUHF78DMrbZXYw' && (
 									<button
 										onClick={() => {
 											setDeliveryType('music');
-											setTimeout(() => goToStep(3), 300);
+											setTimeout(() => goToStep(4), 300);
 										}}
-										className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full sm:w-[calc(50%-0.75rem)]"
+										className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 flex-1"
 									>
 										<div className="flex gap-4 items-center h-full">
 											<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
@@ -1069,20 +1256,21 @@ export default function Wizard() {
 											</div>
 										</div>
 									</button>
+									)}
 								</div>
 							</div>
 						</div>
 					</div>
 				)}
 
-				{/* Step 3: Choose Method */}
-				{step === 3 && (
+				{/* Step 4: Choose Method */}
+				{step === 4 && (
 					<div className="w-full py-8">
 						<div className="flex flex-col gap-8 items-start">
 							<div className="w-full">
 								<div className="mb-4">
 									<p className="text-[10px] font-bold text-orange-600 uppercase tracking-widest mb-4">
-										STEP 3 OF 5
+										STEP 4 OF 5
 									</p>
 									<h2 className="text-3xl font-bold text-white uppercase tracking-tight mb-4">
 										How do you want to deliver it?
@@ -1096,58 +1284,62 @@ export default function Wizard() {
 							</div>
 
 							<div className="w-full">
-								<div className="flex flex-wrap gap-6 justify-start">
-									<button
-										onClick={() => {
-											setDeliveryMethod('combined');
-											setTimeout(() => goToStep(4), 300);
-										}}
-										className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full md:w-[calc(33.333%-1rem)]"
-									>
-										<div className="flex gap-4 items-center h-full">
-											<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0 gap-1">
-												<Youtube className="h-6 w-6 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
-												<Fingerprint className="h-6 w-6 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
-											</div>
-											<div className="min-w-0 flex-1">
-												<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Configuration</div>
-												<div className="text-sm font-bold text-white truncate uppercase tracking-tight">YouTube + Content ID</div>
-												<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Description</div>
-												<div className="text-xs font-mono text-zinc-500 leading-tight">
-													Deliver to YouTube and enable fingerprinting
+								<div className="flex gap-6 w-full">
+									{deliveryType !== 'tv' && deliveryType !== 'movie' && (
+										<>
+											<button
+												onClick={() => {
+													setDeliveryMethod('combined');
+													setTimeout(() => goToStep(5), 300);
+												}}
+												className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 flex-1"
+											>
+												<div className="flex gap-4 items-center h-full">
+													<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0 gap-1">
+														<Youtube className="h-6 w-6 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
+														<Fingerprint className="h-6 w-6 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
+													</div>
+													<div className="min-w-0 flex-1">
+														<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Configuration</div>
+														<div className="text-sm font-bold text-white truncate uppercase tracking-tight">YouTube + Content ID</div>
+														<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Description</div>
+														<div className="text-xs font-mono text-zinc-500 leading-tight">
+															Deliver to YouTube and enable fingerprinting
+														</div>
+													</div>
 												</div>
-											</div>
-										</div>
-									</button>
+											</button>
 
-									<button
-										onClick={() => {
-											setDeliveryMethod('video');
-											setTimeout(() => goToStep(4), 300);
-										}}
-										className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full md:w-[calc(33.333%-1rem)]"
-									>
-										<div className="flex gap-4 items-center h-full">
-											<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
-												<Youtube className="h-8 w-8 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
-											</div>
-											<div className="min-w-0 flex-1">
-												<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Configuration</div>
-												<div className="text-sm font-bold text-white truncate uppercase tracking-tight">YouTube Only</div>
-												<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Description</div>
-												<div className="text-xs font-mono text-zinc-500 leading-tight">
-													Deliver to YouTube without Content ID
+											<button
+												onClick={() => {
+													setDeliveryMethod('video');
+													setTimeout(() => goToStep(5), 300);
+												}}
+												className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 flex-1"
+											>
+												<div className="flex gap-4 items-center h-full">
+													<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
+														<Youtube className="h-8 w-8 text-zinc-700 group-hover:text-zinc-500 transition-colors" />
+													</div>
+													<div className="min-w-0 flex-1">
+														<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Configuration</div>
+														<div className="text-sm font-bold text-white truncate uppercase tracking-tight">YouTube Only</div>
+														<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Description</div>
+														<div className="text-xs font-mono text-zinc-500 leading-tight">
+															Deliver to YouTube without Content ID
+														</div>
+													</div>
 												</div>
-											</div>
-										</div>
-									</button>
+											</button>
+										</>
+									)}
 
 									<button
 										onClick={() => {
 											setDeliveryMethod('contentid');
-											setTimeout(() => goToStep(4), 300);
+											setTimeout(() => goToStep(5), 300);
 										}}
-										className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full md:w-[calc(33.333%-1rem)]"
+										className="group text-left rounded-sm border border-zinc-800 bg-black p-4 hover:bg-zinc-900/40 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 flex-1"
 									>
 										<div className="flex gap-4 items-center h-full">
 											<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
@@ -1167,103 +1359,7 @@ export default function Wizard() {
 							</div>
 						</div>
 					</div>
-				)}
-
-			{/* Step 4: Select Channel */}
-			{step === 4 && (
-				<div className="w-full py-8">
-					<div className="flex flex-col gap-8 items-start">
-						<div className="w-full">
-							<div className="mb-4">
-								<p className="text-[10px] font-bold text-orange-600 uppercase tracking-widest mb-4">
-									STEP 4 OF 5
-								</p>
-								<h2 className="text-3xl font-bold text-white uppercase tracking-tight mb-4">
-									What channel do you want this release to be on?
-								</h2>
-								<div className="max-w-2xl space-y-1">
-									<p className="text-sm font-medium text-zinc-400">
-										Pick a channel. You can search to narrow it down.
-									</p>
-								</div>
-							</div>
-
-							<div className="max-w-md mt-8">
-								<label className="block text-[10px] font-bold uppercase tracking-widest text-orange-600 mb-2">SEARCH CHANNELS</label>
-								<div className="relative group">
-									<svg className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-									<input
-										type="text"
-										placeholder="SEARCH CHANNELS..."
-										value={channelSearch}
-										onChange={(e) => setChannelSearch(e.target.value)}
-										className="w-full bg-transparent border-b border-zinc-800 pl-8 pr-3 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide uppercase"
-									/>
-								</div>
-							</div>
-						</div>
-
-						<div className="w-full">
-							<div className="flex flex-wrap gap-6 justify-start">
-								{loadingChannels ? (
-									<div className="w-full text-center py-12 text-zinc-500 flex items-center justify-center gap-3">
-										<div className="w-5 h-5 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin"></div>
-										Loading channels...
-									</div>
-								) : filteredChannels.length === 0 ? (
-									<div className="w-full text-center py-12 text-zinc-500">
-										No channels found
-									</div>
-								) : (
-									filteredChannels.map((channel) => (
-										<button
-											key={channel.id}
-											onClick={() => {
-												setSelectedChannelId(channel.id);
-												const orgId = typeof channel.organization === 'string' ? channel.organization : channel.organization?.id || channel.organization_id || '';
-												setSelectedChannelOrg(orgId);
-												setTimeout(() => goToStep(5), 300);
-											}}
-											className={`group text-left rounded-sm border p-4 transition-colors focus:outline-none focus:ring-1 focus:ring-orange-600 w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] ${
-												selectedChannelId === channel.id
-													? 'border-orange-600 bg-zinc-900'
-													: 'border-zinc-800 bg-black hover:bg-zinc-900/40'
-											}`}
-										>
-											<div className="flex gap-4 items-center h-full">
-												<div className="w-20 h-20 rounded-sm overflow-hidden bg-zinc-900 flex items-center justify-center flex-shrink-0">
-													{channel.image_url ? (
-														<img
-															src={channel.image_url}
-															alt={channel.title}
-															referrerPolicy="no-referrer"
-															className="w-full h-full object-cover"
-														/>
-													) : (
-														<Youtube className="h-8 w-8 text-zinc-700" />
-													)}
-												</div>
-												<div className="min-w-0 flex-1">
-													<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Channel</div>
-													<div className="text-sm font-bold text-white truncate uppercase tracking-tight">
-														{channel.title}
-													</div>
-													<div className="mt-3 text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Organization</div>
-													<div className="text-xs font-mono text-zinc-500 leading-tight truncate">
-														{typeof channel.organization === 'object' && channel.organization?.name
-															? channel.organization.name
-															: channel.organization_name || 'No organization'}
-													</div>
-												</div>
-											</div>
-										</button>
-									))
-								)}
-							</div>
-						</div>
-					</div>
-				</div>
-			)}				{/* Step 5: Details */}
+				)}				{/* Step 5: Details */}
 			{step === 5 && (
 				<div className="w-full py-8">
 					<div className="flex flex-col gap-8 items-start">
@@ -1284,8 +1380,8 @@ export default function Wizard() {
 						</div>
 
 						<div className="w-full max-w-4xl space-y-6">
-						{/* Web Video fields - shown for both 'web' type AND 'music' type */}
-						{(deliveryType === 'web' || deliveryType === 'music') && (
+						{/* Web Video fields - shown for 'web', 'music', 'tv', and 'movie' types */}
+						{(deliveryType === 'web' || deliveryType === 'music' || deliveryType === 'tv' || deliveryType === 'movie') && (
 							<>
 								<div>
 									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
@@ -1301,8 +1397,44 @@ export default function Wizard() {
 									/>
 								</div>
 
-				{deliveryMethod !== 'contentid' && (
-					<>
+								{deliveryType === 'tv' && (
+									<div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+										<div>
+											<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
+												Show Title
+											</label>
+											<input
+												type="text"
+												value={showTitle}
+												onChange={(e) => setShowTitle(e.target.value)}
+												className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
+											/>
+										</div>
+										<div>
+											<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
+												Season Number
+											</label>
+											<input
+												type="text"
+												value={seasonNumber}
+												onChange={(e) => setSeasonNumber(e.target.value.replace(/\D/g, ''))}
+												className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
+											/>
+										</div>
+										<div>
+											<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
+												Episode Number
+											</label>
+											<input
+												type="text"
+												value={episodeNumber}
+												onChange={(e) => setEpisodeNumber(e.target.value.replace(/\D/g, ''))}
+												className="w-full bg-transparent border-b border-zinc-800 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors font-medium tracking-wide"
+											/>
+										</div>
+									</div>
+								)}
+
 								<div>
 									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										Description 
@@ -1315,6 +1447,8 @@ export default function Wizard() {
 									/>
 								</div>
 
+				{deliveryMethod !== 'contentid' && (
+					<>
 						<div>
 							<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 								Thumbnail 
@@ -1527,6 +1661,7 @@ export default function Wizard() {
 
 					</>
 				)}
+				{deliveryMethod !== 'contentid' && (
 								<div>
 									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										Keywords 
@@ -1587,6 +1722,7 @@ export default function Wizard() {
 										</div>
 									</div>
 								</div>
+				)}
 
 				{deliveryMethod !== 'video' && (
 								<div>
@@ -1756,6 +1892,7 @@ export default function Wizard() {
 								</div>
 				)}
 
+				{deliveryMethod !== 'contentid' && (
 								<div>
 									<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
 										<span className="inline-flex items-center gap-1">
@@ -1783,6 +1920,7 @@ export default function Wizard() {
 										/>
 									</button>
 								</div>
+				)}
 							</>
 						)}
 						

@@ -37,6 +37,9 @@ export interface ReleasedClaim {
   license_id: string | null;
   licenses: {
     name: string;
+    organizations?: {
+      name: string;
+    };
   } | null;
   longest_match: number;
   manually_reclaimed?: boolean;
@@ -68,8 +71,8 @@ export interface PaginatedReleasedClaimsResponse {
   total: string;
 }
 
-// GET /api/released-claims?cursor=...&dir=...&date=...&source=...&search=...&license=... -> list of released claims with pagination
-export async function getReleasedClaims(cursor?: string, dir?: 'next' | 'prev', date?: string, source?: string, search?: string, license?: string): Promise<DataResponse<PaginatedReleasedClaimsResponse>> {
+// GET /api/released-claims?cursor=...&dir=...&date=...&source=...&search=...&license=...&organization=... -> list of released claims with pagination
+export async function getReleasedClaims(cursor?: string, dir?: 'next' | 'prev', date?: string, source?: string, search?: string, license?: string, organization?: string): Promise<DataResponse<PaginatedReleasedClaimsResponse>> {
   const origin = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : 'http://localhost';
   const url = new URL('/api/released-claims', origin);
   
@@ -92,6 +95,10 @@ export async function getReleasedClaims(cursor?: string, dir?: 'next' | 'prev', 
   
   if (license) {
     url.searchParams.set('license', license);
+  }
+  
+  if (organization) {
+    url.searchParams.set('organization', organization);
   }
   
   const endpoint = url.toString();

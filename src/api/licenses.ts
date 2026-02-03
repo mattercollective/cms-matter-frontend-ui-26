@@ -64,7 +64,7 @@ export interface PaginatedLicensesResponse {
   total: string;
 }
 
-export async function getLicenses(search?: string, cursor?: string, dir?: 'next' | 'prev', method?: 'asc' | 'desc'): Promise<DataResponse<PaginatedLicensesResponse>> {
+export async function getLicenses(search?: string, cursor?: string, dir?: 'next' | 'prev', method?: 'asc' | 'desc', organization?: string): Promise<DataResponse<PaginatedLicensesResponse>> {
   const csrf = getCookie('csrf');
   const origin = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : 'http://localhost';
   const url = new URL('/api/licenses', origin);
@@ -80,6 +80,10 @@ export async function getLicenses(search?: string, cursor?: string, dir?: 'next'
   
   if (method) {
     url.searchParams.set('method', method);
+  }
+  
+  if (organization) {
+    url.searchParams.set('organization', organization);
   }
   
   const endpoint = url.toString();
