@@ -416,10 +416,10 @@ export function uploadToSignedUrlWithProgress(
 /**
  * Upload a file to a pre-initialized Google Cloud Storage resumable upload session URI.
  * The backend has already created the session, so we upload directly using PUT requests.
- * Supports automatic retry and resumption on network failures.
+ * Uses XMLHttpRequest for better compatibility with GCS signed URLs.
  * https://cloud.google.com/storage/docs/resumable-uploads
  */
-export async function uploadToGCSResumableWithProgress(
+export function uploadToGCSResumableWithProgress(
   uploadURL: string,
   file: File | Blob,
   opts?: {
@@ -432,13 +432,10 @@ export async function uploadToGCSResumableWithProgress(
       speedBps: number; // bytes/sec (smoothed)
       etaSeconds: number; // seconds remaining (est.)
     }) => void;
-    chunkSize?: number; // chunk size in bytes, default 5MB, must be multiple of 256KB
-    maxRetries?: number; // max retry attempts per chunk, default 3
+    chunkSize?: number; // chunk size in bytes, default 5MB
   }
 ): Promise<{ ok: boolean; status: number; statusText: string }> {
   const chunkSize = opts?.chunkSize || 5 * 1024 * 1024; // 5MB default
-  const maxRetries = opts?.maxRetries ?? 3;
-  const contentType = opts?.contentType || (file instanceof File ? file.type : 'application/octet-stream') || 'application/octet-stream';
   
   let uploadedBytes = 0;
   let lastTime = Date.now();
@@ -471,131 +468,89 @@ export async function uploadToGCSResumableWithProgress(
     }
   };
 
-  // Query current upload status to support resumption
-  const queryUploadStatus = async (): Promise<number> => {
-    try {
-      const response = await fetch(uploadURL, {
-        method: 'PUT',
-        headers: {
-          'Content-Length': '0',
-          'Content-Range': `bytes */${file.size}`,
-        },
-        signal: opts?.signal,
-      });
+  // Upload a single chunk using XHR
+  const uploadChunk = (start: number, end: number): Promise<boolean> => {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const chunk = file.slice(start, end);
+      const contentRange = `bytes ${start}-${end - 1}/${file.size}`;
 
-      if (response.status === 308) {
-        // Resume incomplete - check Range header
-        const range = response.headers.get('Range');
-        if (range) {
-          const match = range.match(/bytes=0-(\d+)/);
-          if (match) {
-            return parseInt(match[1], 10) + 1;
-          }
+      const onAbort = () => {
+        try { xhr.abort(); } catch {}
+      };
+      if (opts?.signal) {
+        if (opts.signal.aborted) {
+          onAbort();
+          return reject(new DOMException('Aborted', 'AbortError'));
         }
-        return 0;
-      } else if (response.status === 200 || response.status === 201) {
-        // Upload complete
-        return file.size;
+        opts.signal.addEventListener('abort', onAbort, { once: true });
       }
-    } catch (error) {
-      // If status query fails, start from beginning
-    }
-    return 0;
+
+      xhr.open('PUT', uploadURL, true);
+      xhr.setRequestHeader('Content-Range', contentRange);
+      xhr.timeout = 3600000; // 1 hour timeout
+
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable) {
+          const totalUploaded = start + evt.loaded;
+          updateProgress(totalUploaded);
+        }
+      };
+
+      xhr.onload = () => {
+        if (xhr.status === 308) {
+          // Resume incomplete - continue with next chunk
+          uploadedBytes = end;
+          updateProgress(uploadedBytes);
+          resolve(false); // Not complete yet
+        } else if (xhr.status === 200 || xhr.status === 201) {
+          // Upload complete
+          uploadedBytes = file.size;
+          updateProgress(uploadedBytes);
+          resolve(true); // Complete
+        } else {
+          reject(new Error(`Upload failed with status ${xhr.status}: ${xhr.statusText}`));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error('Network error during upload'));
+      xhr.ontimeout = () => reject(new Error('Upload timed out'));
+      xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'));
+
+      try {
+        xhr.send(chunk);
+      } catch (e) {
+        reject(e);
+      }
+    });
   };
 
-  // Upload a single chunk with retry logic
-  const uploadChunk = async (start: number, end: number, retryCount = 0): Promise<boolean> => {
-    if (opts?.signal?.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
-    }
-
-    const chunk = file.slice(start, end);
-    const contentRange = `bytes ${start}-${end - 1}/${file.size}`;
-
+  return new Promise(async (resolve, reject) => {
     try {
-      const response = await fetch(uploadURL, {
-        method: 'PUT',
-        headers: {
-          'Content-Range': contentRange,
-        },
-        body: chunk,
-        signal: opts?.signal,
-      });
+      updateProgress(0);
 
-      if (response.status === 308) {
-        // Resume incomplete - continue with next chunk
-        uploadedBytes = end;
-        updateProgress(uploadedBytes);
-        return false; // Not complete yet
-      } else if (response.status === 200 || response.status === 201) {
-        // Upload complete
-        uploadedBytes = file.size;
-        updateProgress(uploadedBytes);
-        return true; // Complete
-      } else if (response.status >= 500 && retryCount < maxRetries) {
-        // Server error - retry after delay
-        await new Promise(resolve => setTimeout(resolve, Math.min(1000 * Math.pow(2, retryCount), 10000)));
-        return uploadChunk(start, end, retryCount + 1);
-      } else {
-        throw new Error(`Upload failed with status ${response.status}: ${response.statusText}`);
+      // Upload chunks sequentially
+      while (uploadedBytes < file.size) {
+        if (opts?.signal?.aborted) {
+          return reject(new DOMException('Aborted', 'AbortError'));
+        }
+
+        const start = uploadedBytes;
+        const end = Math.min(start + chunkSize, file.size);
+        
+        const isComplete = await uploadChunk(start, end);
+        if (isComplete) {
+          break;
+        }
       }
+
+      resolve({ ok: true, status: 200, statusText: 'OK' });
     } catch (error: any) {
       if (error.name === 'AbortError') {
-        throw error;
-      }
-      
-      // Network error - retry after checking status
-      if (retryCount < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, Math.min(1000 * Math.pow(2, retryCount), 10000)));
-        
-        // Query upload status to see where we left off
-        try {
-          const currentBytes = await queryUploadStatus();
-          if (currentBytes >= end) {
-            // This chunk was already uploaded
-            uploadedBytes = end;
-            updateProgress(uploadedBytes);
-            return currentBytes >= file.size;
-          } else if (currentBytes > start) {
-            // Partial upload - retry from where we left off
-            return uploadChunk(currentBytes, end, retryCount + 1);
-          }
-        } catch (statusError) {
-          // If status query fails, retry the original chunk
-        }
-        
-        return uploadChunk(start, end, retryCount + 1);
-      }
-      
-      throw error;
-    }
-  };
-
-  try {
-    // Start uploading from the beginning
-    // (status query only used on retry after failure)
-    updateProgress(0);
-
-    // Upload chunks
-    while (uploadedBytes < file.size) {
-      if (opts?.signal?.aborted) {
-        throw new DOMException('Aborted', 'AbortError');
-      }
-
-      const start = uploadedBytes;
-      const end = Math.min(start + chunkSize, file.size);
-      
-      const isComplete = await uploadChunk(start, end);
-      if (isComplete) {
-        break;
+        reject(error);
+      } else {
+        reject(error);
       }
     }
-
-    return { ok: true, status: 200, statusText: 'OK' };
-  } catch (error: any) {
-    if (error.name === 'AbortError') {
-      throw error;
-    }
-    throw error;
-  }
+  });
 }
