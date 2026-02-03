@@ -433,9 +433,11 @@ export function uploadToGCSResumableWithProgress(
       etaSeconds: number; // seconds remaining (est.)
     }) => void;
     chunkSize?: number; // chunk size in bytes, default 5MB
+    maxRetries?: number; // max retry attempts per chunk, default 3
   }
 ): Promise<{ ok: boolean; status: number; statusText: string }> {
   const chunkSize = opts?.chunkSize || 5 * 1024 * 1024; // 5MB default
+  const maxRetries = opts?.maxRetries ?? 3;
   
   let uploadedBytes = 0;
   let lastTime = Date.now();
@@ -468,8 +470,50 @@ export function uploadToGCSResumableWithProgress(
     }
   };
 
-  // Upload a single chunk using XHR
-  const uploadChunk = (start: number, end: number): Promise<boolean> => {
+  // Query current upload status to support resumption
+  const queryUploadStatus = (): Promise<number> => {
+    return new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', uploadURL, true);
+      xhr.setRequestHeader('Content-Length', '0');
+      xhr.setRequestHeader('Content-Range', `bytes */${file.size}`);
+      xhr.timeout = 10000; // 10s timeout for status query
+
+      xhr.onreadystatechange = () => {
+        if (xhr.readyState === XMLHttpRequest.DONE) {
+          if (xhr.status === 308) {
+            // Resume incomplete - check Range header
+            const range = xhr.getResponseHeader('Range');
+            if (range) {
+              const match = range.match(/bytes=0-(\d+)/);
+              if (match) {
+                return resolve(parseInt(match[1], 10) + 1);
+              }
+            }
+            resolve(0);
+          } else if (xhr.status === 200 || xhr.status === 201) {
+            // Upload already complete
+            resolve(file.size);
+          } else {
+            // Can't determine status, start from beginning
+            resolve(0);
+          }
+        }
+      };
+
+      xhr.onerror = () => resolve(0);
+      xhr.ontimeout = () => resolve(0);
+      
+      try {
+        xhr.send();
+      } catch (e) {
+        resolve(0);
+      }
+    });
+  };
+
+  // Upload a single chunk using XHR with retry logic
+  const uploadChunk = (start: number, end: number, retryCount = 0): Promise<boolean> => {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       const chunk = file.slice(start, end);
@@ -497,6 +541,35 @@ export function uploadToGCSResumableWithProgress(
         }
       };
 
+      const handleError = async (errorMsg: string) => {
+        if (retryCount < maxRetries) {
+          // Wait with exponential backoff
+          const delay = Math.min(1000 * Math.pow(2, retryCount), 10000);
+          await new Promise(r => setTimeout(r, delay));
+          
+          // Query upload status to see where we should resume
+          try {
+            const currentBytes = await queryUploadStatus();
+            if (currentBytes >= end) {
+              // This chunk was already uploaded
+              uploadedBytes = end;
+              updateProgress(uploadedBytes);
+              return resolve(currentBytes >= file.size);
+            } else if (currentBytes > start) {
+              // Partial upload - retry from where we left off
+              return uploadChunk(currentBytes, end, retryCount + 1).then(resolve).catch(reject);
+            }
+          } catch (statusError) {
+            // If status query fails, retry the original chunk
+          }
+          
+          // Retry the chunk
+          return uploadChunk(start, end, retryCount + 1).then(resolve).catch(reject);
+        }
+        
+        reject(new Error(errorMsg));
+      };
+
       xhr.onreadystatechange = () => {
         if (xhr.readyState === XMLHttpRequest.DONE) {
           if (xhr.status === 308) {
@@ -515,23 +588,26 @@ export function uploadToGCSResumableWithProgress(
             updateProgress(uploadedBytes);
             resolve(true);
           } else if (xhr.status === 0) {
-            // Status 0 can mean CORS issue or network error, but if we've uploaded data, it might have succeeded
-            // Check if this is the last chunk
+            // Status 0 can mean CORS issue or network error
             if (end >= file.size) {
               // Last chunk, assume success since files are appearing in GCS
               uploadedBytes = file.size;
               updateProgress(uploadedBytes);
               resolve(true);
             } else {
-              reject(new Error('Network error during upload'));
+              // Network error - retry
+              handleError('Network error during upload');
             }
+          } else if (xhr.status >= 500) {
+            // Server error - retry
+            handleError(`Server error ${xhr.status}: ${xhr.statusText}`);
           } else {
             reject(new Error(`Upload failed with status ${xhr.status}: ${xhr.statusText}`));
           }
         }
       };
 
-      xhr.ontimeout = () => reject(new Error('Upload timed out'));
+      xhr.ontimeout = () => handleError('Upload timed out');
       xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'));
 
       try {
