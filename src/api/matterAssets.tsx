@@ -1,5 +1,6 @@
 import { getCookie } from "@/api/data";
 import type { DataResponse } from "@/api/data";
+import Upload from 'gcs-browser-upload';
 
 // Asset result shape mirrors the sample in pages/YouTubeAssets.tsx
 export interface MatterAssetOrg {
@@ -411,4 +412,93 @@ export function uploadToSignedUrlWithProgress(
       reject(e);
     }
   });
+}
+
+/**
+ * Upload a file to Google Cloud Storage using a resumable upload session URI.
+ * This function supports automatic retry and resumption in case of network failures.
+ */
+export async function uploadToGCSResumableWithProgress(
+  uploadURL: string,
+  file: File | Blob,
+  opts?: {
+    contentType?: string;
+    signal?: AbortSignal;
+    onProgress?: (info: {
+      loaded: number; // bytes sent
+      total: number;  // total bytes
+      percent: number; // 0-100
+      speedBps: number; // bytes/sec (smoothed)
+      etaSeconds: number; // seconds remaining (est.)
+    }) => void;
+    chunkSize?: number; // chunk size in bytes, must be multiple of 262144
+  }
+): Promise<{ ok: boolean; status: number; statusText: string }> {
+  // Convert Blob to File if needed
+  const fileToUpload = file instanceof File ? file : new File([file], 'upload', { type: opts?.contentType || 'application/octet-stream' });
+  
+  // Generate a unique ID for this upload
+  const uploadId = `upload-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  
+  let lastTime = Date.now();
+  let lastLoaded = 0;
+  let emaSpeed = 0;
+  let lastProgressTime = 0;
+
+  const upload = new Upload({
+    id: uploadId,
+    url: uploadURL,
+    file: fileToUpload,
+    chunkSize: opts?.chunkSize || 262144, // 256KB, must be multiple of 262144
+    contentType: opts?.contentType || fileToUpload.type || 'application/octet-stream',
+    onChunkUpload: (data) => {
+      const loaded = data.uploadedBytes;
+      const total = data.totalBytes;
+      const now = Date.now();
+      const dt = Math.max(1, now - lastTime) / 1000;
+      const dBytes = loaded - lastLoaded;
+      const instSpeed = dBytes / dt;
+      
+      emaSpeed = emaSpeed === 0 ? instSpeed : (0.2 * instSpeed + 0.8 * emaSpeed);
+      const remaining = Math.max(0, total - loaded);
+      const eta = emaSpeed > 0 ? remaining / emaSpeed : Infinity;
+
+      lastTime = now;
+      lastLoaded = loaded;
+
+      if (now - lastProgressTime >= 100 || loaded === total) {
+        lastProgressTime = now;
+        opts?.onProgress?.({
+          loaded,
+          total,
+          percent: Math.min(100, Math.max(0, (loaded / total) * 100)),
+          speedBps: emaSpeed,
+          etaSeconds: isFinite(eta) ? eta : 0,
+        });
+      }
+    }
+  });
+
+  // Handle abort signal
+  if (opts?.signal) {
+    if (opts.signal.aborted) {
+      upload.cancel();
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    opts.signal.addEventListener('abort', () => {
+      upload.cancel();
+    }, { once: true });
+  }
+
+  try {
+    await upload.start();
+    return { ok: true, status: 200, statusText: 'OK' };
+  } catch (error: any) {
+    // Check if it was aborted
+    if (opts?.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    // Handle other errors
+    throw error;
+  }
 }

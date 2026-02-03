@@ -2,7 +2,7 @@ import { UploadCloud, Video, Truck, Music, Info, X } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useBlocker, useNavigate } from 'react-router-dom';
 import { getCookie } from '@/api/data';
-import { uploadToSignedUrlWithProgress } from '@/api/matterAssets';
+import { uploadToGCSResumableWithProgress } from '@/api/matterAssets';
 import { getContentLibrary, type ContentLibraryItem, getSignedVideoDownload, deleteContentLibraryItem, updateContentLibraryItemName } from '@/api/contentLibrary';
 
 // Simple in-memory cache to avoid re-requesting signed URLs for previews
@@ -531,14 +531,14 @@ export default function ContentLibrary() {
 			if (!signedRes.ok) {
 				throw new Error('Failed to get signed upload URL');
 			}
-			const { signedURL, objectName, contentType } = await signedRes.json();
-			if (!signedURL || !objectName) {
-				throw new Error('Signed URL response missing required fields');
+			const { uploadURL, objectName, contentType } = await signedRes.json();
+			if (!uploadURL || !objectName) {
+				throw new Error('Upload URL response missing required fields');
 			}
 
-			// 2) Upload file with progress to GCS
+			// 2) Upload file with progress to GCS (resumable)
 			setStatus('Uploading…');
-			const putResult = await uploadToSignedUrlWithProgress(signedURL, file, {
+			const putResult = await uploadToGCSResumableWithProgress(uploadURL, file, {
 				contentType: contentType || file.type || 'application/octet-stream',
 				onProgress: (info) => setProgress(info.percent),
 			});
@@ -635,9 +635,9 @@ export default function ContentLibrary() {
 			});
 
 			if (!signedRes.ok) throw new Error('Failed to get upload URL');
-			const { signedURL, objectName, contentType } = await signedRes.json();
+			const { uploadURL, objectName, contentType } = await signedRes.json();
 
-			const res = await uploadToSignedUrlWithProgress(signedURL, file, {
+			const res = await uploadToGCSResumableWithProgress(uploadURL, file, {
 				contentType: contentType || file.type || 'application/octet-stream',
 				onProgress: (info) => setVisualProgress(info.percent),
 			});
@@ -683,9 +683,9 @@ export default function ContentLibrary() {
 			});
 
 			if (!signedRes.ok) throw new Error('Failed to get upload URL');
-			const { signedURL, objectName, contentType } = await signedRes.json();
+			const { uploadURL, objectName, contentType } = await signedRes.json();
 
-			const res = await uploadToSignedUrlWithProgress(signedURL, file, {
+			const res = await uploadToGCSResumableWithProgress(uploadURL, file, {
 				contentType: contentType || file.type || 'application/octet-stream',
 				onProgress: (info) => setAudioProgress(info.percent),
 			});

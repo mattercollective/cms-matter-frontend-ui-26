@@ -12,6 +12,7 @@
   "dependencies": {
     "clsx": "^2.1.1",
     "framer-motion": "^12.23.12",
+    "gcs-browser-upload": "^2.0.0",
     "lucide-react": "^0.542.0",
     "luxon": "^3.7.2",
     "react": "^19.1.1",
