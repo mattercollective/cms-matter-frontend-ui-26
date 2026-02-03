@@ -516,7 +516,6 @@ export async function uploadToGCSResumableWithProgress(
       const response = await fetch(uploadURL, {
         method: 'PUT',
         headers: {
-          'Content-Type': contentType,
           'Content-Range': contentRange,
         },
         body: chunk,
