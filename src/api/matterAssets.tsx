@@ -573,18 +573,11 @@ export async function uploadToGCSResumableWithProgress(
   };
 
   try {
-    // Check if there's a previous upload to resume
-    uploadedBytes = await queryUploadStatus();
-    
-    if (uploadedBytes >= file.size) {
-      // Already complete
-      updateProgress(file.size);
-      return { ok: true, status: 200, statusText: 'OK' };
-    }
+    // Start uploading from the beginning
+    // (status query only used on retry after failure)
+    updateProgress(0);
 
-    updateProgress(uploadedBytes);
-
-    // Upload remaining chunks
+    // Upload chunks
     while (uploadedBytes < file.size) {
       if (opts?.signal?.aborted) {
         throw new DOMException('Aborted', 'AbortError');
