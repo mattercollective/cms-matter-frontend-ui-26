@@ -497,23 +497,27 @@ export function uploadToGCSResumableWithProgress(
         }
       };
 
-      xhr.onload = () => {
-        if (xhr.status === 308) {
-          // Resume incomplete - continue with next chunk
-          uploadedBytes = end;
-          updateProgress(uploadedBytes);
-          resolve(false); // Not complete yet
-        } else if (xhr.status === 200 || xhr.status === 201) {
-          // Upload complete
-          uploadedBytes = file.size;
-          updateProgress(uploadedBytes);
-          resolve(true); // Complete
-        } else {
-          reject(new Error(`Upload failed with status ${xhr.status}: ${xhr.statusText}`));
+      xhr.onreadystatechange = () => {
+        if (xhr.readyState === XMLHttpRequest.DONE) {
+          if (xhr.status === 308) {
+            // Resume incomplete - continue with next chunk
+            uploadedBytes = end;
+            updateProgress(uploadedBytes);
+            resolve(false); // Not complete yet
+          } else if (xhr.status === 200 || xhr.status === 201) {
+            // Upload complete
+            uploadedBytes = file.size;
+            updateProgress(uploadedBytes);
+            resolve(true); // Complete
+          } else if (xhr.status === 0) {
+            // Network error
+            reject(new Error('Network error during upload'));
+          } else {
+            reject(new Error(`Upload failed with status ${xhr.status}: ${xhr.statusText}`));
+          }
         }
       };
 
-      xhr.onerror = () => reject(new Error('Network error during upload'));
       xhr.ontimeout = () => reject(new Error('Upload timed out'));
       xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'));
 
