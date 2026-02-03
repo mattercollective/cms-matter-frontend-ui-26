@@ -1,6 +1,5 @@
 import { getCookie } from "@/api/data";
 import type { DataResponse } from "@/api/data";
-import Upload from 'gcs-browser-upload';
 
 // Asset result shape mirrors the sample in pages/YouTubeAssets.tsx
 export interface MatterAssetOrg {
@@ -416,7 +415,8 @@ export function uploadToSignedUrlWithProgress(
 
 /**
  * Upload a file to Google Cloud Storage using a resumable upload session URI.
- * This function supports automatic retry and resumption in case of network failures.
+ * Implements the GCS resumable upload protocol with automatic retry and resumption.
+ * https://cloud.google.com/storage/docs/resumable-uploads
  */
 export async function uploadToGCSResumableWithProgress(
   uploadURL: string,
@@ -431,74 +431,169 @@ export async function uploadToGCSResumableWithProgress(
       speedBps: number; // bytes/sec (smoothed)
       etaSeconds: number; // seconds remaining (est.)
     }) => void;
-    chunkSize?: number; // chunk size in bytes, must be multiple of 262144
+    chunkSize?: number; // chunk size in bytes, default 5MB
+    maxRetries?: number; // max retry attempts per chunk, default 3
   }
 ): Promise<{ ok: boolean; status: number; statusText: string }> {
-  // Convert Blob to File if needed
-  const fileToUpload = file instanceof File ? file : new File([file], 'upload', { type: opts?.contentType || 'application/octet-stream' });
+  const chunkSize = opts?.chunkSize || 5 * 1024 * 1024; // 5MB default
+  const maxRetries = opts?.maxRetries ?? 3;
+  const contentType = opts?.contentType || (file instanceof File ? file.type : 'application/octet-stream') || 'application/octet-stream';
   
-  // Generate a unique ID for this upload
-  const uploadId = `upload-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-  
+  let uploadedBytes = 0;
   let lastTime = Date.now();
   let lastLoaded = 0;
   let emaSpeed = 0;
   let lastProgressTime = 0;
 
-  const upload = new Upload({
-    id: uploadId,
-    url: uploadURL,
-    file: fileToUpload,
-    chunkSize: opts?.chunkSize || 262144, // 256KB, must be multiple of 262144
-    contentType: opts?.contentType || fileToUpload.type || 'application/octet-stream',
-    onChunkUpload: (data) => {
-      const loaded = data.uploadedBytes;
-      const total = data.totalBytes;
-      const now = Date.now();
-      const dt = Math.max(1, now - lastTime) / 1000;
-      const dBytes = loaded - lastLoaded;
-      const instSpeed = dBytes / dt;
-      
-      emaSpeed = emaSpeed === 0 ? instSpeed : (0.2 * instSpeed + 0.8 * emaSpeed);
-      const remaining = Math.max(0, total - loaded);
-      const eta = emaSpeed > 0 ? remaining / emaSpeed : Infinity;
+  const updateProgress = (loaded: number) => {
+    const now = Date.now();
+    const dt = Math.max(1, now - lastTime) / 1000;
+    const dBytes = loaded - lastLoaded;
+    const instSpeed = dBytes / dt;
+    
+    emaSpeed = emaSpeed === 0 ? instSpeed : (0.2 * instSpeed + 0.8 * emaSpeed);
+    const remaining = Math.max(0, file.size - loaded);
+    const eta = emaSpeed > 0 ? remaining / emaSpeed : Infinity;
 
-      lastTime = now;
-      lastLoaded = loaded;
+    lastTime = now;
+    lastLoaded = loaded;
 
-      if (now - lastProgressTime >= 100 || loaded === total) {
-        lastProgressTime = now;
-        opts?.onProgress?.({
-          loaded,
-          total,
-          percent: Math.min(100, Math.max(0, (loaded / total) * 100)),
-          speedBps: emaSpeed,
-          etaSeconds: isFinite(eta) ? eta : 0,
-        });
+    if (now - lastProgressTime >= 100 || loaded === file.size) {
+      lastProgressTime = now;
+      opts?.onProgress?.({
+        loaded,
+        total: file.size,
+        percent: Math.min(100, Math.max(0, (loaded / file.size) * 100)),
+        speedBps: emaSpeed,
+        etaSeconds: isFinite(eta) ? eta : 0,
+      });
+    }
+  };
+
+  // Query current upload status to support resumption
+  const queryUploadStatus = async (): Promise<number> => {
+    const response = await fetch(uploadURL, {
+      method: 'PUT',
+      headers: {
+        'Content-Length': '0',
+        'Content-Range': `bytes */${file.size}`,
+      },
+      signal: opts?.signal,
+    });
+
+    if (response.status === 308) {
+      // Resume incomplete - check Range header
+      const range = response.headers.get('Range');
+      if (range) {
+        const match = range.match(/bytes=0-(\d+)/);
+        if (match) {
+          return parseInt(match[1], 10) + 1;
+        }
       }
+      return 0;
+    } else if (response.status === 200 || response.status === 201) {
+      // Upload complete
+      return file.size;
     }
-  });
+    return 0;
+  };
 
-  // Handle abort signal
-  if (opts?.signal) {
-    if (opts.signal.aborted) {
-      upload.cancel();
-      throw new DOMException('Aborted', 'AbortError');
-    }
-    opts.signal.addEventListener('abort', () => {
-      upload.cancel();
-    }, { once: true });
-  }
-
-  try {
-    await upload.start();
-    return { ok: true, status: 200, statusText: 'OK' };
-  } catch (error: any) {
-    // Check if it was aborted
+  // Upload a single chunk with retry logic
+  const uploadChunk = async (start: number, end: number, retryCount = 0): Promise<void> => {
     if (opts?.signal?.aborted) {
       throw new DOMException('Aborted', 'AbortError');
     }
-    // Handle other errors
+
+    const chunk = file.slice(start, end);
+    const contentRange = `bytes ${start}-${end - 1}/${file.size}`;
+
+    try {
+      const response = await fetch(uploadURL, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': contentType,
+          'Content-Range': contentRange,
+        },
+        body: chunk,
+        signal: opts?.signal,
+      });
+
+      if (response.status === 308) {
+        // Resume incomplete - continue with next chunk
+        uploadedBytes = end;
+        updateProgress(uploadedBytes);
+      } else if (response.status === 200 || response.status === 201) {
+        // Upload complete
+        uploadedBytes = file.size;
+        updateProgress(uploadedBytes);
+      } else if (response.status >= 500 && retryCount < maxRetries) {
+        // Server error - retry after delay
+        await new Promise(resolve => setTimeout(resolve, Math.min(1000 * Math.pow(2, retryCount), 10000)));
+        return uploadChunk(start, end, retryCount + 1);
+      } else {
+        throw new Error(`Upload failed with status ${response.status}: ${response.statusText}`);
+      }
+    } catch (error: any) {
+      if (error.name === 'AbortError') {
+        throw error;
+      }
+      
+      // Network error - retry after checking status
+      if (retryCount < maxRetries) {
+        await new Promise(resolve => setTimeout(resolve, Math.min(1000 * Math.pow(2, retryCount), 10000)));
+        
+        // Query upload status to see where we left off
+        try {
+          const currentBytes = await queryUploadStatus();
+          if (currentBytes >= end) {
+            // This chunk was already uploaded
+            uploadedBytes = end;
+            updateProgress(uploadedBytes);
+            return;
+          } else if (currentBytes > start) {
+            // Partial upload - retry from where we left off
+            return uploadChunk(currentBytes, end, retryCount + 1);
+          }
+        } catch (statusError) {
+          // If status query fails, retry the original chunk
+        }
+        
+        return uploadChunk(start, end, retryCount + 1);
+      }
+      
+      throw error;
+    }
+  };
+
+  try {
+    // Check if there's a previous upload to resume
+    uploadedBytes = await queryUploadStatus();
+    
+    if (uploadedBytes >= file.size) {
+      // Already complete
+      updateProgress(file.size);
+      return { ok: true, status: 200, statusText: 'OK' };
+    }
+
+    updateProgress(uploadedBytes);
+
+    // Upload remaining chunks
+    while (uploadedBytes < file.size) {
+      if (opts?.signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+
+      const start = uploadedBytes;
+      const end = Math.min(start + chunkSize, file.size);
+      
+      await uploadChunk(start, end);
+    }
+
+    return { ok: true, status: 200, statusText: 'OK' };
+  } catch (error: any) {
+    if (error.name === 'AbortError') {
+      throw error;
+    }
     throw error;
   }
 }
