@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Info, Package, Pencil, Loader2, X } from 'lucide-react';
-import { getVideoReleases, downloadVideoReleases, takedownVideoRelease, type VideoRelease } from '@/api/videoReleases';
+import { getVideoReleases, downloadVideoReleases, takedownVideoRelease, resendDeliveryVideoRelease, type VideoRelease } from '@/api/videoReleases';
 import { getUserChannels } from '@/api/channels';
 import { useToast } from '@/components/Toast';
 
@@ -94,7 +94,7 @@ function formatFileSize(bytes?: number): string {
 	if (bytes == null || bytes < 0) return 'N/A';
 	if (bytes === 0) return '0 B';
 	const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-	const k = 1024;
+	const k = 1000;
 	const i = Math.floor(Math.log(bytes) / Math.log(k));
 	const size = bytes / Math.pow(k, i);
 	return `${size.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
@@ -172,6 +172,7 @@ export default function UserReleases() {
 	const [showTakedownDialog, setShowTakedownDialog] = useState(false);
 	const [takedownReleaseId, setTakedownReleaseId] = useState<string | number | null>(null);
 	const [takingDown, setTakingDown] = useState(false);
+	const [redelivering, setRedelivering] = useState<Set<string | number>>(new Set());
 
 	const releasesDebounceRef = useRef<number | null>(null);
 	const pollingRef = useRef<number | null>(null);
@@ -359,6 +360,30 @@ export default function UserReleases() {
 		}
 	};
 
+	const handleRedeliver = async (release: VideoRelease) => {
+		const deliveryId = release.latest_delivery_id || release.id;
+		
+		setRedelivering(prev => new Set(prev).add(release.id));
+		try {
+			const res = await resendDeliveryVideoRelease(deliveryId);
+			if (res.ok) {
+				showToast('Redelivery initiated', 'success');
+				loadReleases(debouncedReleasesSearch);
+			} else {
+				showToast('Redelivery failed', 'error');
+			}
+		} catch (error) {
+			console.error('Redeliver error:', error);
+			showToast('Redelivery failed', 'error');
+		} finally {
+			setRedelivering(prev => {
+				const next = new Set(prev);
+				next.delete(release.id);
+				return next;
+			});
+		}
+	};
+
 	const monthYearOptions = generateMonthYearOptions();
 
 	const renderCountText = () => {
@@ -536,7 +561,7 @@ export default function UserReleases() {
 							className="inline-flex items-center justify-center gap-2 rounded-sm bg-zinc-900 px-5 py-3 text-xs font-bold uppercase tracking-widest text-white hover:bg-zinc-800 transition-colors"
 						>
 							<Package className="h-4 w-4" />
-							<span>Create Your First Delivery</span>
+							<span>Create A Delivery</span>
 						</button>
 						</div>
 					) : (
@@ -590,7 +615,7 @@ export default function UserReleases() {
 																				.map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
 																			.join(' ')}
 																	</span>
-																	{release.delivery_status_text.toLowerCase().includes('failure') && release.delivery_error_text && (
+																	{(release.delivery_status_text.toLowerCase().includes('failure') || release.delivery_status_text.toLowerCase().includes('error')) && release.delivery_error_text && (
 																		<div className="relative group/tooltip">
 																			<Info className="h-3.5 w-3.5 text-rose-500 cursor-help" />
 																			<div className="absolute left-full ml-2 top-1/2 -translate-y-1/2 hidden group-hover/tooltip:block z-50 pointer-events-none">
@@ -740,13 +765,34 @@ export default function UserReleases() {
 										</td>
 								<td className="px-4 py-4 align-top text-right">
 									<div className="flex flex-col items-end gap-2 opacity-60 group-hover:opacity-100 transition-opacity">
-										<button 
-											onClick={() => handleEdit(release.id)} 
-											className="inline-flex items-center gap-1.5 rounded-sm px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-										>
-											<Pencil className="h-3 w-3" />
-											Edit
-										</button>
+										{release.delivery_status_text?.toLowerCase() !== 'error' && (
+											<button 
+												onClick={() => handleEdit(release.id)} 
+												className="inline-flex items-center gap-1.5 rounded-sm px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+											>
+												<Pencil className="h-3 w-3" />
+												Edit
+											</button>
+										)}
+										{release.delivery_status_text?.toLowerCase() === 'error' && (
+											<button 
+												onClick={() => handleRedeliver(release)} 
+												disabled={redelivering.has(release.id)}
+												className="inline-flex items-center gap-1.5 rounded-sm px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-orange-600 hover:text-orange-500 hover:bg-orange-900/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+											>
+												{redelivering.has(release.id) ? (
+													<>
+														<Loader2 className="h-3 w-3 animate-spin" />
+														Resending...
+													</>
+												) : (
+													<>
+														<Package className="h-3 w-3" />
+														Redeliver
+													</>
+												)}
+											</button>
+										)}
 										<button 
 											onClick={() => handleTakedown(release.id)} 
 											className="rounded-sm px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-rose-700 hover:text-rose-500 hover:bg-rose-900/10 transition-colors"

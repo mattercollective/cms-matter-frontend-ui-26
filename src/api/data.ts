@@ -36,6 +36,9 @@ export interface OrganizationResult {
   base_split?: number;
   contract_base_id?: string | null;
   contract_base_matter_split?: number | null;
+  contract_base_pay_parent?: boolean | null;
+  payee_id?: string | null;
+  payee_name?: string | null;
 }
 
 export interface ProfileResult {

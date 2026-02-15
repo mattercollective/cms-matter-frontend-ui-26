@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, ShieldCheck, Mail, Copy, CheckCheck, Building2, Plus, Loader2, ChevronUp, X } from 'lucide-react';
+import { Search, ShieldCheck, Mail, Copy, CheckCheck, Building2, Plus, Loader2, ChevronUp, X, Clock } from 'lucide-react';
 import { getProfiles, createProfile, editProfile, deleteProfile, ProfileAccess, type ProfileOrder } from '@/api/profiles';
 import type { OrganizationResult } from '@/api/data';
 
@@ -62,6 +62,49 @@ export default function Users() {
   const editOrgDropdownPortalRef = useRef<HTMLDivElement>(null);
   const orgDropdownRef = useRef<HTMLDivElement>(null);
   const orgDropdownPortalRef = useRef<HTMLDivElement>(null);
+  // Last sign-in state
+  const [lastSignIns, setLastSignIns] = useState<Record<string, string | null>>({});
+  const [loadingSignIns, setLoadingSignIns] = useState(false);
+
+  // Fetch last sign-in for a specific user
+  const fetchLastSignIn = async (userId: string): Promise<string | null> => {
+    try {
+      const res = await fetch(`/api/admin/profiles/${userId}/last-sign-in`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      
+      if (res.ok) {
+        const timestamp = await res.json();
+        return timestamp || null;
+      }
+    } catch (e) {
+      console.error(`Failed to fetch last sign-in for user ${userId}:`, e);
+    }
+    return null;
+  };
+
+  // Fetch last sign-ins for all current users
+  const fetchAllLastSignIns = async (userList: UserRec[]) => {
+    if (userList.length === 0) return;
+    
+    setLoadingSignIns(true);
+    const results = await Promise.all(
+      userList.map(async (user) => ({
+        id: user.id,
+        lastSignIn: await fetchLastSignIn(user.id)
+      }))
+    );
+    
+    const signInMap: Record<string, string | null> = {};
+    results.forEach(({ id, lastSignIn }) => {
+      signInMap[id] = lastSignIn;
+    });
+    
+    setLastSignIns(signInMap);
+    setLoadingSignIns(false);
+  };
 
   useEffect(() => {
     if (debounceTimer.current) window.clearTimeout(debounceTimer.current);
@@ -82,11 +125,14 @@ export default function Users() {
         setError('Failed to load users');
         setUsers([]);
       } else {
-        setUsers(res.data.data || []);
+        const userData = res.data.data || [];
+        setUsers(userData);
         setCurrentPage(res.data.page);
         setTotalPages(res.data.total_pages);
         setPageSize(res.data.page_size);
         setTotal(res.data.total);
+        // Fetch last sign-in data for all users
+        fetchAllLastSignIns(userData);
       }
       setLoading(false);
     })();
@@ -102,11 +148,14 @@ export default function Users() {
       setError('Failed to load users');
       setUsers([]);
     } else {
-      setUsers(res.data.data || []);
+      const userData = res.data.data || [];
+      setUsers(userData);
       setCurrentPage(res.data.page);
       setTotalPages(res.data.total_pages);
       setPageSize(res.data.page_size);
       setTotal(res.data.total);
+      // Fetch last sign-in data for all users
+      fetchAllLastSignIns(userData);
     }
     setLoading(false);
   };
@@ -412,6 +461,7 @@ export default function Users() {
                     </button>
                   </th>
                   <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Organizations</th>
+                  <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Last Signin</th>
                   <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-widest text-zinc-400">Actions</th>
                 </tr>
               </thead>
@@ -457,6 +507,39 @@ export default function Users() {
                           </span>
                         ))}
                       </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-zinc-400">
+                      {loadingSignIns ? (
+                        <div className="flex items-center gap-1.5 text-zinc-500">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <span className="text-[11px]">Loading...</span>
+                        </div>
+                      ) : lastSignIns[u.id] ? (
+                        <div className="flex items-center gap-1.5">
+                          <Clock className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                          <div className="flex flex-col">
+                            <span className="text-[11px] text-zinc-300 font-medium">
+                              {new Date(lastSignIns[u.id]!).toLocaleDateString(undefined, { 
+                                month: 'short', 
+                                day: 'numeric', 
+                                year: 'numeric' 
+                              })}
+                            </span>
+                            <span className="text-[10px] text-zinc-500">
+                              {new Date(lastSignIns[u.id]!).toLocaleTimeString(undefined, { 
+                                hour: 'numeric', 
+                                minute: '2-digit',
+                                hour12: true 
+                              })}
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <Clock className="h-3.5 w-3.5 shrink-0 text-zinc-700" />
+                          <span className="text-[11px] text-zinc-600 italic">Never signed in</span>
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-2 justify-end opacity-0 group-hover:opacity-100 transition-opacity">
@@ -554,11 +637,14 @@ export default function Users() {
                   const access = roleFilter === 'admin' ? ProfileAccess.Admin : roleFilter === 'normal' ? ProfileAccess.Normal : undefined;
                   const refreshed = await getProfiles(debouncedSearch, access, order, 1);
                   if (refreshed.ok && refreshed.data) {
-                    setUsers(refreshed.data.data || []);
+                    const userData = refreshed.data.data || [];
+                    setUsers(userData);
                     setCurrentPage(refreshed.data.page);
                     setTotalPages(refreshed.data.total_pages);
                     setPageSize(refreshed.data.page_size);
                     setTotal(refreshed.data.total);
+                    // Fetch last sign-in data for all users
+                    fetchAllLastSignIns(userData);
                   }
                   setShowCreate(false);
                 } catch (err: any) {
@@ -848,11 +934,14 @@ export default function Users() {
                   const access = roleFilter === 'admin' ? ProfileAccess.Admin : roleFilter === 'normal' ? ProfileAccess.Normal : undefined;
                   const refreshed = await getProfiles(debouncedSearch, access, order, currentPage);
                   if (refreshed.ok && refreshed.data) {
-                    setUsers(refreshed.data.data || []);
+                    const userData = refreshed.data.data || [];
+                    setUsers(userData);
                     setCurrentPage(refreshed.data.page);
                     setTotalPages(refreshed.data.total_pages);
                     setPageSize(refreshed.data.page_size);
                     setTotal(refreshed.data.total);
+                    // Fetch last sign-in data for all users
+                    fetchAllLastSignIns(userData);
                   }
                   closeEditModal();
                   setEditTarget(null);

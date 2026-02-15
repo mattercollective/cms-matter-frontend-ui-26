@@ -296,12 +296,12 @@ export default function YouTubeAssets() {
       return;
     }
     try {
-      // 1) fetch signed URL (before prompting file so we fail fast)
+      // 1) fetch upload URL (before prompting file so we fail fast)
       const resp = await getSignedUrlForBulkMatterAssetsUpdate();
-      if (!resp.ok || !resp.data || typeof resp.data.signedURL !== 'string') {
+      if (!resp.ok || !resp.data || typeof resp.data.uploadURL !== 'string') {
         throw new Error('Failed to get upload URL');
       }
-      const signedURL = resp.data.signedURL;
+      const uploadURL = resp.data.uploadURL;
 
       // 2) prompt for file selection
       const file = await new Promise<File | null>((resolve) => {
@@ -335,13 +335,13 @@ export default function YouTubeAssets() {
       });
       if (!file) return; // user canceled
 
-      // 3) upload with progress (single PUT with granular progress)
+      // 3) upload with progress using resumable upload
       setUploading(true);
       setUploadProgress({ loaded: 0, total: file.size, percent: 0, speedBps: 0, etaSeconds: 0 });
       const controller = new AbortController();
       uploadAbortRef.current = controller;
 
-      const res = await uploadToSignedUrlWithProgress(signedURL, file, {
+      const res = await uploadToSignedUrlWithProgress(uploadURL, file, {
         signal: controller.signal,
         contentType: 'application/octet-stream',
         onProgress: (info) => {
@@ -446,15 +446,14 @@ export default function YouTubeAssets() {
     if (reqId === activeRequestRef.current) setLoading(false);
   }, [debouncedSearch, selectedOrgId, activeTab]);
 
-  React.useEffect(() => {
-    (async () => {
-      await fetchAssets();
-    })();
-    return () => {};
-  }, [fetchAssets]);
-
   // when debouncedSearch changes, reset page and totals, then fetch
+  // Skip on initial mount since selectedOrgId/activeTab effect handles initial load
+  const isInitialMount = React.useRef(true);
   React.useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
     setPageNumber(1);
     setInitialTotal(null);
     setPrevCursor(null);

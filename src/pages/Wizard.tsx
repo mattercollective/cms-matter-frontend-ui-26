@@ -8,6 +8,7 @@ import { getTerritories, getVisibilityModes, getGenres, getParentalWarnings } fr
 import { createVideoRelease, type VideoReleasePayload } from '@/api/videoReleases';
 import { useToast } from '@/components/Toast';
 import { getCookie } from '@/api/data';
+import { uploadToSignedUrlWithProgress } from '@/api/matterAssets';
 
 /* eslint-disable @typescript-eslint/no-unused-vars */
 
@@ -342,7 +343,7 @@ export default function Wizard() {
 		setThumbnailUploading(true);
 
 		try {
-			// Get signed URL
+			// Get upload URL
 			const csrf = getCookie('csrf');
 			const signedUrlRes = await fetch('/api/signed-url/thumbnails', {
 				method: 'POST',
@@ -361,23 +362,19 @@ export default function Wizard() {
 			}
 
 			const signedUrlData = await signedUrlRes.json();
-			const signedURL = signedUrlData?.signedURL || signedUrlData?.data?.signedURL;
+			const uploadURL = signedUrlData?.uploadURL || signedUrlData?.data?.uploadURL;
 			const objectName = signedUrlData?.objectName || signedUrlData?.data?.objectName;
 			const contentType = signedUrlData?.contentType || signedUrlData?.data?.contentType;
 
-			if (!signedURL) {
+			if (!uploadURL || !objectName) {
 				setThumbnailError('Invalid upload URL received');
 				setThumbnailUploading(false);
 				return;
 			}
 
-			// Upload file to signed URL
-			const uploadRes = await fetch(signedURL, {
-				method: 'PUT',
-				headers: {
-					'Content-Type': contentType || file.type || 'image/jpeg',
-				},
-				body: file,
+			// Upload file using resumable upload
+			const uploadRes = await uploadToSignedUrlWithProgress(uploadURL, file, {
+				contentType: contentType || file.type || 'image/jpeg',
 			});
 
 			if (!uploadRes.ok) {
@@ -387,14 +384,12 @@ export default function Wizard() {
 			}
 
 			// Save objectName and get preview URL
-			if (objectName) {
-				setThumbnailObjectName(objectName);
-				
-				// Get signed download URL for preview
-				const previewRes = await getSignedVideoDownload(objectName);
-				if (previewRes.ok && previewRes.data?.signedURL) {
-					setThumbnailPreviewUrl(previewRes.data.signedURL);
-				}
+			setThumbnailObjectName(objectName);
+			
+			// Get signed download URL for preview
+			const previewRes = await getSignedVideoDownload(objectName);
+			if (previewRes.ok && previewRes.data?.signedURL) {
+				setThumbnailPreviewUrl(previewRes.data.signedURL);
 			}
 
 			showToast('Thumbnail uploaded successfully', 'success');
@@ -1900,7 +1895,7 @@ export default function Wizard() {
 											<div className="relative group inline-flex">
 												<Info className="h-3 w-3 text-zinc-500 cursor-help" />
 												<div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 bg-black border border-zinc-800 text-white text-xs rounded-sm shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-10 normal-case w-96 text-center">
-													Indicate whether or not the video is intentionally directed at a children audience. Videos marked as "Made for Kids" use contextual ads rather than personalized ones to protect children's privacy, which often results in significantly lower revenue. Choosing "Not Made for Kids" simply means your primary audience is not children—it doesn't imply your content is inappropriate, but rather that it is intended for a general or mature audience.
+													Indicate whether or not the video is intentionally directed at a children audience. Videos marked as "Made for Kids" use contextual ads rather than personalized ones to protect children's privacy, which often results in significantly lower revenue. Leaving "Made for Kids" unselected simply means your primary audience is not children — it doesn't imply your content is inappropriate.
 													<div className="absolute right-full top-1/2 -translate-y-1/2 -mr-1 border-4 border-transparent border-r-zinc-800"></div>
 												</div>
 											</div>

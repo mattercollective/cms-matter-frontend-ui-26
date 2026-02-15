@@ -2,15 +2,28 @@ import { UploadCloud, Video, Truck, Music, Info, X } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useBlocker, useNavigate } from 'react-router-dom';
 import { getCookie } from '@/api/data';
-import { uploadToGCSResumableWithProgress } from '@/api/matterAssets';
+import { uploadToSignedUrlWithProgress } from '@/api/matterAssets';
 import { getContentLibrary, type ContentLibraryItem, getSignedVideoDownload, deleteContentLibraryItem, updateContentLibraryItemName } from '@/api/contentLibrary';
 
 // Simple in-memory cache to avoid re-requesting signed URLs for previews
-const videoUrlCache = new Map<string, string>();
+const videoUrlCache = new Map<string, { url: string; timestamp: number }>();
+const pendingRequests = new Map<string, Promise<any>>();
+const CACHE_DURATION = 50 * 60 * 1000; // 50 minutes (GCS URLs valid for 1 hour, use with buffer)
 
 const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: string }) {
-	const [url, setUrl] = useState<string | null>(() => videoUrlCache.get(filepath) || null);
-	const [loading, setLoading] = useState<boolean>(() => !videoUrlCache.has(filepath));
+	const getCachedUrl = (fp: string) => {
+		const cached = videoUrlCache.get(fp);
+		if (!cached) return null;
+		// Check if cache is still valid (within 50 minutes)
+		if (Date.now() - cached.timestamp > CACHE_DURATION) {
+			videoUrlCache.delete(fp);
+			return null;
+		}
+		return cached.url;
+	};
+
+	const [url, setUrl] = useState<string | null>(() => getCachedUrl(filepath));
+	const [loading, setLoading] = useState<boolean>(() => !getCachedUrl(filepath));
 	const [err, setErr] = useState<string | null>(null);
 	const [videoReady, setVideoReady] = useState<boolean>(false);
 	const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -20,7 +33,7 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 	useEffect(() => {
 		let isMounted = true;
 		
-		const cached = videoUrlCache.get(filepath);
+		const cached = getCachedUrl(filepath);
 		if (cached) {
 			setUrl(cached);
 			setLoading(false);
@@ -40,14 +53,46 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 			abortControllerRef.current = new AbortController();
 			
 			try {
-				const res = await getSignedVideoDownload(filepath);
+				// Check if there's already a pending request for this filepath
+				let requestPromise = pendingRequests.get(filepath);
+				
+				if (!requestPromise) {
+					// Create new request with retry logic
+					requestPromise = (async () => {
+						let lastError;
+						for (let attempt = 0; attempt < 3; attempt++) {
+							if (attempt > 0) {
+								// Wait before retry: 1s, then 2s
+								await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+							}
+							try {
+								const res = await getSignedVideoDownload(filepath);
+								if (res.ok && res.data?.signedURL) {
+									return res;
+								}
+								lastError = res;
+							} catch (err) {
+								lastError = err;
+							}
+						}
+						return lastError;
+					})();
+					pendingRequests.set(filepath, requestPromise);
+					
+					// Clean up pending request after it completes
+					requestPromise.finally(() => {
+						pendingRequests.delete(filepath);
+					});
+				}
+				
+				const res = await requestPromise;
 				
 				if (!isMounted) return;
 				
-				if (res.ok && res.data?.signedURL) {
+				if (res?.ok && res?.data?.signedURL) {
 					const signedURL = res.data.signedURL;
-					// Cache the URL immediately - let the video element handle playability
-					videoUrlCache.set(filepath, signedURL);
+					// Cache the URL with timestamp
+					videoUrlCache.set(filepath, { url: signedURL, timestamp: Date.now() });
 					setUrl(signedURL);
 				} else {
 					setErr('Failed to load preview');
@@ -95,7 +140,7 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 		}
 		
 		// Show user-friendly message for genuine errors
-		setErr('Unable to play video likely due to codec issues within this browser. Don\'t worry, you can still deliver this video.');
+		setErr('Unable to preview video at this time. Don\'t worry, you can still deliver this video.');
 		
 		// Don't remove from cache - it might work on next render
 	}, []);
@@ -127,9 +172,9 @@ const VideoPreview = React.memo(function VideoPreview({ filepath }: { filepath: 
 								videoReady ? 'opacity-100' : 'opacity-0 absolute'
 							}`}
 							controls
-							preload="metadata"
+							preload="auto"
 							playsInline
-							src={`${url}#t=0.001`}
+							src={url}
 							onError={handleVideoError}
 							onLoadedMetadata={handleLoadedMetadata}
 						/>
@@ -314,13 +359,12 @@ export default function ContentLibrary() {
 		if (bytes == null || bytes < 0) return 'N/A';
 		if (bytes === 0) return '0 B';
 		const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-		const k = 1024;
+		const k = 1000; // Use decimal (SI) units for MB/GB/TB
 		const i = Math.floor(Math.log(bytes) / Math.log(k));
 		const size = bytes / Math.pow(k, i);
 		return `${size.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
 	}, []);
 
-	const PAGE_SIZE = 10;
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
 	const activeParamsRef = useRef<{q?: string, order?: string, cursor?: string, dir?: 'next' | 'prev'}>({});
 	const [uploading, setUploading] = useState(false);
@@ -338,9 +382,19 @@ export default function ContentLibrary() {
   const debounceRef = useRef<number | null>(null);
 	const [nextCursor, setNextCursor] = useState<string | null>(null);
 	const [prevCursor, setPrevCursor] = useState<string | null>(null);
-	const [totalStr, setTotalStr] = useState<string | null>(null);
-	const [pageNumber, setPageNumber] = useState(1);
-	const [initialTotal, setInitialTotal] = useState<number | null>(null);
+	const [totalCount, setTotalCount] = useState<number | null>(null);
+	const [rangeStart, setRangeStart] = useState<number>(1);
+	const [rangeEnd, setRangeEnd] = useState<number>(0);
+
+	// Refs to track current state for loadItems callback
+	const rangeStartRef = useRef(rangeStart);
+	const rangeEndRef = useRef(rangeEnd);
+	const totalCountRef = useRef(totalCount);
+
+	useEffect(() => { rangeStartRef.current = rangeStart; }, [rangeStart]);
+	useEffect(() => { rangeEndRef.current = rangeEnd; }, [rangeEnd]);
+	useEffect(() => { totalCountRef.current = totalCount; }, [totalCount]);
+
   const [deletingIds, setDeletingIds] = useState<Set<string | number>>(new Set());
 	const [renameOpen, setRenameOpen] = useState(false);
 	const [renameTarget, setRenameTarget] = useState<ContentLibraryItem | null>(null);
@@ -392,10 +446,27 @@ export default function ContentLibrary() {
 		return () => window.removeEventListener('error', handleMediaError, true);
 	}, []);
 
-	// Block navigation when upload is in progress
-	const blocker = useBlocker(uploading);
+	// Block navigation when any upload is in progress
+	const blocker = useBlocker(uploading || visualUploading || audioUploading);
 
-	const loadItems = useCallback(async (q?: string, order?: string, cursor?: string, dir?: 'next' | 'prev') => {
+	// Block browser navigation (back button, refresh, close tab) when upload is in progress
+	useEffect(() => {
+		const isUploading = uploading || visualUploading || audioUploading;
+		
+		if (isUploading) {
+			const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+				e.preventDefault();
+				// Modern browsers ignore custom messages, but setting returnValue triggers the dialog
+				e.returnValue = '';
+				return '';
+			};
+
+			window.addEventListener('beforeunload', handleBeforeUnload);
+			return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+		}
+	}, [uploading, visualUploading, audioUploading]);
+
+	const loadItems = useCallback(async (q?: string, order?: string, cursor?: string, dir?: 'next' | 'prev', reload: boolean = false) => {
 		activeParamsRef.current = { q, order, cursor, dir };
 		setLoadingItems(true);
 		setItemsError(null);
@@ -403,27 +474,73 @@ export default function ContentLibrary() {
 		const res = await getContentLibrary(q, order, method, cursor, dir);
 		if (res.ok && res.data) {
 			const data = res.data;
+			const newItems = data.data || [];
+			const dataCount = newItems.length;
+			
 			setItems(prev => {
-				const next = data.data || [];
-				if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
-				return next;
+				if (JSON.stringify(prev) === JSON.stringify(newItems)) return prev;
+				return newItems;
 			});
+			
 			setNextCursor(prev => data.next === prev ? prev : (data.next || null));
 			setPrevCursor(prev => data.prev === prev ? prev : (data.prev || null));
-			const t = typeof data.total === 'string' ? data.total : null;
-			setTotalStr(prev => prev === t ? prev : t);
-			// Persist the first numeric total we can parse (e.g., "0-9/13" -> 13)
-			if (t) {
-				const match = /\/(\d+)/.exec(t);
-				const parsed = match ? parseInt(match[1], 10) : NaN;
-				if (!Number.isNaN(parsed)) {
-					setInitialTotal(prev => (prev == null ? parsed : prev));
+			
+			// Extract total from API response (format: "0-10/32")
+			const totalStr = typeof data.total === 'string' ? data.total : null;
+			let parsedTotal: number | null = null;
+			if (totalStr) {
+				const match = /\/(\d+)/.exec(totalStr);
+				if (match) {
+					const parsed = parseInt(match[1], 10);
+					if (!Number.isNaN(parsed)) {
+						parsedTotal = parsed;
+						// Only set total on first page load or when it changes
+						setTotalCount(prev => (prev == null || !cursor) ? parsed : prev);
+					}
+				}
+			}
+
+			// Update range based on direction and actual data count
+			if (!reload) {
+				if (!cursor) {
+					// First page - reset to 1-based indexing
+					const newStart = dataCount > 0 ? 1 : 0;
+					const newEnd = dataCount;
+					setRangeStart(newStart);
+					setRangeEnd(newEnd);
+					console.log('[Pagination] Page loaded:', { dir: 'initial', rangeStart: newStart, rangeEnd: newEnd, totalCount: parsedTotal });
+				} else if (dir === 'next') {
+					// Moving forward - calculate based on current ref values
+					const currentEnd = rangeEndRef.current;
+					const newStart = currentEnd + 1;
+					const newEnd = currentEnd + dataCount;
+					
+					setRangeStart(newStart);
+					setRangeEnd(newEnd);
+					
+					// Use parsedTotal if available, otherwise fall back to ref
+					const currentTotal = totalCountRef.current;
+					console.log('[Pagination] Page loaded:', { dir: 'next', rangeStart: newStart, rangeEnd: newEnd, totalCount: currentTotal });
+				} else if (dir === 'prev') {
+					// Moving backward
+					const currentStart = rangeStartRef.current;
+					
+					const newStart = Math.max(1, currentStart - dataCount);
+					const newEnd = Math.max(dataCount, currentStart - 1);
+					
+					setRangeStart(newStart);
+					setRangeEnd(newEnd);
+					
+					const currentTotal = totalCountRef.current;
+					console.log('[Pagination] Page loaded:', { dir: 'prev', rangeStart: newStart, rangeEnd: newEnd, totalCount: currentTotal });
 				}
 			}
 		} else {
 			setItems([]);
 			setItemsError('Failed to load content');
-			setTotalStr(null);
+			setTotalCount(null);
+			setRangeStart(0);
+			setRangeEnd(0);
 		}
 		setLoadingItems(false);
 	}, []);
@@ -444,14 +561,15 @@ export default function ContentLibrary() {
 					setNextCursor(prev => data.next === prev ? prev : (data.next || null));
 					setPrevCursor(prev => data.prev === prev ? prev : (data.prev || null));
 					
-					const t = typeof data.total === 'string' ? data.total : null;
-					setTotalStr(prev => prev === t ? prev : t);
-					
-					if (t) {
-						const match = /\/(\d+)/.exec(t);
-						const parsed = match ? parseInt(match[1], 10) : NaN;
-						if (!Number.isNaN(parsed)) {
-							setInitialTotal(prev => (prev === parsed ? prev : parsed));
+					// Update total if available
+					const totalStr = typeof data.total === 'string' ? data.total : null;
+					if (totalStr) {
+						const match = /\/(\d+)/.exec(totalStr);
+						if (match) {
+							const parsed = parseInt(match[1], 10);
+							if (!Number.isNaN(parsed)) {
+								setTotalCount(prev => (prev === parsed ? prev : parsed));
+							}
 						}
 					}
 				}
@@ -480,9 +598,12 @@ export default function ContentLibrary() {
 				: monthYearFilter;
 		}
 		
-		// Reset pagination when search or filter changes
-		setPageNumber(1);
-		setInitialTotal(null);
+		// Reset pagination tracking when search or filter changes
+		setTotalCount(null);
+		setRangeStart(1);
+		setRangeEnd(0);
+		setNextCursor(null);
+		setPrevCursor(null);
 		loadItems(searchQuery, orderBy);
 	}, [debouncedSearch, selectedMonthYear, orderBy, loadItems]);
 
@@ -531,29 +652,36 @@ export default function ContentLibrary() {
 			if (!signedRes.ok) {
 				throw new Error('Failed to get signed upload URL');
 			}
-			const { uploadURL, objectName, contentType } = await signedRes.json();
+			const { uploadURL, objectName, contentType: _contentType } = await signedRes.json();
 			if (!uploadURL || !objectName) {
 				throw new Error('Upload URL response missing required fields');
 			}
 
 			// 2) Upload file with progress to GCS (resumable)
 			setStatus('Uploading…');
-			const putResult = await uploadToGCSResumableWithProgress(uploadURL, file, {
-				contentType: contentType || file.type || 'application/octet-stream',
+			const putResult = await uploadToSignedUrlWithProgress(uploadURL, file, {
+				contentType: _contentType || file.type || 'application/octet-stream',
 				onProgress: (info) => setProgress(info.percent),
 			});
 			if (!putResult.ok) {
 				throw new Error(`Upload failed (${putResult.status} ${putResult.statusText})`);
 			}
 
-			// 3) Notify backend the content is available
+			// 3) Refresh CSRF token before finalizing (in case upload took a long time)
 			setStatus('Finalizing…');
+			await fetch('/api/auth/me', {
+				method: 'GET',
+				credentials: 'include',
+			});
+			const freshCsrf = getCookie('csrf');
+
+			// 4) Notify backend the content is available
 			const finalizeRes = await fetch('/api/content-library', {
 				method: 'POST',
 				credentials: 'include',
 				headers: {
 					'Content-Type': 'application/json',
-					...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+					...(freshCsrf ? { 'X-CSRF-Token': freshCsrf } : {}),
 				},
 				body: JSON.stringify({ 
 					filepath: objectName, 
@@ -566,9 +694,16 @@ export default function ContentLibrary() {
 
 		setProgress(100);
 		setStatus('Upload complete');
+		// Small delay to allow backend processing, especially for large videos
+		await new Promise(resolve => setTimeout(resolve, 1500));
+		// Clear video URL cache to force fresh signed URLs
+		videoUrlCache.clear();
 		// refresh list and reset pagination to show new item
-		setPageNumber(1);
-		setInitialTotal(null);
+		setTotalCount(null);
+		setRangeStart(1);
+		setRangeEnd(0);
+		setNextCursor(null);
+		setPrevCursor(null);
 		await loadItems(debouncedSearch, orderBy);
 	} catch (err: any) {
 			const errorMessage = err?.message || 'Unexpected error';
@@ -635,16 +770,16 @@ export default function ContentLibrary() {
 			});
 
 			if (!signedRes.ok) throw new Error('Failed to get upload URL');
-			const { uploadURL, objectName, contentType } = await signedRes.json();
+			const { uploadURL, objectName, contentType: _contentType } = await signedRes.json();
 
-			const res = await uploadToGCSResumableWithProgress(uploadURL, file, {
-				contentType: contentType || file.type || 'application/octet-stream',
-				onProgress: (info) => setVisualProgress(info.percent),
-			});
+			const res = await uploadToSignedUrlWithProgress(uploadURL, file, {
+					contentType: _contentType || file.type || 'application/octet-stream',
+					onProgress: (info) => setVisualProgress(info.percent),
+				});
 
-			if (!res.ok) {
-				throw new Error(`Upload failed (${res.status} ${res.statusText})`);
-			}
+				if (!res.ok) {
+					throw new Error(`Upload failed (${res.status} ${res.statusText})`);
+				}
 
 			setVisualObjectName(objectName);
 		} catch (err: any) {
@@ -685,7 +820,7 @@ export default function ContentLibrary() {
 			if (!signedRes.ok) throw new Error('Failed to get upload URL');
 			const { uploadURL, objectName, contentType } = await signedRes.json();
 
-			const res = await uploadToGCSResumableWithProgress(uploadURL, file, {
+		const res = await uploadToSignedUrlWithProgress(uploadURL, file, {
 				contentType: contentType || file.type || 'application/octet-stream',
 				onProgress: (info) => setAudioProgress(info.percent),
 			});
@@ -757,8 +892,11 @@ export default function ContentLibrary() {
 			
 			// Reload items if creation was successful
 			if (wasSuccess) {
-				setPageNumber(1);
-				setInitialTotal(null);
+				setTotalCount(null);
+				setRangeStart(1);
+				setRangeEnd(0);
+				setNextCursor(null);
+				setPrevCursor(null);
 				let searchQuery = debouncedSearch;
 				if (selectedMonthYear && selectedMonthYear !== 'all') {
 					const [year, month] = selectedMonthYear.split('-');
@@ -777,16 +915,83 @@ export default function ContentLibrary() {
 	try {
 		const res = await deleteContentLibraryItem(id);
 		if (res.ok) {
-			// Reset pagination and reload to update counts
-			setPageNumber(1);
-			setInitialTotal(null);
+			// Clear video URL cache to force fresh signed URLs
+			videoUrlCache.clear();
+			// Reload current page (maintain pagination state)
+			const { cursor, dir } = activeParamsRef.current;
 			let searchQuery = debouncedSearch;
 			if (selectedMonthYear && selectedMonthYear !== 'all') {
 				const [year, month] = selectedMonthYear.split('-');
 				const monthYearFilter = `month:${month} year:${year}`;
 				searchQuery = searchQuery ? `${searchQuery} ${monthYearFilter}` : monthYearFilter;
 			}
-			await loadItems(searchQuery, orderBy);
+			
+			// Subtract from totalCount
+			if (dir === 'next') {
+				setTotalCount(prev => {
+					const newTotal = prev != null ? Math.max(0, prev - 1) : null;
+					totalCountRef.current = newTotal;
+					return newTotal;
+				});
+			} else if (dir === 'prev') {
+				setTotalCount(prev => {
+					const newTotal = prev != null ? Math.max(0, prev - 1) : null;
+					totalCountRef.current = newTotal;
+					return newTotal;
+				});
+				setRangeStart(prev => Math.max(1, prev - 1));
+				setRangeEnd(prev => Math.max(0, prev - 1));
+
+				// Update refs immediately to keep sync
+				rangeStartRef.current = Math.max(1, rangeStartRef.current - 1);
+				rangeEndRef.current = Math.max(0, rangeEndRef.current - 1);
+			}
+
+			// If we just deleted the last item on the page and we came via "next",
+			// we should go back to the previous page instead of showing an empty page
+			const shouldGoBack = items.length === 1 && dir === 'next';
+			const shouldReset = items.length === 1 && dir === 'prev';
+			let loadCursor = cursor;
+			let loadDir = dir;
+			let doReload = true;
+
+			if (shouldGoBack && prevCursor) {
+				loadCursor = prevCursor;
+				loadDir = 'prev';
+				doReload = false; // Allow range update for the previous page
+			} else if (shouldReset) {
+				loadCursor = undefined;
+				loadDir = undefined;
+				doReload = false; // Allow range update for the new page (first page)
+			}
+			
+			await loadItems(searchQuery, orderBy, loadCursor, loadDir, doReload);
+			
+			// After loading, check if current page is now empty/invalid or if range exceeds total
+			setTimeout(() => {
+				// If we're on an empty page that's not the first page, go back to first page
+				if (items.length === 0 && rangeStart > 1) {
+					setTotalCount(null);
+					setRangeStart(1);
+					setRangeEnd(0);
+					setNextCursor(null);
+					setPrevCursor(null);
+					loadItems(searchQuery, orderBy);
+				} else {
+					// If on last page and rangeEnd exceeds total after deletion, adjust rangeEnd
+					setTotalCount(prevTotal => {
+						if (prevTotal != null && dir === 'next') {
+							setRangeEnd(prevEnd => {
+								if (prevEnd > prevTotal) {
+									return prevTotal;
+								}
+								return prevEnd;
+							});
+						}
+						return prevTotal;
+					});
+				}
+			}, 100);
 			return true;
 		} else {
 			setItemsError('Failed to delete item because it is associated with a YouTube delivery.');
@@ -802,7 +1007,7 @@ export default function ContentLibrary() {
 			return next;
 		});
 	}
-	}, [debouncedSearch, selectedMonthYear, orderBy, loadItems]);		const openDelete = useCallback((item: ContentLibraryItem) => {
+	}, [debouncedSearch, selectedMonthYear, orderBy, loadItems, rangeStart, items.length, prevCursor]);		const openDelete = useCallback((item: ContentLibraryItem) => {
 			setDeleteTarget(item);
 			setDeleteError(null);
 			setDeletingConfirm(false);
@@ -878,7 +1083,6 @@ export default function ContentLibrary() {
 				const monthYearFilter = `month:${month} year:${year}`;
 				searchQuery = searchQuery ? `${searchQuery} ${monthYearFilter}` : monthYearFilter;
 			}
-			setPageNumber(p => Math.max(1, p - 1));
 			loadItems(searchQuery, orderBy, prevCursor, 'prev');
 		}
 	};
@@ -890,7 +1094,6 @@ export default function ContentLibrary() {
 				const monthYearFilter = `month:${month} year:${year}`;
 				searchQuery = searchQuery ? `${searchQuery} ${monthYearFilter}` : monthYearFilter;
 			}
-			setPageNumber(p => p + 1);
 			loadItems(searchQuery, orderBy, nextCursor, 'next');
 		}
 	};
@@ -919,18 +1122,26 @@ export default function ContentLibrary() {
 	const renderCountText = () => {
 		if (loadingItems) return 'Loading…';
 		const rows = Array.isArray(items) ? items : [];
-		if (initialTotal != null) {
-			const startIdx = (pageNumber - 1) * PAGE_SIZE + 1;
-			const endIdx = Math.min(startIdx + Math.max(rows.length, 1) - 1, initialTotal);
-			const suffix = initialTotal === 1 ? 'estimated item' : 'estimated items';
-			return `Showing ${startIdx}-${endIdx} of ${initialTotal} ${suffix}`;
+		
+		// If we have both range and total, show the full range display
+		if (totalCount != null && rangeEnd > 0) {
+			if (rows.length === 0) {
+				if (totalCount === 0) {
+					return '0 estimated items';
+				}
+				// We're on a page with no items but items exist elsewhere
+				const suffix = totalCount === 1 ? 'estimated item' : 'estimated items';
+				return `0 of ${totalCount} ${suffix}`;
+			}
+			
+			// Display current range based on tracked positions
+			const displayStart = rangeStart;
+			const displayEnd = rangeEnd;
+			const suffix = totalCount === 1 ? 'estimated item' : 'estimated items';
+			return `Showing ${displayStart}-${displayEnd} of ${totalCount} ${suffix}`;
 		}
-		if (totalStr) {
-			const matches = totalStr.match(/\d+/g);
-			const lastNum = matches && matches.length > 0 ? parseInt(matches[matches.length - 1], 10) : NaN;
-			const suffix = lastNum === 1 ? 'estimated item' : 'estimated items';
-			return `Showing ${totalStr.replace('/', ' of ')} ${suffix}`;
-		}
+		
+		// Fallback: just show count of current results
 		return `${rows.length} result${rows.length !== 1 ? 's' : ''}`;
 	};
 
@@ -1067,8 +1278,9 @@ export default function ContentLibrary() {
 							setDebouncedSearch('');
 							setSelectedMonthYear('all');
 							setOrderBy('updated_at');
-							setPageNumber(1);
-							setInitialTotal(null);
+							setTotalCount(null);
+							setRangeStart(1);
+							setRangeEnd(0);
 							// Reload with default parameters
 							loadItems('', 'updated_at');
 						}}
@@ -1119,7 +1331,9 @@ export default function ContentLibrary() {
 											<div className="text-[10px] font-bold uppercase tracking-widest text-zinc-600">{new Date(item.created_at || '').getFullYear() || '---'}</div>
 										</div>
 										<div className="text-xl font-bold text-white truncate leading-normal" title={item.name}>{item.name || 'Untitled'}</div>
-										<div className="text-[10px] font-bold tracking-widest text-zinc-500 truncate" title={getFilenameFromPath(item.filepath)}>{getFilenameFromPath(item.filepath)}</div>
+										<div className="text-[10px] font-bold tracking-widest text-zinc-500 truncate" title={getFilenameFromPath(item.filepath)}>
+											{getFilenameFromPath(item.filepath) === 'AV_IN_PROCESS' ? 'PROCESSING...' : getFilenameFromPath(item.filepath)}
+										</div>
 										
 										{/* Detailed metadata - keep strictly functionally available but styled subtly */}
 										<div className="mt-4 grid grid-cols-4 gap-2 border-t border-zinc-900 pt-3 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
@@ -1329,6 +1543,7 @@ export default function ContentLibrary() {
 													</div>
 												</div>
 											</div>
+											<p className="text-[10px] text-zinc-600 mb-2">If your visual component is not 16:9 (i.e. 1920 x 1080), it will be cropped to fit this aspect ratio.</p>
 											<button
 												type="button"
 												onClick={() => visualInputRef.current?.click()}
@@ -1428,7 +1643,11 @@ export default function ContentLibrary() {
 						<div role="dialog" aria-modal="true" className="w-full max-w-md rounded-none border border-zinc-800 bg-black p-8 shadow-2xl">
 							<h2 className="text-xl font-bold uppercase text-white mb-4">Upload in Progress</h2>
 							<p className="text-sm font-medium text-zinc-400 mb-6 leading-relaxed">
-								You have a video upload currently in progress ({Math.round(progress)}% complete). If you navigate away now, the upload will be cancelled and you'll need to start over.
+								{uploading && `You have a video upload currently in progress (${Math.round(progress)}% complete).`}
+								{visualUploading && !uploading && `You have a visual component upload in progress (${Math.round(visualProgress)}% complete).`}
+								{audioUploading && !uploading && !visualUploading && `You have an audio component upload in progress (${Math.round(audioProgress)}% complete).`}
+								{(visualUploading && audioUploading && !uploading) && `You have uploads in progress (Visual: ${Math.round(visualProgress)}%, Audio: ${Math.round(audioProgress)}%).`}
+								{' '}If you navigate away now, the upload will be cancelled and you'll need to start over.
 							</p>
 							<p className="text-sm font-bold text-white mb-8">
 								Are you sure you want to cancel the upload and leave this page?

@@ -42,6 +42,7 @@ export interface VideoReleasePayload {
 
 export interface VideoRelease {
   id: string | number;
+  latest_delivery_id?: string | number;
   created_at: string;
   delivery_created_at?: string;
   status_text: string;
@@ -273,6 +274,35 @@ export async function takedownVideoRelease(id: string | number): Promise<DataRes
     const csrf = getCookie('csrf');
 
     const res = await fetch(`/api/video-releases/takedown/${id}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+      },
+    });
+
+    if (!res.ok) {
+      return { ok: false };
+    }
+
+    let data: any = null;
+    try {
+      data = await res.json();
+    } catch (_e) {}
+
+    return { ok: true, data };
+  } catch (_e) {
+    return { ok: false };
+  }
+}
+
+// POST /api/video-releases/resend-delivery/{id}
+export async function resendDeliveryVideoRelease(id: string | number): Promise<DataResponse> {
+  try {
+    const csrf = getCookie('csrf');
+
+    const res = await fetch(`/api/video-releases/resend-delivery/${id}`, {
       method: 'POST',
       credentials: 'include',
       headers: {

@@ -14,13 +14,15 @@ interface PayeeResult {
 }
 
 // Simple row component for flat table display
-function OrgRow({ org, onEdit, onDelete, onChannels, onViewChildren, onCreateBaseContract }: { 
+function OrgRow({ org, onEdit, onDelete, onChannels, onViewChildren, onCreateBaseContract, onCreatePayee, onEditPayee }: { 
 	org: OrganizationResult; 
 	onEdit: (org: OrganizationResult) => void; 
 	onDelete: (org: OrganizationResult) => void; 
 	onChannels: (org: OrganizationResult) => void; 
 	onViewChildren: (org: OrganizationResult) => void;
 	onCreateBaseContract: (org: OrganizationResult) => void;
+	onCreatePayee: (orgId: string, orgName: string) => void;
+	onEditPayee: (payeeId: string, payeeName: string, orgName: string) => void;
 }) {
 	const [copied, setCopied] = useState(false);
 	const hasChildren = (org.num_of_children || 0) > 0;
@@ -86,13 +88,39 @@ function OrgRow({ org, onEdit, onDelete, onChannels, onViewChildren, onCreateBas
 					<span className="text-zinc-300 font-medium">{org.contract_base_matter_split}%</span>
 				) : (
 					<div className="group/contract relative inline-block">
-						<span className="text-amber-500 font-medium group-hover/contract:opacity-0 transition-opacity whitespace-nowrap">! No Base Contract</span>
+						<span className="text-red-500 font-medium group-hover/contract:opacity-0 transition-opacity whitespace-nowrap">! No Base Contract</span>
+						<span
+							onClick={() => onCreateBaseContract(org)}
+							className="absolute inset-0 opacity-0 group-hover/contract:opacity-100 transition-opacity inline-flex items-center justify-start text-xs font-bold uppercase tracking-wider text-emerald-400 whitespace-nowrap cursor-pointer"
+						>
+							Create 
+						</span>
+					</div>
+				)}
+			</td>
+			<td className="px-4 py-3.5 text-xs text-zinc-400">
+				{org.payee_name ? (
+					<button
+						type="button"
+						onClick={() => org.payee_id && org.payee_name && onEditPayee(org.payee_id, org.payee_name, org.name)}
+						className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-zinc-800/50 text-zinc-200 border border-zinc-700/50 rounded-sm hover:bg-orange-900/30 hover:text-orange-400 hover:border-orange-900/50 transition-all group/payee-edit"
+					>
+						<span>{org.payee_name}</span>
+						<Pencil className="h-3 w-3 opacity-0 group-hover/payee-edit:opacity-100 transition-opacity" />
+					</button>
+				) : org.contract_base_pay_parent ? (
+					<span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-purple-900/30 text-purple-400 border border-purple-900/50 rounded-sm">
+						Parent
+					</span>
+				) : (
+					<div className="group/payee relative inline-block">
+						<span className="text-red-500 font-medium group-hover/payee:opacity-0 transition-opacity whitespace-nowrap">! No Payee</span>
 						<button
 							type="button"
-							onClick={() => onCreateBaseContract(org)}
-							className="absolute inset-0 opacity-0 group-hover/contract:opacity-100 transition-opacity inline-flex items-center justify-center text-xs font-bold uppercase tracking-wider px-2.5 py-1 text-emerald-400 whitespace-nowrap"
+							onClick={() => onCreatePayee(org.id, org.name)}
+							className="absolute inset-0 opacity-0 group-hover/payee:opacity-100 transition-opacity inline-flex items-center justify-start text-xs font-bold uppercase tracking-wider text-emerald-400 whitespace-nowrap cursor-pointer hover:text-emerald-300"
 						>
-							Create Base Contract
+							Create
 						</button>
 					</div>
 				)}
@@ -192,6 +220,20 @@ export default function Orgs() {
 	const [isDialogOpen, setIsDialogOpen] = useState(false);
 	const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
 	const [editingContract, setEditingContract] = useState<BaseContract | null>(null);
+
+	// Payee Creation state
+	const [createPayeeDialogOpen, setCreatePayeeDialogOpen] = useState(false);
+	const [newPayeeName, setNewPayeeName] = useState('');
+	const [payeeOrgId, setPayeeOrgId] = useState<string | null>(null);
+	const [payeeOrgName, setPayeeOrgName] = useState<string>('');
+	const [creatingPayee, setCreatingPayee] = useState(false);
+
+	// Payee Edit state
+	const [editPayeeDialogOpen, setEditPayeeDialogOpen] = useState(false);
+	const [editPayeeId, setEditPayeeId] = useState<string | null>(null);
+	const [editPayeeName, setEditPayeeName] = useState('');
+	const [editPayeeOrgName, setEditPayeeOrgName] = useState<string>('');
+	const [updatingPayee, setUpdatingPayee] = useState(false);
 	const [selectedOrganization, setSelectedOrganization] = useState<OrganizationResult | null>(null);
 	const [organizations, setOrganizations] = useState<OrganizationResult[]>([]);
 	const [loadingOrganizations, setLoadingOrganizations] = useState(false);
@@ -457,6 +499,110 @@ export default function Orgs() {
 		setDeleteError(null);
 	setShowDelete(true);
 }
+
+	function handleCreatePayee(orgId: string, orgName: string) {
+		setPayeeOrgId(orgId);
+		setPayeeOrgName(orgName);
+		setNewPayeeName('');
+		setCreatePayeeDialogOpen(true);
+		// Focus input after a tick
+		setTimeout(() => {
+			const el = document.getElementById('new-payee-name');
+			if (el) el.focus();
+		}, 50);
+	}
+
+	function handleEditPayee(payeeId: string, payeeName: string, orgName: string) {
+		setEditPayeeId(payeeId);
+		setEditPayeeName(payeeName);
+		setEditPayeeOrgName(orgName);
+		setEditPayeeDialogOpen(true);
+		// Focus input after a tick
+		setTimeout(() => {
+			const el = document.getElementById('edit-payee-name');
+			if (el) el.focus();
+		}, 50);
+	}
+
+	async function handleEditPayeeSubmit(e: React.FormEvent) {
+		e.preventDefault();
+		if (!editPayeeName.trim() || !editPayeeId) return;
+
+		setUpdatingPayee(true);
+		try {
+			const csrf = getCookie('csrf');
+			const response = await fetch(`/api/admin/payees/${editPayeeId}`, {
+				method: 'PATCH',
+				headers: {
+					'Content-Type': 'application/json',
+					...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+				},
+				body: JSON.stringify({
+					name: editPayeeName.trim()
+				})
+			});
+
+			if (response.ok) {
+				showToast('Payee updated successfully', 'success');
+				setEditPayeeDialogOpen(false);
+				
+				// Reload the list
+				const isRoot = parentFilter === null && orgTypeFilter !== 'all' 
+					? orgTypeFilter === 'root' 
+					: undefined;
+				loadOrgs(debouncedSearch, currentPage, parentFilter, isRoot);
+			} else {
+				const data = await response.json().catch(() => ({}));
+				showToast(data.error || 'Failed to update payee', 'error');
+			}
+		} catch (error) {
+			console.error('Error updating payee:', error);
+			showToast('An error occurred while updating payee', 'error');
+		} finally {
+			setUpdatingPayee(false);
+		}
+	}
+
+	async function handleCreatePayeeSubmit(e: React.FormEvent) {
+		e.preventDefault();
+		if (!newPayeeName.trim() || !payeeOrgId) return;
+
+		setCreatingPayee(true);
+		try {
+			const csrf = getCookie('csrf');
+			const response = await fetch('/api/admin/payees', {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+				},
+				body: JSON.stringify({
+					name: newPayeeName.trim(),
+					organization: payeeOrgId,
+					within_organization: payeeOrgId
+				})
+			});
+
+			if (response.ok) {
+				showToast('Payee created successfully', 'success');
+				setCreatePayeeDialogOpen(false);
+				
+				// Reload the list
+				const isRoot = parentFilter === null && orgTypeFilter !== 'all' 
+					? orgTypeFilter === 'root' 
+					: undefined;
+				loadOrgs(debouncedSearch, currentPage, parentFilter, isRoot);
+			} else {
+				const data = await response.json().catch(() => ({}));
+				showToast(data.error || 'Failed to create payee', 'error');
+			}
+		} catch (error) {
+			console.error('Error creating payee:', error);
+			showToast('An error occurred while creating payee', 'error');
+		} finally {
+			setCreatingPayee(false);
+		}
+	}
 
 	function handleCreateBaseContract(org: OrganizationResult) {
 		// Set the organization for the base contract
@@ -1140,7 +1286,8 @@ async function handleBreadcrumbClick(index: number) {
 									<th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Name</th>
 									<th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Parent</th>
 									<th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Children</th>
-									<th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Base Split</th>
+									<th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Base Contract</th>
+									<th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-zinc-400">Payee</th>
 									<th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-widest text-zinc-400">Actions</th>
 								</tr>
 							</thead>
@@ -1153,7 +1300,9 @@ async function handleBreadcrumbClick(index: number) {
 										onDelete={handleDelete}
 										onChannels={handleChannels}
 										onViewChildren={handleViewChildren}
-									onCreateBaseContract={handleCreateBaseContract}
+										onCreateBaseContract={handleCreateBaseContract}
+										onCreatePayee={handleCreatePayee}
+										onEditPayee={handleEditPayee}
 									/>
 								))}
 							</tbody>
@@ -1464,6 +1613,130 @@ async function handleBreadcrumbClick(index: number) {
 								</button>
 							</div>
 						</div>
+					</div>
+				</div>
+			)}
+
+			{/* Create Payee Modal */}
+			{createPayeeDialogOpen && (
+				<div
+					className="fixed inset-0 z-50 flex items-center justify-center p-4"
+					role="dialog"
+					aria-modal="true"
+					aria-labelledby="create-payee-title"
+					onKeyDown={(e) => { if (e.key === 'Escape' && !creatingPayee) setCreatePayeeDialogOpen(false); }}
+				>
+					<div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => !creatingPayee && setCreatePayeeDialogOpen(false)} />
+					<div className="relative w-full max-w-md border border-zinc-800 bg-black shadow-xl p-6 flex flex-col gap-5">
+						<div className="flex items-center justify-between border-b border-zinc-900 pb-4">
+							<h2 id="create-payee-title" className="text-lg font-bold text-white uppercase tracking-wide">Create Payee</h2>
+							<button
+								onClick={() => !creatingPayee && setCreatePayeeDialogOpen(false)}
+								className="text-zinc-500 hover:text-zinc-300 text-2xl leading-none"
+								aria-label="Close dialog"
+							>&times;</button>
+						</div>
+						{payeeOrgName && (
+							<div className="-mt-2 mb-2">
+								<div className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-1">Organization</div>
+								<div className="text-sm text-zinc-300 font-medium">{payeeOrgName}</div>
+							</div>
+						)}
+						<form onSubmit={handleCreatePayeeSubmit} className="space-y-4">
+							<div className="space-y-2">
+								<label htmlFor="new-payee-name" className="text-[10px] font-bold uppercase tracking-widest text-orange-600">Payee Name</label>
+								<input
+									id="new-payee-name"
+									type="text"
+									value={newPayeeName}
+									onChange={e => setNewPayeeName(e.target.value)}
+									className="w-full border-b border-zinc-800 bg-transparent px-0 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors"
+									placeholder="e.g. John Doe"
+									required
+									autoFocus
+								/>
+							</div>
+							<div className="flex items-center justify-end gap-3 pt-2">
+								<button 
+									type="button" 
+									disabled={creatingPayee} 
+									onClick={() => setCreatePayeeDialogOpen(false)} 
+									className="text-sm px-3 py-1.5 border border-zinc-800 bg-transparent text-zinc-400 hover:bg-zinc-900 hover:text-white uppercase tracking-wider font-bold"
+								>
+									Cancel
+								</button>
+								<button 
+									type="submit" 
+									disabled={creatingPayee || !newPayeeName.trim()} 
+									className="inline-flex items-center gap-2 text-sm px-4 py-2 bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-orange-700 text-white uppercase tracking-wider font-bold focus:outline-none"
+								>
+									{creatingPayee && <Loader2 className="h-4 w-4 animate-spin" />}
+									Create Payee
+								</button>
+							</div>
+						</form>
+					</div>
+				</div>
+			)}
+
+			{/* Edit Payee Modal */}
+			{editPayeeDialogOpen && (
+				<div
+					className="fixed inset-0 z-50 flex items-center justify-center p-4"
+					role="dialog"
+					aria-modal="true"
+					aria-labelledby="edit-payee-title"
+					onKeyDown={(e) => { if (e.key === 'Escape' && !updatingPayee) setEditPayeeDialogOpen(false); }}
+				>
+					<div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => !updatingPayee && setEditPayeeDialogOpen(false)} />
+					<div className="relative w-full max-w-md border border-zinc-800 bg-black shadow-xl p-6 flex flex-col gap-5">
+						<div className="flex items-center justify-between border-b border-zinc-900 pb-4">
+							<h2 id="edit-payee-title" className="text-lg font-bold text-white uppercase tracking-wide">Edit Payee</h2>
+							<button
+								onClick={() => !updatingPayee && setEditPayeeDialogOpen(false)}
+								className="text-zinc-500 hover:text-zinc-300 text-2xl leading-none"
+								aria-label="Close dialog"
+							>&times;</button>
+						</div>
+						{editPayeeOrgName && (
+							<div className="-mt-2 mb-2">
+								<div className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-1">Organization</div>
+								<div className="text-sm text-zinc-300 font-medium">{editPayeeOrgName}</div>
+							</div>
+						)}
+						<form onSubmit={handleEditPayeeSubmit} className="space-y-4">
+							<div className="space-y-2">
+								<label htmlFor="edit-payee-name" className="text-[10px] font-bold uppercase tracking-widest text-orange-600">Payee Name</label>
+								<input
+									id="edit-payee-name"
+									type="text"
+									value={editPayeeName}
+									onChange={e => setEditPayeeName(e.target.value)}
+									className="w-full border-b border-zinc-800 bg-transparent px-0 py-2 text-sm text-white placeholder-zinc-700 focus:outline-none focus:border-white transition-colors"
+									placeholder="e.g. John Doe"
+									required
+									autoFocus
+								/>
+							</div>
+							<div className="flex items-center justify-end gap-3 pt-2">
+								<button 
+									type="button" 
+									disabled={updatingPayee} 
+									onClick={() => setEditPayeeDialogOpen(false)} 
+									className="text-sm px-3 py-1.5 border border-zinc-800 bg-transparent text-zinc-400 hover:bg-zinc-900 hover:text-white uppercase tracking-wider font-bold"
+								>
+									Cancel
+								</button>
+								<button 
+									type="submit" 
+									disabled={updatingPayee || !editPayeeName.trim()} 
+									className="inline-flex items-center gap-2 text-sm px-4 py-2 bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-orange-700 text-white uppercase tracking-wider font-bold focus:outline-none"
+								>
+									{updatingPayee && <Loader2 className="h-4 w-4 animate-spin" />}
+									Update Payee
+								</button>
+							</div>
+						</form>
 					</div>
 				</div>
 			)}

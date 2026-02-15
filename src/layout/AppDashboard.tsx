@@ -36,6 +36,7 @@ export default function AppDashboard() {
     { label: "Content Library", icon: Library, to: "/" },
     { label: "YouTube Deliveries", icon: Truck, to: "/deliveries" },
     { label: "YouTube Channels", icon: TvMinimalPlay, to: "/channels" },
+    //{ label: "Contracts & Payees", icon: ScrollText, to: "/contracts" },
     { label: "Help & FAQs", icon: HelpCircle, to: "/help" },
   ];
 

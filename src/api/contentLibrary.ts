@@ -76,10 +76,14 @@ export async function getSignedVideoDownload(filepath: string): Promise<DataResp
       },
       body: JSON.stringify({ filepath }),
     });
-    if (!res.ok) return { ok: false };
+    if (!res.ok) {
+      console.warn(`[getSignedVideoDownload] Failed for filepath: ${filepath}, status: ${res.status}`);
+      return { ok: false };
+    }
     let data: any = null; try { data = await res.json(); } catch (_e) {}
     return { ok: true, data };
   } catch (_e) {
+    console.error('[getSignedVideoDownload] Error:', _e);
     return { ok: false };
   }
 }

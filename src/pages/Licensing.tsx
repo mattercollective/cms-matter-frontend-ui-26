@@ -135,9 +135,20 @@ export default function Licensing() {
 	const [licensesError, setLicensesError] = useState<string | null>(null);
 	const [nextLicensesCursor, setNextLicensesCursor] = useState<string | null>(null);
 	const [prevLicensesCursor, setPrevLicensesCursor] = useState<string | null>(null);
-	const [licensesTotalStr, setLicensesTotalStr] = useState<string | null>(null);
-	const [licensesPageNumber, setLicensesPageNumber] = useState(1);
-	const [licensesInitialTotal, setLicensesInitialTotal] = useState<number | null>(null);
+	
+	const [totalCount, setTotalCount] = useState<number | null>(null);
+	const [rangeStart, setRangeStart] = useState<number>(1);
+	const [rangeEnd, setRangeEnd] = useState<number>(0);
+
+	// Refs to track current state for loadLicenses callback
+	const rangeStartRef = useRef(rangeStart);
+	const rangeEndRef = useRef(rangeEnd);
+	const totalCountRef = useRef(totalCount);
+
+	useEffect(() => { rangeStartRef.current = rangeStart; }, [rangeStart]);
+	useEffect(() => { rangeEndRef.current = rangeEnd; }, [rangeEnd]);
+	useEffect(() => { totalCountRef.current = totalCount; }, [totalCount]);
+	
 	const [usageReleaseCounts, setUsageReleaseCounts] = useState<Record<string, number>>({});
 	const [loadingUsageCounts, setLoadingUsageCounts] = useState(false);
 	const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
@@ -205,6 +216,7 @@ export default function Licensing() {
 				// Handle paginated response
 				const licenseList = Array.isArray(res.data) ? res.data : res.data.data || [];
 				setLicenses(licenseList);
+				const dataCount = licenseList.length;
 				
 				// Load usage release counts for the licenses
 				loadUsageReleaseCounts(licenseList);
@@ -213,25 +225,59 @@ export default function Licensing() {
 				if (!Array.isArray(res.data)) {
 					setNextLicensesCursor(res.data.next && res.data.next.length > 0 ? res.data.next : null);
 					setPrevLicensesCursor(res.data.prev && res.data.prev.length > 0 ? res.data.prev : null);
+
+					// Extract total from API response (format: "0-10/32")
 					const t = typeof res.data.total === 'string' ? res.data.total : null;
-					setLicensesTotalStr(t);
 					if (t) {
 						const match = /\/(\d+)/.exec(t);
-						const parsed = match ? parseInt(match[1], 10) : NaN;
-						if (!Number.isNaN(parsed)) {
-							setLicensesInitialTotal(prev => (prev == null ? parsed : prev));
+						if (match) {
+							const parsed = parseInt(match[1], 10);
+							if (!Number.isNaN(parsed)) {
+								// Only set total on first page load or when it changes
+								setTotalCount(prev => (prev == null || !cursor) ? parsed : prev);
+							}
 						}
+					}
+
+					// Update range based on direction and actual data count
+					if (!cursor) {
+						// First page - reset to 1-based indexing
+						const newStart = dataCount > 0 ? 1 : 0;
+						const newEnd = dataCount;
+						setRangeStart(newStart);
+						setRangeEnd(newEnd);
+					} else if (dir === 'next') {
+						// Moving forward - calculate based on current ref values
+						const currentEnd = rangeEndRef.current;
+						const newStart = currentEnd + 1;
+						const newEnd = currentEnd + dataCount;
+						
+						setRangeStart(newStart);
+						setRangeEnd(newEnd);
+					} else if (dir === 'prev') {
+						// Moving backward
+						const currentStart = rangeStartRef.current;
+						
+						const newStart = Math.max(1, currentStart - dataCount);
+						const newEnd = Math.max(dataCount, currentStart - 1);
+						
+						setRangeStart(newStart);
+						setRangeEnd(newEnd);
 					}
 				}
 			} else {
 				setLicenses([]);
 				setLicensesError('Failed to load licenses');
-				setLicensesTotalStr(null);
+				setTotalCount(null);
+				setRangeStart(0);
+				setRangeEnd(0);
 			}
 		} catch (error) {
 			setLicenses([]);
 			setLicensesError('Failed to load licenses');
-			setLicensesTotalStr(null);
+			setTotalCount(null);
+			setRangeStart(0);
+			setRangeEnd(0);
 		} finally {
 			setLoadingLicenses(false);
 		}
@@ -248,8 +294,7 @@ export default function Licensing() {
 	// Load licenses when switching to active tab or when search/filter changes
 	useEffect(() => {
 		if (activeTab === 'active') {
-			setLicensesPageNumber(1);
-			setLicensesInitialTotal(null);
+			setTotalCount(null);
 			loadLicenses(debouncedLicensesSearch || undefined, undefined, undefined, sortOrder, filterOrganization?.id).finally(() => {
 				setIsTabTransitioning(false);
 			});
@@ -268,8 +313,37 @@ export default function Licensing() {
 			getLicenses(debouncedLicensesSearch || undefined, currentLicensesCursor, currentLicensesDirection, sortOrder, filterOrganization?.id).then(res => {
 				if (res.ok && res.data) {
 					const licenseList = Array.isArray(res.data) ? res.data : res.data.data || [];
+					
+					// Check for removed licenses that were in 'deleting' state
+					const newIds = new Set(licenseList.map(l => l.id));
+					const removedCount = licenses.filter(l => (l as any).deleting && !newIds.has(l.id)).length;
+					
+					if (removedCount > 0) {
+						if (totalCount !== null) {
+							const newTotal = Math.max(0, totalCount - removedCount);
+							setTotalCount(newTotal);
+
+							if (currentLicensesDirection === 'prev') {
+								setRangeStart(prev => Math.max(1, prev - removedCount));
+								setRangeEnd(prev => Math.max(0, prev - removedCount));
+								
+								rangeStartRef.current = Math.max(1, rangeStartRef.current - removedCount);
+								rangeEndRef.current = Math.max(0, rangeEndRef.current - removedCount);
+							} else {
+								// Also ensure rangeEnd doesn't exceed total
+								setRangeEnd(prev => Math.min(prev, newTotal));
+							}
+						}
+					}
+					
 					setLicenses(licenseList);
 					loadUsageReleaseCounts(licenseList);
+
+					// Update cursors if available (handles cursor updates after license revocation)
+					if (!Array.isArray(res.data)) {
+						setNextLicensesCursor(res.data.next && res.data.next.length > 0 ? res.data.next : null);
+						setPrevLicensesCursor(res.data.prev && res.data.prev.length > 0 ? res.data.prev : null);
+					}
 				}
 			}).catch(error => {
 				console.error('Failed to refresh licenses:', error);
@@ -277,7 +351,7 @@ export default function Licensing() {
 		}, 30000); // 30 seconds
 
 		return () => clearInterval(intervalId);
-	}, [activeTab, hasLicensesDeleting, debouncedLicensesSearch, sortOrder, filterOrganization, loadUsageReleaseCounts, currentLicensesCursor, currentLicensesDirection]);
+	}, [activeTab, hasLicensesDeleting, debouncedLicensesSearch, sortOrder, filterOrganization, loadUsageReleaseCounts, currentLicensesCursor, currentLicensesDirection, licenses, totalCount]);
 
 	// Fetch organizations with search support
 	const fetchOrganizations = useCallback(async (search: string = '') => {
@@ -464,13 +538,11 @@ export default function Licensing() {
 	const handlePrevLicensesPage = () => {
 		if (!prevLicensesCursor) return;
 		loadLicenses(debouncedLicensesSearch || undefined, prevLicensesCursor, 'prev', sortOrder, filterOrganization?.id);
-		setLicensesPageNumber(prev => Math.max(1, prev - 1));
 	};
 
 	const handleNextLicensesPage = () => {
 		if (!nextLicensesCursor) return;
 		loadLicenses(debouncedLicensesSearch || undefined, nextLicensesCursor, 'next', sortOrder, filterOrganization?.id);
-		setLicensesPageNumber(prev => prev + 1);
 	};
 
 	// Debounced date filter handler
@@ -609,19 +681,12 @@ export default function Licensing() {
 	const renderLicensesCountText = () => {
 		if (loadingLicenses) return 'Loading…';
 		const rows = Array.isArray(licenses) ? licenses : [];
-		if (licensesInitialTotal != null) {
-			const PAGE_SIZE = 25;
-			const startIdx = (licensesPageNumber - 1) * PAGE_SIZE + 1;
-			const endIdx = Math.min(startIdx + Math.max(rows.length, 1) - 1, licensesInitialTotal);
-			const suffix = licensesInitialTotal === 1 ? 'license' : 'licenses';
-			return `Showing ${startIdx}-${endIdx} of ${licensesInitialTotal} ${suffix}`;
+		
+		if (totalCount != null) {
+			const suffix = totalCount === 1 ? 'license' : 'licenses';
+			return `Showing ${rangeStart}-${rangeEnd} of ${totalCount} ${suffix}`;
 		}
-		if (licensesTotalStr) {
-			const matches = licensesTotalStr.match(/\d+/g);
-			const lastNum = matches && matches.length > 0 ? parseInt(matches[matches.length - 1], 10) : NaN;
-			const suffix = lastNum === 1 ? 'license' : 'licenses';
-			return `Showing ${licensesTotalStr.replace('/', ' of ')} ${suffix}`;
-		}
+		
 		const suffix = rows.length === 1 ? 'license' : 'licenses';
 		return `${rows.length} ${suffix}`;
 	};
@@ -1280,8 +1345,7 @@ export default function Licensing() {
 							setDebouncedLicensesSearch('');
 							setFilterOrganization(null);
 							setFilterOrganizationSearch('');
-							setLicensesPageNumber(1);
-							setLicensesInitialTotal(null);
+							setTotalCount(null);
 							loadLicenses(undefined, undefined, undefined, sortOrder, undefined);
 						}}
 						className="text-[10px] font-bold uppercase tracking-widest text-rose-500 hover:text-rose-400 flex items-center gap-2 transition-colors"
@@ -1322,8 +1386,7 @@ export default function Licensing() {
 											<button
 												onClick={() => {
 													setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc');
-													setLicensesPageNumber(1);
-													setLicensesInitialTotal(null);
+													setTotalCount(null);
 												}}
 												className="flex items-center gap-2 hover:text-white transition-colors"
 											>
@@ -2033,7 +2096,7 @@ export default function Licensing() {
 												</div>
 
 												<div className="flex items-center gap-2 pt-1">
-													<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase tracking-wider bg-zinc-800 text-zinc-400 border border-zinc-700">
+													<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[10px] font-bold tracking-wider bg-zinc-800 text-zinc-400 border border-zinc-700">
 														<Shield className="h-3 w-3" />
 														Claim: {result.claim_id}
 													</span>
