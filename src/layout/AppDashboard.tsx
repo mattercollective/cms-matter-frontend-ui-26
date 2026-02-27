@@ -40,13 +40,19 @@ export default function AppDashboard() {
     { label: "Help & FAQs", icon: HelpCircle, to: "/help" },
   ];
 
+  const navPremium = [
+    { label: "Licensing & Claims", icon: Shield, to: "/licensing" },
+  ];
+
+  // Only show licensing if user has permission or is admin
+  const canAccessLicensing = profile?.is_admin || profile?.user_permissions?.can_access_licensing;
+
   const navAdmin = [
     { label: "Organizations", icon: Building2, to: "/admin/orgs" },
     { label: "Channels", icon: TvMinimalPlay, to: "/admin/channels" },
     { label: "Users", icon: Users, to: "/admin/users" },
     { label: "Contracts & Payees", icon: ScrollText, to: "/admin/contracts" },
     { label: "YouTube Assets", icon: Files, to: "/admin/youtube" },
-    { label: "Licensing & Claims", icon: Shield, to: "/licensing" },
     { label: "Releases", icon: Truck, to: "/admin/releases" },
   ];
 
@@ -128,6 +134,14 @@ export default function AppDashboard() {
                      <>
                         {isExpanded && <div className="mb-2 px-4 text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-600">Menu</div>}
                         <NavList items={navPrimary} expanded={isExpanded} />
+                        
+                        {/* Premium Features Section */}
+                        {canAccessLicensing && (
+                          <>
+                            {isExpanded && <div className="mt-6 mb-2 pt-2 px-4 text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-600">Premium Features</div>}
+                            <NavList items={navPremium} expanded={isExpanded} />
+                          </>
+                        )}
                      </>
                   )}
 

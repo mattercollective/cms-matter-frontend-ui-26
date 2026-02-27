@@ -60,6 +60,24 @@ function RequireAdmin() {
   return profile?.is_admin ? <Outlet /> : <Navigate to="/" replace />;
 }
 
+function RequireLicensingAccess() {
+  const { profile, loading } = useAuth();
+  const { theme } = useTheme();
+  const logo = theme === "dark" ? MLogoWhite : MLogoBlack;
+  if (loading) {
+    return (
+      <div className="min-h-svh w-full flex items-center justify-center dark:bg-black">
+        <div className="flex flex-col items-center gap-4">
+          <img src={logo} alt="Loading" className="h-20 w-20 pulse-scale-fast" />
+          <span className="sr-only">Loading…</span>
+        </div>
+      </div>
+    );
+  }
+  const hasAccess = profile?.is_admin || profile?.user_permissions?.can_access_licensing;
+  return hasAccess ? <Outlet /> : <Navigate to="/" replace />;
+}
+
 function RedirectIfAuthed({ children }: { children: React.ReactElement }) {
   // Important: do NOT react to transient loading state here, otherwise the Login
   // page unmounts/remounts during a failed login attempt. We only care if the
@@ -153,8 +171,19 @@ export const router = createBrowserRouter([
               { path: "upload", element: <Navigate to="/deliveries" replace /> },
               { path: "channels", element: <UserChannels /> },
               { path: "contracts", element: <UserContracts /> },
-              { path: "licensing", element: <Licensing /> },
               { path: "help", element: <Help /> },
+            ],
+          },
+          {
+            element: <RequireLicensingAccess />,
+            children: [
+              {
+                path: "/",
+                element: <AppDashboard />,
+                children: [
+                  { path: "licensing", element: <Licensing /> },
+                ],
+              },
             ],
           },
           {

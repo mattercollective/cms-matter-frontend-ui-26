@@ -49,6 +49,9 @@ export interface ProfileResult {
   created_at: string; // align with API string dates
   updated_at: string;
   organizations: OrganizationResult[];
+  user_permissions?: {
+    can_access_licensing?: boolean;
+  };
 }
 
 // Re‑export a runtime type guard helper (optional future use)
