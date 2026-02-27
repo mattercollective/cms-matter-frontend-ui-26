@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Loader2, ScrollText, ChevronRight, X, Plus, Trash2, Info } from 'lucide-react';
+import { Loader2, ScrollText, ChevronRight, X, Plus, Trash2, Info, Pencil } from 'lucide-react';
 import { getTerritories } from '@/api/enums';
 import { getCookie } from '@/api/data';
+import { Toast } from '@/components/Toast';
 
 type TabType = 'contracts' | 'payees';
 
@@ -75,6 +76,22 @@ interface PayeeResponse {
   data: Payee[];
 }
 
+interface Asset {
+  asset_id: string;
+  asset_type: string;
+  custom_id: string;
+  display_isrc: string | null;
+  upc: string | null;
+  artist: string | null;
+  asset_title: string | null;
+  label: string | null;
+  episode_title: string | null;
+  constituent_asset_id: string;
+  asset_label: string;
+  organization: string;
+  organization_name: string;
+}
+
 export default function UserContracts() {
   const [activeTab, setActiveTab] = useState<TabType>('contracts');
   
@@ -107,10 +124,22 @@ export default function UserContracts() {
   const [territoriesDropdownOpen, setTerritoriesDropdownOpen] = useState(false);
   const [territorySearch, setTerritorySearch] = useState('');
   const [contractPayees, setContractPayees] = useState<Array<{ payee: string; split: string }>>([{ payee: '', split: '' }]);
-  const [contractAssets, setContractAssets] = useState<string[]>(['']);
+  const [contractAssets, setContractAssets] = useState<Asset[]>([]);
+  const [assetSearchTerm, setAssetSearchTerm] = useState('');
+  const [assetSearchResults, setAssetSearchResults] = useState<Asset[]>([]);
+  const [loadingAssets, setLoadingAssets] = useState(false);
+  const [assetSearchDropdownOpen, setAssetSearchDropdownOpen] = useState(false);
   const [payees, setPayees] = useState<Payee[]>([]);
   const [loadingPayees, setLoadingPayees] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [toast, setToast] = useState<{ message: string; type: 'error' | 'success' | 'info' } | null>(null);
+
+  // Delete confirmation state
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [contractToDelete, setContractToDelete] = useState<string | null>(null);
+
+  // Edit subcontract state
+  const [editingContractId, setEditingContractId] = useState<string | null>(null);
 
   // Fetch contracts
   const fetchContracts = useCallback(async (page: number = 1) => {
@@ -233,7 +262,9 @@ export default function UserContracts() {
 
   // Open create dialog
   const handleOpenCreateDialog = () => {
+    setEditingContractId(null);
     setIsCreateDialogOpen(true);
+    setToast(null);
     fetchPayees();
     // Reset form
     setContractName('');
@@ -242,11 +273,99 @@ export default function UserContracts() {
     setIsActive(true);
     setAllAssets(true);
     setContractPayees([{ payee: '', split: '' }]);
-    setContractAssets(['']);
+    setContractAssets([]);
+    setAssetSearchTerm('');
+    setAssetSearchResults([]);
     setTerritorySearch('');
     // Fetch and set all territories
     fetchTerritoriesData();
   };
+
+  // Open edit dialog prefilled with existing contract data
+  const handleOpenEditDialog = (contract: DetailedContract) => {
+    setEditingContractId(contract.id);
+    setToast(null);
+    fetchPayees();
+    setContractName(contract.name);
+    setStartDate(contract.start_date ? contract.start_date.split('T')[0] : new Date().toISOString().split('T')[0]);
+    setEndDate(contract.end_date ? contract.end_date.split('T')[0] : '');
+    setIsActive(contract.active);
+    setAllAssets(contract.all_assets);
+    setContractPayees(
+      contract.contract_payee.length > 0
+        ? contract.contract_payee.map(p => ({ payee: p.payee, split: String(p.split) }))
+        : [{ payee: '', split: '' }]
+    );
+    setContractAssets(
+      contract.contract_assets.map(a => ({
+        asset_id: a.asset_id,
+        asset_type: '',
+        custom_id: '',
+        display_isrc: null,
+        upc: null,
+        artist: null,
+        asset_title: a.asset_id,
+        label: null,
+        episode_title: null,
+        constituent_asset_id: '',
+        asset_label: '',
+        organization: '',
+        organization_name: '',
+      }))
+    );
+    setAssetSearchTerm('');
+    setAssetSearchResults([]);
+    setTerritorySearch('');
+    setTerritories(contract.territories);
+    fetchTerritoriesData().then(() => {
+      // After fetching, re-apply the contract territories since fetchTerritoriesData selects all
+      setTerritories(contract.territories);
+    });
+    setIsCreateDialogOpen(true);
+  };
+
+  // Fetch assets based on search term
+  const fetchAssets = useCallback(async (searchTerm: string) => {
+    if (!searchTerm || searchTerm.length < 2) {
+      setAssetSearchResults([]);
+      return;
+    }
+
+    setLoadingAssets(true);
+    try {
+      const response = await fetch(`/api/assets?search=${encodeURIComponent(searchTerm)}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        // API returns array directly, not wrapped in data property
+        setAssetSearchResults(Array.isArray(data) ? data : []);
+      } else {
+        setAssetSearchResults([]);
+      }
+    } catch (error) {
+      console.error('Failed to search assets:', error);
+      setAssetSearchResults([]);
+    } finally {
+      setLoadingAssets(false);
+    }
+  }, []);
+
+  // Debounce asset search
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (assetSearchTerm) {
+        fetchAssets(assetSearchTerm);
+      } else {
+        setAssetSearchResults([]);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [assetSearchTerm, fetchAssets]);
 
   // Fetch territories
   const fetchTerritoriesData = async () => {
@@ -273,10 +392,26 @@ export default function UserContracts() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [territoriesDropdownOpen]);
 
-  // Create subcontract
+  // Handle click outside asset search dropdown
+  useEffect(() => {
+    if (!assetSearchDropdownOpen) return;
+    
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (assetSearchDropdownOpen && !target.closest('.asset-search-dropdown')) {
+        setAssetSearchDropdownOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [assetSearchDropdownOpen]);
+
+  // Create or update subcontract
   const handleCreateSubcontract = async () => {
     if (!selectedContract) return;
-    
+
+    setToast(null);
     setIsSubmitting(true);
     try {
       const csrf = getCookie('csrf');
@@ -295,13 +430,15 @@ export default function UserContracts() {
       };
 
       if (!allAssets) {
-        payload.contract_assets = contractAssets
-          .filter(a => a)
-          .map(a => ({ asset_id: a }));
+        payload.contract_assets = contractAssets.map(a => ({ asset_id: a.asset_id }));
       }
 
-      const response = await fetch('/api/contracts', {
-        method: 'POST',
+      const isEditing = !!editingContractId;
+      const url = isEditing ? `/api/contracts/${editingContractId}` : '/api/contracts';
+      const method = isEditing ? 'PATCH' : 'POST';
+
+      const response = await fetch(url, {
+        method,
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
@@ -312,18 +449,67 @@ export default function UserContracts() {
 
       if (response.ok) {
         setIsCreateDialogOpen(false);
+        setEditingContractId(null);
         // Refresh the detailed contracts list
         fetchDetailedContracts(selectedContract.organization_id, detailPage);
       } else {
-        const error = await response.json();
-        console.error('Failed to create subcontract:', error);
-        alert('Failed to create subcontract: ' + (error.detail || 'Unknown error'));
+        const errorText = await response.text();
+        let errorMessage = errorText;
+        try {
+          const errorJson = JSON.parse(errorText);
+          errorMessage = errorJson.detail || errorJson.message || errorText;
+        } catch (e) {
+          errorMessage = errorText;
+        }
+        
+        console.error(`Failed to ${isEditing ? 'update' : 'create'} subcontract:`, errorMessage);
+        setToast({ message: errorMessage || `Failed to ${isEditing ? 'update' : 'create'} subcontract`, type: 'error' });
       }
     } catch (error) {
-      console.error('Failed to create subcontract:', error);
-      alert('Failed to create subcontract');
+      console.error(`Failed to ${editingContractId ? 'update' : 'create'} subcontract:`, error);
+      setToast({ message: `Failed to ${editingContractId ? 'update' : 'create'} subcontract`, type: 'error' });
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // Open delete dialog
+  const handleOpenDeleteDialog = (contractId: string) => {
+    setContractToDelete(contractId);
+    setDeleteDialogOpen(true);
+  };
+
+  // Confirm delete
+  const handleConfirmDelete = async () => {
+    if (!contractToDelete) return;
+
+    try {
+      const csrf = getCookie('csrf');
+      const response = await fetch(`/api/contracts/${contractToDelete}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+        },
+      });
+
+      if (response.ok) {
+        if (selectedContract) {
+          fetchDetailedContracts(selectedContract.organization_id, detailPage);
+        }
+        setToast({ message: 'Subcontract deleted successfully', type: 'success' });
+      } else {
+        const errorText = await response.text();
+        console.error('Failed to delete subcontract:', errorText);
+        setToast({ message: 'Failed to delete subcontract', type: 'error' });
+      }
+    } catch (error) {
+      console.error('Failed to delete subcontract:', error);
+      setToast({ message: 'Failed to delete subcontract', type: 'error' });
+    } finally {
+      setDeleteDialogOpen(false);
+      setContractToDelete(null);
     }
   };
 
@@ -687,6 +873,7 @@ export default function UserContracts() {
                           <th className="px-4 py-3 font-bold">TERRITORIES</th>
                           <th className="px-4 py-3 font-bold">ASSETS</th>
                           <th className="px-4 py-3 font-bold">PAYEES</th>
+                          <th className="px-4 py-3 font-bold"></th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-900">
@@ -736,10 +923,24 @@ export default function UserContracts() {
                             <td className="px-4 py-3">
                               {contract.all_assets ? (
                                 <span className="text-orange-500 font-bold text-xs">ALL ASSETS</span>
+                              ) : contract.contract_assets.length === 0 ? (
+                                <span className="text-zinc-600 text-xs">0 assets</span>
                               ) : (
-                                <span className="text-zinc-400 text-xs">
-                                  {contract.contract_assets.length} asset{contract.contract_assets.length !== 1 ? 's' : ''}
-                                </span>
+                                <div className="relative group/assets inline-block">
+                                  <span className="text-zinc-400 text-xs cursor-default underline decoration-dotted decoration-zinc-600">
+                                    {contract.contract_assets.length} asset{contract.contract_assets.length !== 1 ? 's' : ''}
+                                  </span>
+                                  <div className="pointer-events-none absolute bottom-full left-0 mb-2 z-[9999] hidden group-hover/assets:block">
+                                    <div className="bg-zinc-900 border border-zinc-700 rounded-sm shadow-2xl p-3 min-w-max max-w-xs">
+                                      <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">Asset IDs</p>
+                                      <div className="flex flex-col gap-1">
+                                        {contract.contract_assets.map((a) => (
+                                          <span key={a.id} className="text-xs font-mono text-white">{a.asset_id}</span>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
                               )}
                             </td>
                             <td className="px-4 py-3">
@@ -761,6 +962,24 @@ export default function UserContracts() {
                                 <span className="text-zinc-600">No payees</span>
                               )}
                             </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center justify-end gap-1">
+                                <button
+                                  onClick={() => handleOpenEditDialog(contract)}
+                                  className="text-zinc-500 hover:text-orange-500 transition-colors p-1"
+                                  title="Edit Subcontract"
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </button>
+                                <button
+                                  onClick={() => handleOpenDeleteDialog(contract.id)}
+                                  className="text-zinc-500 hover:text-red-500 transition-colors p-1"
+                                  title="Delete Subcontract"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -773,6 +992,42 @@ export default function UserContracts() {
         </>
       )}
 
+      {/* Delete Confirmation Dialog */}
+      {deleteDialogOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-sm border border-zinc-800 bg-black shadow-2xl flex flex-col">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 shrink-0">
+              <h2 className="text-xl font-bold uppercase text-white tracking-wide">Delete Subcontract</h2>
+              <button
+                onClick={() => setDeleteDialogOpen(false)}
+                className="text-zinc-500 hover:text-white transition-colors p-1"
+              >
+                <X className="h-6 w-6" />
+              </button>
+            </div>
+            <div className="p-6">
+              <p className="text-zinc-400 text-sm mb-6">
+                Are you sure you want to delete this subcontract? This action cannot be undone.
+              </p>
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => setDeleteDialogOpen(false)}
+                  className="px-4 py-2 text-xs font-bold uppercase tracking-widest text-zinc-400 hover:text-white transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleConfirmDelete}
+                  className="px-4 py-2 bg-red-900/30 border border-red-900/50 text-red-500 text-xs font-bold uppercase tracking-widest hover:bg-red-900/50 transition-colors rounded-sm"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Payees Tab Content */}
       {activeTab === 'payees' && (
         <div className="p-12 text-center text-zinc-600 font-bold uppercase tracking-wide">
@@ -782,13 +1037,13 @@ export default function UserContracts() {
 
       {/* Create Subcontract Dialog */}
       {isCreateDialogOpen && (
-        <div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-3xl rounded-none border border-zinc-800 bg-black shadow-2xl my-8">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-hidden">
+          <div className="w-full max-w-3xl rounded-sm border border-zinc-800 bg-black shadow-2xl flex flex-col max-h-[90vh]">
             {/* Dialog Header */}
-            <div className="flex items-center justify-between px-8 py-6 border-b border-zinc-800">
-              <h2 className="text-xl font-bold uppercase text-white tracking-wide">Create Subcontract</h2>
+            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 shrink-0">
+              <h2 className="text-xl font-bold uppercase text-white tracking-wide">{editingContractId ? 'Edit Subcontract' : 'Create Subcontract'}</h2>
               <button
-                onClick={() => setIsCreateDialogOpen(false)}
+                onClick={() => { setIsCreateDialogOpen(false); setEditingContractId(null); }}
                 className="text-zinc-500 hover:text-white transition-colors p-1"
               >
                 <X className="h-6 w-6" />
@@ -796,7 +1051,7 @@ export default function UserContracts() {
             </div>
 
             {/* Dialog Body */}
-            <div className="px-8 py-6 space-y-6 max-h-[70vh] overflow-y-auto">
+            <div className="px-6 py-6 space-y-6 overflow-y-auto overflow-x-hidden flex-1 w-full">
               {/* Subcontract Name */}
               <div>
                 <label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
@@ -890,42 +1145,107 @@ export default function UserContracts() {
               {!allAssets && (
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
-                    Assets
+                    Assets <span className="text-red-500">*</span>
                   </label>
-                  <div className="space-y-2">
-                    {contractAssets.map((asset, index) => (
-                      <div key={index} className="flex gap-2">
-                        <input
-                          type="text"
-                          value={asset}
-                          onChange={(e) => {
-                            const newAssets = [...contractAssets];
-                            newAssets[index] = e.target.value;
-                            setContractAssets(newAssets);
-                          }}
-                          placeholder="Asset ID (e.g., A138473107465602)"
-                          className="flex-1 px-4 py-2 bg-zinc-900 border border-zinc-800 rounded-sm text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500"
-                        />
-                        {contractAssets.length > 1 && (
-                          <button
-                            onClick={() => {
-                              const newAssets = contractAssets.filter((_, i) => i !== index);
-                              setContractAssets(newAssets);
-                            }}
-                            className="px-3 py-2 text-zinc-500 hover:text-red-500 transition-colors"
+                  
+                  {/* Selected Assets Chips */}
+                  {contractAssets.length > 0 && (
+                    <div className="mb-3 flex flex-wrap gap-2">
+                      {contractAssets.map((asset, index) => {
+                        const displayArtist = asset.artist && asset.artist.trim() !== '' ? asset.artist : null;
+                        
+                        return (
+                          <div
+                            key={index}
+                            className="inline-flex items-center gap-2 px-3 py-1.5 bg-orange-600 text-white rounded-full text-sm"
                           >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                            <span className="font-medium">
+                              {asset.asset_id}
+                              {displayArtist && ` - ${displayArtist}`}
+                            </span>
+                            <button
+                              onClick={() => {
+                                const newAssets = contractAssets.filter((_, i) => i !== index);
+                                setContractAssets(newAssets);
+                              }}
+                              className="hover:bg-orange-700 rounded-full p-0.5 transition-colors"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Asset Search Bar */}
+                  <div className="relative asset-search-dropdown">
+                    <input
+                      type="text"
+                      value={assetSearchTerm}
+                      onChange={(e) => {
+                        setAssetSearchTerm(e.target.value);
+                        setAssetSearchDropdownOpen(true);
+                      }}
+                      onFocus={() => setAssetSearchDropdownOpen(true)}
+                      placeholder="Search for assets..."
+                      className="w-full px-4 py-2 bg-zinc-900 border border-zinc-800 rounded-sm text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500"
+                    />
+                    
+                    {assetSearchDropdownOpen && (assetSearchTerm.length >= 2 || loadingAssets) && (
+                      <div className="absolute z-10 w-full mt-1 max-h-64 bg-black border border-zinc-800 rounded-sm shadow-lg overflow-auto">
+                        {loadingAssets ? (
+                          <div className="px-4 py-3 text-zinc-500 flex items-center gap-2">
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Searching...
+                          </div>
+                        ) : assetSearchResults.length === 0 ? (
+                          <div className="px-4 py-3 text-zinc-500">
+                            No assets found
+                          </div>
+                        ) : (
+                          assetSearchResults.map((asset) => {
+                            const isSelected = contractAssets.some(a => a.asset_id === asset.asset_id);
+                            const displayTitle = asset.asset_title || asset.episode_title || 'Untitled Asset';
+                            const displayArtist = asset.artist && asset.artist.trim() !== '' ? asset.artist : null;
+                            
+                            return (
+                              <div
+                                key={asset.asset_id}
+                                onClick={() => {
+                                  if (!isSelected) {
+                                    setContractAssets([...contractAssets, asset]);
+                                    setAssetSearchTerm('');
+                                    setAssetSearchDropdownOpen(false);
+                                  }
+                                }}
+                                className={`px-4 py-3 cursor-pointer transition-colors border-b border-zinc-900 last:border-b-0 ${
+                                  isSelected
+                                    ? 'bg-zinc-900 text-zinc-600 cursor-not-allowed'
+                                    : 'hover:bg-zinc-900 text-white'
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex-1 min-w-0">
+                                    <div className="font-medium text-sm truncate">{displayTitle}</div>
+                                    {displayArtist && (
+                                      <div className="text-xs text-zinc-400 mt-0.5 truncate">{displayArtist}</div>
+                                    )}
+                                    <div className="flex items-center gap-2 mt-1">
+                                      <span className="text-xs text-zinc-600">{asset.asset_id}</span>
+                                      <span className="text-xs text-orange-500 font-bold">{asset.asset_type}</span>
+                                    </div>
+                                    {asset.organization_name && (
+                                      <div className="text-xs text-zinc-500 mt-0.5 truncate">{asset.organization_name}</div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })
                         )}
                       </div>
-                    ))}
-                    <button
-                      onClick={() => setContractAssets([...contractAssets, ''])}
-                      className="text-orange-500 hover:text-orange-400 text-sm font-bold uppercase tracking-wide transition-colors flex items-center gap-2"
-                    >
-                      <Plus className="h-4 w-4" />
-                      Add Asset
-                    </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -1116,15 +1436,18 @@ export default function UserContracts() {
             </div>
 
             {/* Dialog Footer */}
-            <div className="flex items-center justify-end gap-4 px-8 py-6 border-t border-zinc-800">
+            <div className="flex items-center justify-end gap-4 px-6 py-4 border-t border-zinc-800 shrink-0">
               <button
-                onClick={() => setIsCreateDialogOpen(false)}
+                onClick={() => { setIsCreateDialogOpen(false); setEditingContractId(null); }}
                 className="px-6 py-2 rounded-sm border border-zinc-700 text-white text-sm font-bold uppercase tracking-widest hover:bg-zinc-900 transition-colors"
+                type="button"
               >
                 Cancel
               </button>
               <button
                 onClick={handleCreateSubcontract}
+                type="button"
+                className="px-6 py-2 rounded-sm bg-orange-600 text-white text-sm font-bold uppercase tracking-widest hover:bg-orange-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 disabled={(() => {
                   const totalPayees = contractPayees.reduce((sum, p) => {
                     const val = parseFloat(p.split);
@@ -1132,16 +1455,30 @@ export default function UserContracts() {
                   }, 0);
                   const orgPercentage = 100 - totalPayees;
                   const isOrgPercentageValid = orgPercentage >= 0 && orgPercentage <= 100;
-                  return isSubmitting || !contractName || !startDate || !contractPayees.some(p => p.payee && p.split) || !isOrgPercentageValid;
+                  
+                  // Check assets validity
+                  const isAssetsValid = allAssets || contractAssets.length > 0;
+
+                  return isSubmitting || !contractName || !startDate || !contractPayees.some(p => p.payee && p.split) || !isOrgPercentageValid || !isAssetsValid;
                 })()}
-                className="px-6 py-2 rounded-sm bg-orange-600 text-white text-sm font-bold uppercase tracking-widest hover:bg-orange-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
               >
                 {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                {isSubmitting ? 'Creating...' : 'Create Subcontract'}
+                {isSubmitting
+                  ? (editingContractId ? 'Saving...' : 'Creating...')
+                  : (editingContractId ? 'Save Changes' : 'Create Subcontract')}
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {/* Toast */}
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
       )}
     </div>
   );

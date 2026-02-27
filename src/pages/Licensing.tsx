@@ -1938,7 +1938,7 @@ export default function Licensing() {
                                                     </td>
                                                     <td className="px-4 py-3">
                                                         <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-sm text-[10px] font-bold uppercase tracking-wider ${
-                                                            claim.claim_status === 'ACTIVE'
+                                                            (claim.claim_status === 'ACTIVE' || (claim.claim_status == null && claim.manually_reclaimed))
                                                                 ? 'bg-orange-900/30 text-orange-600 border border-orange-900/50'
                                                                 : claim.claim_status === 'Released'
                                                                 ? 'bg-emerald-900/30 text-emerald-500 border border-emerald-900/50'
@@ -1946,7 +1946,7 @@ export default function Licensing() {
                                                                 ? 'bg-yellow-900/30 text-yellow-500 border border-yellow-900/50'
                                                                 : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
                                                         }`}>
-                                                            {claim.claim_status}
+                                                            {claim.claim_status ?? (claim.manually_reclaimed ? 'ACTIVE' : 'INACTIVE')}
                                                         </span>
                                                     </td>
                                                     <td className="px-4 py-3">

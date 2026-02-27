@@ -1078,8 +1078,15 @@ export default function Wizard() {
 										<button
 											key={channel.id}
 											onClick={() => {
+												// Check if network is valid for delivery
 												if (channel.network !== 'znErcrlfZBTs3Fww25R5Ag' && channel.network !== 'J8g7R47ksUHF78DMrbZXYw') {
-													showToast('Error: The selected channel is no longer in a Matter network. Please select a channel in a Matter YouTube network to deliver a video.', 'error');
+													// If no network, show the original error message
+													if (!channel.network || channel.network === 'None') {
+														showToast('Error: The selected channel is no longer in a Matter network. Please select a channel in a deliverable Matter YouTube network to deliver a video.', 'error');
+													} else {
+														// If network exists but is not deliverable, show different message
+														showToast('Error: The channel is not in a deliverable network. Please select a channel in a deliverable Matter YouTube network to deliver a video.', 'error');
+													}
 													return;
 												}
 												setSelectedChannelId(channel.id);
@@ -1123,7 +1130,7 @@ export default function Wizard() {
 														<div>
 															<div className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-1">Network</div>
 															<div className="text-xs font-mono text-zinc-500 leading-tight truncate">
-																{channel.network === 'znErcrlfZBTs3Fww25R5Ag' ? 'Music' : channel.network === 'J8g7R47ksUHF78DMrbZXYw' ? 'Entertainment' : (channel.network || 'None')}
+																{channel.network === 'znErcrlfZBTs3Fww25R5Ag' ? 'Music' : channel.network === 'J8g7R47ksUHF78DMrbZXYw' ? 'Entertainment' : channel.network === '5GENvxr7VzphcktCfUM06Q' ? 'Affiliate' : channel.network === 'MjvkwLDytS3jM7M22BkMWg' ? 'Music 2' : (channel.network || 'None')}
 															</div>
 														</div>
 													</div>

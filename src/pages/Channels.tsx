@@ -683,6 +683,12 @@ export default function Channels() {
 													if (c.network === 'J8g7R47ksUHF78DMrbZXYw') {
 														return <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Entertainment</span>;
 													}
+													if (c.network === '5GENvxr7VzphcktCfUM06Q') {
+														return <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-500/10 text-blue-400 border border-blue-500/20">Affiliate</span>;
+													}
+													if (c.network === 'MjvkwLDytS3jM7M22BkMWg') {
+														return <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-pink-500/10 text-pink-400 border border-pink-500/20">Music 2</span>;
+													}
 													return c.network || <span className="opacity-30">-</span>;
 												})()}
 											</td>

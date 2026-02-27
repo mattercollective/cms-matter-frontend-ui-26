@@ -781,7 +781,7 @@ async function handleBreadcrumbClick(index: number) {
 			const queryParams = new URLSearchParams();
 			if (search) queryParams.append('search', search);
 
-			const response = await fetch('/api/organizations?' + queryParams.toString(), {
+			const response = await fetch('/api/admin/organizations?' + queryParams.toString(), {
 				method: 'GET',
 				credentials: 'include',
 				headers: { 'Content-Type': 'application/json' },
@@ -2103,7 +2103,7 @@ async function handleBreadcrumbClick(index: number) {
 											</label>
 											<div className="relative w-full">
 												<div className="w-full px-4 py-2.5 pr-8 bg-zinc-900/50 border border-zinc-800 rounded-sm text-zinc-400 text-sm">
-													{(100 - parseFloat(matterSplit)).toFixed(1)}
+													{(100 - parseFloat(matterSplit) - (parentSplit ? parseFloat(parentSplit) : 0)).toFixed(1)}
 												</div>
 												<span className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 text-sm font-bold pointer-events-none">%</span>
 											</div>
@@ -2141,20 +2141,6 @@ async function handleBreadcrumbClick(index: number) {
 											<span className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 text-sm font-bold pointer-events-none">%</span>
 										</div>
 									</div>
-
-									{parentSplit && !isNaN(parseFloat(parentSplit)) && (
-										<div>
-											<label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-2">
-												Child Split
-											</label>
-											<div className="relative w-full">
-												<div className="w-full px-4 py-2.5 pr-8 bg-zinc-900/50 border border-zinc-800 rounded-sm text-zinc-400 text-sm">
-													{(100 - parseFloat(parentSplit)).toFixed(1)}
-												</div>
-												<span className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 text-sm font-bold pointer-events-none">%</span>
-											</div>
-										</div>
-									)}
 									</div>
 								)}
 							</div>
