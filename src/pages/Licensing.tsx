@@ -2095,7 +2095,7 @@ export default function Licensing() {
 													</div>
 												</div>
 
-												<div className="flex items-center gap-2 pt-1">
+												<div className="flex items-center flex-wrap gap-2 pt-1">
 													<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[10px] font-bold tracking-wider bg-zinc-800 text-zinc-400 border border-zinc-700">
 														<Shield className="h-3 w-3" />
 														Claim: {result.claim_id}
@@ -2105,7 +2105,33 @@ export default function Licensing() {
 															Asset: {result.asset_id}
 														</span>
 													)}
+													{result.isrc && result.isrc !== '' && (
+														<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase tracking-wider bg-zinc-800 text-zinc-500 border border-zinc-700">
+															ISRC: {result.isrc}
+														</span>
+													)}
+													{result.upc && result.upc !== '' && (
+														<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase tracking-wider bg-zinc-800 text-zinc-500 border border-zinc-700">
+															UPC: {result.upc}
+														</span>
+													)}
 												</div>
+												{(result.asset_title || result.artist) && (
+													<div className="flex items-center gap-4 pt-1 text-[10px]">
+														{result.asset_title && (
+															<div className="flex items-center gap-1">
+																<span className="text-zinc-600 uppercase tracking-wider">Asset Title:</span>
+																<span className="text-zinc-300 font-medium">{result.asset_title}</span>
+															</div>
+														)}
+														{result.artist && (
+															<div className="flex items-center gap-1">
+																<span className="text-zinc-600 uppercase tracking-wider">Artist:</span>
+																<span className="text-zinc-300 font-medium">{result.artist}</span>
+															</div>
+														)}
+													</div>
+												)}
 											</div>
 										</div>
 									))}
@@ -2579,29 +2605,61 @@ export default function Licensing() {
 							<p className="text-sm font-medium text-zinc-400 mb-6 leading-relaxed">
 								Are you sure you want to manually release this claim? This will release the claim on this video.
 							</p>
-							<div className="space-y-6">
-								<div className="flex flex-col gap-1">
-									<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Video</span>
-									<span className="text-sm font-bold text-white tracking-wide">{claimToRelease.video_title || '—'}</span>
-								</div>
-								<div className="flex flex-col gap-1">
-									<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Video ID</span>
-									<span className="text-sm font-mono text-zinc-300">{claimToRelease.video_id || '—'}</span>
-								</div>
-								<div className="flex flex-col gap-1">
-									<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Claim ID</span>
-									<span className="text-sm font-mono text-zinc-300">{claimToRelease.claim_id}</span>
-								</div>
-								{claimToRelease.asset_id && (
+							<div className="flex gap-8">
+								{/* Left column */}
+								<div className="flex-1 space-y-6">
 									<div className="flex flex-col gap-1">
-										<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Asset ID</span>
-										<span className="text-sm font-mono text-zinc-300">{claimToRelease.asset_id}</span>
+										<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Video</span>
+										<span className="text-sm font-bold text-white tracking-wide">{claimToRelease.video_title || '—'}</span>
 									</div>
-								)}
-								{claimToRelease.channel_display_name && (
 									<div className="flex flex-col gap-1">
-										<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Channel</span>
-										<span className="text-sm text-zinc-300">{claimToRelease.channel_display_name}</span>
+										<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Video ID</span>
+										<span className="text-sm font-mono text-zinc-300">{claimToRelease.video_id || '—'}</span>
+									</div>
+									<div className="flex flex-col gap-1">
+										<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Claim ID</span>
+										<span className="text-sm font-mono text-zinc-300">{claimToRelease.claim_id}</span>
+									</div>
+									{claimToRelease.asset_id && (
+										<div className="flex flex-col gap-1">
+											<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Asset ID</span>
+											<span className="text-sm font-mono text-zinc-300">{claimToRelease.asset_id}</span>
+										</div>
+									)}
+									{claimToRelease.channel_display_name && (
+										<div className="flex flex-col gap-1">
+											<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Channel</span>
+											<span className="text-sm text-zinc-300">{claimToRelease.channel_display_name}</span>
+										</div>
+									)}
+								</div>
+								{/* Right column — asset metadata */}
+								{((claimToRelease as any).asset_title || (claimToRelease as any).artist || (claimToRelease as any).isrc || (claimToRelease as any).upc) && (
+									<div className="flex-1 space-y-6">
+										{(claimToRelease as any).asset_title && (
+											<div className="flex flex-col gap-1">
+												<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Asset Title</span>
+												<span className="text-sm text-zinc-300">{(claimToRelease as any).asset_title}</span>
+											</div>
+										)}
+										{(claimToRelease as any).artist && (
+											<div className="flex flex-col gap-1">
+												<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Artist</span>
+												<span className="text-sm text-zinc-300">{(claimToRelease as any).artist}</span>
+											</div>
+										)}
+										{(claimToRelease as any).isrc && (
+											<div className="flex flex-col gap-1">
+												<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">ISRC</span>
+												<span className="text-sm font-mono text-zinc-300">{(claimToRelease as any).isrc}</span>
+											</div>
+										)}
+										{(claimToRelease as any).upc && (
+											<div className="flex flex-col gap-1">
+												<span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">UPC</span>
+												<span className="text-sm font-mono text-zinc-300">{(claimToRelease as any).upc}</span>
+											</div>
+										)}
 									</div>
 								)}
 							</div>
