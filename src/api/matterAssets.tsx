@@ -296,6 +296,189 @@ export async function getSignedUrlForBulkMatterAssetsUpdate(): Promise<DataRespo
   }
 }
 
+// Fetch Affiliate Network (affiliate-assets) list from backend.
+// Same response shape as getEntertainmentAssets.
+export async function getAffiliateAssets(
+  dir?: string,
+  cursor?: string,
+  search?: string,
+  org?: string
+): Promise<DataResponse<EntertainmentAssetsResponse>> {
+  const url = new URL("/api/admin/affiliate-assets", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  if (dir && dir.length > 0) url.searchParams.set('dir', dir);
+  if (cursor && cursor.length > 0) url.searchParams.set('cursor', cursor);
+  if (search && search.trim().length > 0) url.searchParams.set('search', search.trim());
+  if (org && org.length > 0) url.searchParams.set('org', org);
+  const endpoint = url.toString();
+  try {
+    const res = await fetch(endpoint, {
+      method: "GET",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    });
+    if (!res.ok) {
+      return { ok: false };
+    }
+    let data: any = null;
+    try { data = await res.json(); } catch (_e) {}
+    return { ok: true, data };
+  } catch (_e) {
+    return { ok: false };
+  }
+}
+
+// Download Affiliate Network assets as a CSV file.
+export async function downloadAffiliateAssets(
+  search?: string,
+  org?: string
+): Promise<{ ok: boolean; error?: string }> {
+  const url = new URL("/api/admin/download/affiliate-assets", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  if (search && search.trim().length > 0) url.searchParams.set('search', search.trim());
+  if (org && org.length > 0) url.searchParams.set('org', org);
+  const endpoint = url.toString();
+  try {
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      return await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        iframe.width = '0';
+        iframe.height = '0';
+        let settled = false;
+        let fallbackTimer: number | null = null;
+        let cleanupTimer: number | null = null;
+        const clearTimers = () => {
+          if (fallbackTimer != null) { try { window.clearTimeout(fallbackTimer); } catch {} fallbackTimer = null; }
+          if (cleanupTimer != null) { try { window.clearTimeout(cleanupTimer); } catch {} cleanupTimer = null; }
+        };
+        const settleOnce = () => {
+          if (settled) return;
+          settled = true;
+          clearTimers();
+          resolve({ ok: true });
+        };
+        const onLoad = () => settleOnce();
+        const onError = () => settleOnce();
+        iframe.addEventListener('load', onLoad, { once: true } as any);
+        iframe.addEventListener('error', onError, { once: true } as any);
+        fallbackTimer = window.setTimeout(settleOnce, 2500) as unknown as number;
+        cleanupTimer = window.setTimeout(() => {
+          try { document.body.removeChild(iframe); } catch { /* ignore */ }
+        }, 60_000) as unknown as number;
+        iframe.src = endpoint;
+        document.body.appendChild(iframe);
+      });
+    }
+    return { ok: false, error: 'Not a browser environment' };
+  } catch (e: any) {
+    return { ok: false, error: e?.message || 'Unexpected error' };
+  }
+}
+
+// Fetch 2nd Music Network (matter2-assets) list from backend.
+// Same response shape as getMatterAssets.
+export async function getMatter2Assets(
+  dir?: string,
+  cursor?: string,
+  search?: string,
+  org?: string
+): Promise<DataResponse<MatterAssetsResponse>> {
+  const url = new URL("/api/admin/matter2-assets", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  if (dir && dir.length > 0) url.searchParams.set('dir', dir);
+  if (cursor && cursor.length > 0) url.searchParams.set('cursor', cursor);
+  if (search && search.trim().length > 0) url.searchParams.set('search', search.trim());
+  if (org && org.length > 0) url.searchParams.set('org', org);
+  const endpoint = url.toString();
+  try {
+    const res = await fetch(endpoint, {
+      method: "GET",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    });
+    if (!res.ok) {
+      return { ok: false };
+    }
+    let data: any = null;
+    try { data = await res.json(); } catch (_e) {}
+    return { ok: true, data };
+  } catch (_e) {
+    return { ok: false };
+  }
+}
+
+// Edit a single 2nd Music Network asset by id.
+export async function editMatter2Asset(
+  id: string,
+  payload: EditMatterAssetPayload
+): Promise<DataResponse<MatterAssetItem>> {
+  const endpoint = "/api/admin/matter2-assets/" + encodeURIComponent(id);
+  const csrf = getCookie('csrf');
+  try {
+    const res = await fetch(endpoint, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(csrf ? { 'X-CSRF-Token': csrf } : {})
+      },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      return { ok: false };
+    }
+    let data: any = null; try { data = await res.json(); } catch(_e) {}
+    return { ok: true, data };
+  } catch (_e) {
+    return { ok: false };
+  }
+}
+
+// Download 2nd Music Network assets as a CSV file.
+export async function downloadMatter2Assets(
+  search?: string,
+  org?: string
+): Promise<{ ok: boolean; error?: string }> {
+  const url = new URL("/api/admin/download/matter2-assets", typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+  if (search && search.trim().length > 0) url.searchParams.set('search', search.trim());
+  if (org && org.length > 0) url.searchParams.set('org', org);
+  const endpoint = url.toString();
+  try {
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      return await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        iframe.width = '0';
+        iframe.height = '0';
+        let settled = false;
+        let fallbackTimer: number | null = null;
+        let cleanupTimer: number | null = null;
+        const clearTimers = () => {
+          if (fallbackTimer != null) { try { window.clearTimeout(fallbackTimer); } catch {} fallbackTimer = null; }
+          if (cleanupTimer != null) { try { window.clearTimeout(cleanupTimer); } catch {} cleanupTimer = null; }
+        };
+        const settleOnce = () => {
+          if (settled) return;
+          settled = true;
+          clearTimers();
+          resolve({ ok: true });
+        };
+        const onLoad = () => settleOnce();
+        const onError = () => settleOnce();
+        iframe.addEventListener('load', onLoad, { once: true } as any);
+        iframe.addEventListener('error', onError, { once: true } as any);
+        fallbackTimer = window.setTimeout(settleOnce, 2500) as unknown as number;
+        cleanupTimer = window.setTimeout(() => {
+          try { document.body.removeChild(iframe); } catch { /* ignore */ }
+        }, 60_000) as unknown as number;
+        iframe.src = endpoint;
+        document.body.appendChild(iframe);
+      });
+    }
+    return { ok: false, error: 'Not a browser environment' };
+  } catch (e: any) {
+    return { ok: false, error: e?.message || 'Unexpected error' };
+  }
+}
+
 // Upload a file to a pre-signed URL with upload progress using XHR.
 // Follows GCS resumable upload protocol: https://cloud.google.com/storage/docs/performing-resumable-uploads
 // 1. POST to signedURL to initiate session and get session URI

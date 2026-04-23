@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import React from "react";
 import { CheckCircle2, AlertTriangle, HelpCircle, Loader2, Search, X } from 'lucide-react';
 import clsx from "clsx";
-import { getMatterAssets, getEntertainmentAssets, type MatterAssetItem, type EntertainmentAssetItem, downloadMatterAssets, downloadEntertainmentAssets, getSignedUrlForBulkMatterAssetsUpdate, editMatterAsset, uploadToSignedUrlWithProgress } from "@/api/matterAssets";
+import { getMatterAssets, getMatter2Assets, getEntertainmentAssets, getAffiliateAssets, type MatterAssetItem, type EntertainmentAssetItem, downloadMatterAssets, downloadMatter2Assets, downloadEntertainmentAssets, downloadAffiliateAssets, getSignedUrlForBulkMatterAssetsUpdate, editMatterAsset, uploadToSignedUrlWithProgress } from "@/api/matterAssets";
 import { getOrganizations } from "@/api/orgs";
 import type { OrganizationResult } from "@/api/data";
 
@@ -247,7 +247,7 @@ export default function YouTubeAssets() {
   const [pageNumber, setPageNumber] = React.useState(1); // 1-based page index
   const [search, setSearch] = React.useState("");
   const [debouncedSearch, setDebouncedSearch] = React.useState("");
-  const [activeTab, setActiveTab] = React.useState<'music' | 'entertainment'>('music');
+  const [activeTab, setActiveTab] = React.useState<'music' | 'music2' | 'entertainment' | 'affiliate'>('music');
   const [selectedOrgId, setSelectedOrgId] = React.useState<string | null>(null);
   const [selectedOrgName, setSelectedOrgName] = React.useState<string | null>(null);
   const [orgOptionsFlat, setOrgOptionsFlat] = React.useState<FlattenedOrg[]>([]);
@@ -413,6 +413,10 @@ export default function YouTubeAssets() {
     let resp;
     if (activeTab === 'entertainment') {
       resp = await getEntertainmentAssets(dir, cursor, activeSearch, activeOrg);
+    } else if (activeTab === 'affiliate') {
+      resp = await getAffiliateAssets(dir, cursor, activeSearch, activeOrg);
+    } else if (activeTab === 'music2') {
+      resp = await getMatter2Assets(dir, cursor, activeSearch, activeOrg);
     } else {
       resp = await getMatterAssets(dir, cursor, activeSearch, activeOrg);
     }
@@ -766,6 +770,36 @@ export default function YouTubeAssets() {
               />
             )}
           </button>
+          <button
+            onClick={() => setActiveTab('music2')}
+            className={clsx(
+              "pb-4 text-[10px] font-bold uppercase tracking-widest transition-colors relative",
+              activeTab === 'music2' ? "text-white" : "text-zinc-600 hover:text-zinc-400"
+            )}
+          >
+            2nd Music Network
+            {activeTab === 'music2' && (
+              <motion.div
+                layoutId="activeTab"
+                className="absolute bottom-0 left-0 right-0 h-0.5 bg-orange-600"
+              />
+            )}
+          </button>
+          <button
+            onClick={() => setActiveTab('affiliate')}
+            className={clsx(
+              "pb-4 text-[10px] font-bold uppercase tracking-widest transition-colors relative",
+              activeTab === 'affiliate' ? "text-white" : "text-zinc-600 hover:text-zinc-400"
+            )}
+          >
+            Affiliate Network
+            {activeTab === 'affiliate' && (
+              <motion.div
+                layoutId="activeTab"
+                className="absolute bottom-0 left-0 right-0 h-0.5 bg-orange-600"
+              />
+            )}
+          </button>
         </div>
       </div>
 
@@ -816,7 +850,11 @@ export default function YouTubeAssets() {
                           : (selectedOrgId === NO_ORG_SENTINEL ? 'NULL' : (selectedOrgId || undefined));
                         const res = activeTab === 'entertainment'
                           ? await downloadEntertainmentAssets(q, orgParam)
-                          : await downloadMatterAssets(q, orgParam);
+                          : (activeTab === 'affiliate'
+                              ? await downloadAffiliateAssets(q, orgParam)
+                              : (activeTab === 'music2'
+                                  ? await downloadMatter2Assets(q, orgParam)
+                                  : await downloadMatterAssets(q, orgParam)));
                         if (!res.ok) {
                           console.error(res.error || 'Failed to download CSV');
                           if (typeof window !== 'undefined') {
@@ -970,7 +1008,7 @@ export default function YouTubeAssets() {
           {!loading && !error && rows.map((row, idx) => {
             const allTags = String(row.asset_label || '').split('|').filter(Boolean);
             
-            if (activeTab === 'entertainment') {
+            if (activeTab === 'entertainment' || activeTab === 'affiliate') {
               const entRow = row as EntertainmentAssetItem;
               return (
                 <motion.div
